@@ -1,5 +1,18 @@
 {
   "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then npx convex deploy --yes; fi && vite build",
+  "git": {
+    "deploymentEnabled": {
+      "t3/add-brutebookmarks-pwa": false
+    }
+  },
+  "headers": [
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        { "key": "Content-Type", "value": "application/manifest+json" }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/privacy", "destination": "/privacy.html" }
   ]
