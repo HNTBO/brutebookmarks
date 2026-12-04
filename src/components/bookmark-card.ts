@@ -44,8 +44,19 @@ type BookmarkOpenOptions = {
   forceNewTab?: boolean;
 };
 
+function isExternalSite(url: string): boolean {
+  try {
+    const destination = new URL(url, window.location.href);
+    return (destination.protocol === 'https:' || destination.protocol === 'http:')
+      && destination.origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 export function openBookmark(url: string, options: BookmarkOpenOptions = {}): void {
-  if (options.forceNewTab || getOpenBookmarksInNewTab()) {
+  if (options.forceNewTab || getOpenBookmarksInNewTab()
+    || (window.matchMedia('(display-mode: standalone)').matches && isExternalSite(url))) {
     window.open(url, '_blank', 'noopener,noreferrer');
   } else {
     window.location.assign(url);

@@ -212,6 +212,32 @@ test.describe('Bookmark card click', () => {
     await newPage.close();
   });
 
+  test('a regular tab follows the same-tab preference', async ({ page }) => {
+    await setupLocalMode(page, { openBookmarksInNewTab: false });
+
+    await bookmarkCards(page).first().click();
+    await expect(page).toHaveURL('https://google.com/');
+  });
+
+  test('standalone opens an external bookmark separately and leaves the dashboard loaded', async ({ page, context }) => {
+    // CI emulates the standalone media query. The installed Chrome flow is verified separately.
+    await page.addInitScript(() => {
+      const matchMedia = window.matchMedia.bind(window);
+      window.matchMedia = query => matchMedia(query === '(display-mode: standalone)' ? 'all' : query);
+    });
+    await setupLocalMode(page, { openBookmarksInNewTab: false });
+
+    const firstCard = bookmarkCards(page).first();
+    const [destination] = await Promise.all([
+      context.waitForEvent('page'),
+      firstCard.click(),
+    ]);
+    await expect(destination).toHaveURL('https://google.com/');
+    await expect(page).toHaveURL('/');
+    await expect(firstCard).toBeVisible();
+    await destination.close();
+  });
+
   test('middle-click opens a new tab when the new-tab setting is off', async ({ page, context }) => {
     await setupLocalMode(page, { openBookmarksInNewTab: false });
 
