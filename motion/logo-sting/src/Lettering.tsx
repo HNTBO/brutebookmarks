@@ -25,7 +25,7 @@ function silhouette(glyph: Glyph) {
 }
 
 function outline(glyph: Glyph, timing?: (index: number) => number, phase = 0) {
-  // The brand artist painted dark ink back over a centred cyan stroke.
+  // The silhouette trims the inner half of the stroke and defines the hole in the panel matte.
   return (
     <g>
       {glyph.curves.map((d, index) => {
@@ -45,7 +45,7 @@ function outline(glyph: Glyph, timing?: (index: number) => number, phase = 0) {
           )
         );
       })}
-      <path d={glyph.curves.join(' ')} fill="#010d18" fillRule="evenodd" />
+      <path d={glyph.curves.join(' ')} fillRule="evenodd" />
     </g>
   );
 }
@@ -170,7 +170,8 @@ function lower(frame: number): ReactNode[] {
     ),
     along(
       's-brush',
-      'M11.5 2.3 C7 -1 2.7 1.1 2.7 4 C2.7 7.2 9.4 6.2 9.4 10 C9.4 14.8 3.1 14.4 -0.5 10.3',
+      // Enter and leave through the midpoints of the two slanted terminals.
+      'M11.5 4.35 L9.985 2.85 C7.2 0.1 2.75 0.8 2.75 3.9 C2.75 7.1 9.375 6.35 9.375 10.15 C9.375 13.85 3.95 14 1.13 11.02 L-0.4 9.49',
       4.65,
       progress(frame, 35, 49),
       silhouette(s),
