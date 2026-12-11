@@ -116,17 +116,15 @@ function step(b: Body, tick: number) {
   const referenceSlideSteps = Math.abs(b.vx) / (b.friction * GRAVITY * DT);
   const landingBeat = Math.ceil((tick + Math.max(b.rockSteps, referenceSlideSteps)) / SUBSTEPS);
   b.dies = landingBeat + b.holdFrames + b.shrinkFrames;
-  const stoppedFrame = Math.ceil((tick + referenceSlideSteps / FLOOR_FRICTION) / SUBSTEPS);
-  const shrinkStart = Math.max(landingBeat + 2, stoppedFrame);
-  b.shrinkFrames = b.dies - shrinkStart;
+  // Start shrinking at the landing that leads into the slide, even if it falls between frames.
+  b.shrinkFrames = b.dies - tick / SUBSTEPS;
 }
 
 function sample(b: Body, frame: number): ParticleState {
   const scale = Math.max(0, Math.min(1, (frame - b.born + 1) / 4, (b.dies - frame) / b.shrinkFrames));
-  const shrinking = frame > b.dies - b.shrinkFrames;
   return {
     x: b.x,
-    y: shrinking ? FLOOR - (b.size * scale) / 2 : b.y,
+    y: b.contact ? FLOOR - halfHeight((b.size * scale) / 2, b.a) : b.y,
     angle: (b.a * 180) / Math.PI,
     scale,
   };
