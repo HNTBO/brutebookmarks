@@ -9,8 +9,8 @@ npm run dev
 
 `npm run render` writes `out/BruteBookmarks-LogoSting.mp4`. Run `npm run lint` for ESLint and TypeScript.
 
-The first 50 frames build the stacked mark. The B's outer edge and counters draw at different speeds, the T lands as one shape, and the E's three arms extend on separate beats. The first O jumps into the second O's opening arc. The M unfolds and the S finishes along its spine. The camera eases back to its final position by frame 46.
+The first 50 frames build the stacked mark. The B's outer edge and counters draw at different speeds, the T lands as one shape, and the E's three arms extend on separate beats. The first O jumps into the second O's opening arc. The M unfolds and the S finishes along its spine. The logo scales from 104% to 100% around its fixed center by frame 46.
 
 Edit the per-letter motion in `src/Lettering.tsx` and the panel and camera in `src/Root.tsx`. Letter contours and spacing come from the repository's `src/assets/brutebookmarks-stacked-logo.svg`. The checked-in `src/mark.json` contains the merged contours. If the logo changes, regenerate them with `python scripts/extract-mark.py` in a Python environment with fonttools and skia-pathops. The articulated E and M also use vertices from the original artwork.
 
-The three tagline words hit the floor on frames 61, 75 and 89. The neon squares share that floor and expire by frame 130. The tagline uses positioned Outfit outlines so rendering requires no installed fonts.
+The three tagline words hit the floor on frames 61, 75 and 89. The neon squares bounce on the same floor, settle on a horizontal side, and shrink against the floor on individual schedules. The final 20 frames hold the clean lockup. The tagline uses positioned Outfit outlines so rendering requires no installed fonts.

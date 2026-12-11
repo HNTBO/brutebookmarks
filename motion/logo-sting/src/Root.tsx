@@ -7,12 +7,12 @@ const navy = '#010d18';
 
 function Lockup() {
   const frame = useCurrentFrame();
-  const camera = 1 - progress(frame, 0, 46);
+  const scale = 1 + 0.04 * (1 - progress(frame, 0, 46));
   const border = progress(frame, 2, 22);
   const plate = progress(frame, 12, 30);
   return (
     <g
-      transform={`translate(${960 - 53 * camera} ${LOGO_TOP + 194 + 12 * camera}) scale(${(760 / 640) * (1 + 0.095 * camera)}) translate(-320 -164)`}
+      transform={`translate(960 ${LOGO_TOP + 194}) scale(${(760 / 640) * scale}) translate(-320 -164)`}
       color={cyan}
     >
       <defs>
