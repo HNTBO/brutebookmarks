@@ -20,6 +20,7 @@ type Body = ParticleInfo & {
   a: number;
   va: number;
   restitution: number;
+  friction: number;
   rockSteps: number;
   holdFrames: number;
   shrinkFrames: number;
@@ -29,6 +30,7 @@ type Body = ParticleInfo & {
 function spawn(): Body[] {
   const r = rng(101);
   const life = rng(202);
+  const surface = rng(303);
   const bodies: Body[] = [];
   WORDS.forEach((word, wi) => {
     const impact = word.drop + FALL_FRAMES;
@@ -50,6 +52,7 @@ function spawn(): Body[] {
         a: r() * Math.PI,
         va: (r() - 0.5) * 26,
         restitution: 0.23 + 0.11 * life(),
+        friction: 0.36 + 0.34 * surface(),
         rockSteps: Math.round((3.5 + 2.5 * life()) * SUBSTEPS),
         holdFrames: 4 + Math.floor(life() * 6),
         shrinkFrames: 2 + Math.floor(life() * 4),
@@ -74,12 +77,17 @@ function step(b: Body, tick: number) {
   const half = b.size / 2;
   if (b.contact) {
     const {step: start, flat, tilt} = b.contact;
-    const u = (tick - start) / b.rockSteps;
-    if (u > 1) return;
+    const u = Math.min(1, (tick - start) / b.rockSteps);
+    if (u === 1 && b.a === flat && b.vx === 0) return;
+    // Dry friction removes speed along the floor, including after the square tips flat.
+    const drag = b.friction * GRAVITY;
+    const slidingTime = Math.min(DT, Math.abs(b.vx) / drag);
+    const nextVx = Math.sign(b.vx) * Math.max(0, Math.abs(b.vx) - drag * DT);
+    b.x += (b.vx + nextVx) * 0.5 * slidingTime;
+    b.vx = nextVx;
     // The opposite edge takes a softer second impact before both corners rest.
     const nextTilt = tilt * (1 - u) ** 2 * Math.cos(1.45 * Math.PI * u);
-    b.x += b.vx * DT + cornerTravel(half, nextTilt) - cornerTravel(half, b.a - flat);
-    b.vx *= 0.92;
+    b.x += cornerTravel(half, nextTilt) - cornerTravel(half, b.a - flat);
     b.a = flat + nextTilt;
     b.y = FLOOR - halfHeight(half, nextTilt);
     return;
@@ -94,8 +102,8 @@ function step(b: Body, tick: number) {
   b.y = FLOOR - extent;
   if (b.vy <= 0) return;
   const rebound = b.vy * b.restitution;
-  b.vx *= 0.63;
   if (rebound > 105) {
+    b.vx *= 0.63;
     b.vy = -rebound;
     b.va = b.va * 0.55 + b.vx * 0.016;
     return;
@@ -103,7 +111,8 @@ function step(b: Body, tick: number) {
 
   const flat = Math.round(b.a / QUARTER_TURN) * QUARTER_TURN;
   b.contact = {step: tick, flat, tilt: b.a - flat};
-  const settledFrame = Math.ceil((tick + b.rockSteps) / SUBSTEPS);
+  const slideSteps = Math.abs(b.vx) / (b.friction * GRAVITY * DT);
+  const settledFrame = Math.ceil((tick + Math.max(b.rockSteps, slideSteps)) / SUBSTEPS);
   b.dies = settledFrame + b.holdFrames + b.shrinkFrames;
 }
 

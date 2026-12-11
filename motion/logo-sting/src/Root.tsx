@@ -1,4 +1,5 @@
-import {AbsoluteFill, Composition, useCurrentFrame} from 'remotion';
+import type {ReactNode} from 'react';
+import {AbsoluteFill, Composition, Easing, interpolate, useCurrentFrame, useVideoConfig} from 'remotion';
 import {LOGO_TOP, Particles, Tagline} from './Baseline';
 import {Letters, progress} from './Lettering';
 
@@ -7,12 +8,11 @@ const navy = '#010d18';
 
 function Lockup() {
   const frame = useCurrentFrame();
-  const scale = 1 + 0.04 * (1 - progress(frame, 0, 46));
   const border = progress(frame, 2, 22);
   const plate = progress(frame, 12, 30);
   return (
     <g
-      transform={`translate(960 ${LOGO_TOP + 194}) scale(${(760 / 640) * scale}) translate(-320 -164)`}
+      transform={`translate(960 ${LOGO_TOP + 194}) scale(${760 / 640}) translate(-320 -164)`}
       color={cyan}
     >
       <defs>
@@ -49,13 +49,24 @@ function Lockup() {
   );
 }
 
+function Camera({children}: {children: ReactNode}) {
+  const frame = useCurrentFrame();
+  const {durationInFrames, width} = useVideoConfig();
+  const scale = interpolate(frame, [0, durationInFrames - 1], [1.04, 1], {easing: Easing.out(Easing.quad)});
+  const x = width / 2;
+  const y = LOGO_TOP + 194;
+  return <g transform={`translate(${x} ${y}) scale(${scale}) translate(${-x} ${-y})`}>{children}</g>;
+}
+
 function LogoSting() {
   return (
     <AbsoluteFill style={{backgroundColor: '#000c17'}}>
       <svg viewBox="0 0 1920 1080" width={1920} height={1080}>
-        <Particles />
-        <Lockup />
-        <Tagline />
+        <Camera>
+          <Particles />
+          <Lockup />
+          <Tagline />
+        </Camera>
       </svg>
     </AbsoluteFill>
   );
