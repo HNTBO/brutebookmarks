@@ -3,6 +3,7 @@ import {CAP_HEIGHT, FALL_FRAMES, FLOOR, WORDS, rng} from './baseline-data';
 const NEON = ['#0aebfb', '#ff2bd6', '#39ff14', '#fff01f', '#ff6b1a', '#b026ff', '#ff3864'];
 const FPS = 30;
 const GRAVITY = 3450; // px/s²
+const FLOOR_FRICTION = 0.75;
 const SUBSTEPS = 8;
 const DT = 1 / (FPS * SUBSTEPS);
 const QUARTER_TURN = Math.PI / 2;
@@ -80,7 +81,7 @@ function step(b: Body, tick: number) {
     const u = Math.min(1, (tick - start) / b.rockSteps);
     if (u === 1 && b.a === flat && b.vx === 0) return;
     // Dry friction removes speed along the floor, including after the square tips flat.
-    const drag = b.friction * GRAVITY;
+    const drag = FLOOR_FRICTION * b.friction * GRAVITY;
     const slidingTime = Math.min(DT, Math.abs(b.vx) / drag);
     const nextVx = Math.sign(b.vx) * Math.max(0, Math.abs(b.vx) - drag * DT);
     b.x += (b.vx + nextVx) * 0.5 * slidingTime;
@@ -111,9 +112,13 @@ function step(b: Body, tick: number) {
 
   const flat = Math.round(b.a / QUARTER_TURN) * QUARTER_TURN;
   b.contact = {step: tick, flat, tilt: b.a - flat};
-  const slideSteps = Math.abs(b.vx) / (b.friction * GRAVITY * DT);
-  const settledFrame = Math.ceil((tick + Math.max(b.rockSteps, slideSteps)) / SUBSTEPS);
-  b.dies = settledFrame + b.holdFrames + b.shrinkFrames;
+  // Time the exit against the original landing beat so floor tuning preserves each out point.
+  const referenceSlideSteps = Math.abs(b.vx) / (b.friction * GRAVITY * DT);
+  const landingBeat = Math.ceil((tick + Math.max(b.rockSteps, referenceSlideSteps)) / SUBSTEPS);
+  b.dies = landingBeat + b.holdFrames + b.shrinkFrames;
+  const stoppedFrame = Math.ceil((tick + referenceSlideSteps / FLOOR_FRICTION) / SUBSTEPS);
+  const shrinkStart = Math.max(landingBeat + 2, stoppedFrame);
+  b.shrinkFrames = b.dies - shrinkStart;
 }
 
 function sample(b: Body, frame: number): ParticleState {
