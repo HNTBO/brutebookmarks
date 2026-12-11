@@ -115,6 +115,32 @@ test.describe('Security checks', () => {
   });
 
   // --- 5. CSP meta tag ---
+  test('CSP lets Clerk load the Turnstile script and challenge frame', async ({ page }) => {
+    const scriptUrl = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    const frameUrl = 'https://challenges.cloudflare.com/turnstile-test-frame';
+    await page.route(scriptUrl, route => route.fulfill({
+      contentType: 'text/javascript',
+      body: "document.documentElement.dataset.turnstileScript = 'loaded';",
+    }));
+    await page.route(frameUrl, route => route.fulfill({
+      contentType: 'text/html',
+      body: '<p>Challenge frame loaded</p>',
+    }));
+    await setupLocalMode(page);
+    await page.evaluate(({ scriptUrl, frameUrl }) => {
+      const script = document.createElement('script');
+      script.src = scriptUrl;
+      document.head.appendChild(script);
+      const frame = document.createElement('iframe');
+      frame.title = 'Turnstile fixture';
+      frame.src = frameUrl;
+      document.body.appendChild(frame);
+    }, { scriptUrl, frameUrl });
+
+    await expect.soft(page.locator('html')).toHaveAttribute('data-turnstile-script', 'loaded');
+    await expect(page.frameLocator('iframe[title="Turnstile fixture"]').getByText('Challenge frame loaded')).toBeVisible();
+  });
+
   test('CSP meta tag exists with required directives', async ({ page }) => {
     await setupLocalMode(page);
 
