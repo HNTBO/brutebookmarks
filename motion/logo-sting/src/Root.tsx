@@ -9,13 +9,28 @@ const background = '#000c17';
 function Lockup() {
   const frame = useCurrentFrame();
   const border = progress(frame, 2, 22);
-  const plate = progress(frame, 12, 30);
+  const plate = progress(frame, 11, 31);
+  const edge = 850 * plate - 40;
+  const light = interpolate(frame, [0, 42], [12, 880], {extrapolateRight: 'clamp'});
   return (
-    <g
-      transform={`translate(960 ${LOGO_TOP + 194}) scale(${760 / 640}) translate(-320 -164)`}
-      color={cyan}
-    >
+    <g transform={`translate(960 ${LOGO_TOP + 194}) scale(${760 / 640}) translate(-320 -164)`} color={cyan}>
       <defs>
+        <linearGradient
+          id="trace"
+          gradientUnits="userSpaceOnUse"
+          x1={light - 182}
+          x2={light + 72}
+          y1={0}
+          y2={66}
+        >
+          <stop stopColor={cyan} stopOpacity={0} />
+          <stop offset={0.65} stopColor="#b8fcff" />
+          <stop offset={1} stopColor={cyan} stopOpacity={0} />
+        </linearGradient>
+        <linearGradient id="wipe" gradientUnits="userSpaceOnUse" x1={edge - 96} x2={edge} y1={220.35} y2={252}>
+          <stop stopColor={cyan} />
+          <stop offset={1} stopColor="#81f6ff" />
+        </linearGradient>
         <g id="upper-type">
           <Letters frame={frame} row="brute" />
         </g>
@@ -26,10 +41,13 @@ function Lockup() {
           <rect x={1.13} y={191} width={637.7} height={136} />
         </clipPath>
         <clipPath id="plate">
-          <rect x={1.13} y={220.35} width={637.7 * plate} height={106.67} />
+          <path d={`M0 220.35H${edge}l-35.58 106.67H0Z`} />
         </clipPath>
         <mask id="upper-panel" maskUnits="userSpaceOnUse" x={0} y={0} width={640} height={220}>
           <rect width={640} height={220} fill="white" />
+          <use href="#upper-type" fill="black" color="white" />
+        </mask>
+        <mask id="letter-edges" maskUnits="userSpaceOnUse" x={0} y={0} width={640} height={220}>
           <use href="#upper-type" fill="black" color="white" />
         </mask>
         <mask id="lower-panel" maskUnits="userSpaceOnUse" x={0} y={191} width={640} height={137}>
@@ -44,6 +62,7 @@ function Lockup() {
         <rect x={1.84} y={2} width={635.68} height={209.25} fill={background} />
         <use href="#upper-type" fill={background} />
       </g>
+      {frame < 42 && <rect width={640} height={220} fill="url(#trace)" mask="url(#letter-edges)" />}
       {border > 0 && (
         <path
           d="M2 106.63V2H637.52V211.25H2Z"
@@ -55,7 +74,7 @@ function Lockup() {
         />
       )}
       <g clipPath="url(#lower-stage)" mask="url(#lower-panel)">
-        <rect x={0} y={191} width={640} height={137} fill={cyan} />
+        <rect x={0} y={191} width={640} height={137} fill={plate < 1 ? 'url(#wipe)' : cyan} />
       </g>
     </g>
   );
