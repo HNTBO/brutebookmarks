@@ -1,0 +1,27 @@
+{
+  "name": "brutebookmarks-new-tab-trailer",
+  "private": true,
+  "scripts": {
+    "poster": "remotion still src/index.tsx Poster out/BruteBookmarks-New-Tab.png",
+    "dev": "remotion studio src/index.tsx",
+    "capture": "node capture.mjs",
+    "assets": "node capture.mjs && node score.mjs",
+    "check": "tsc --noEmit",
+    "render": "remotion render src/index.tsx NewTab out/BruteBookmarks-New-Tab.mp4 --crf=15 --audio-bitrate=320k --concurrency=5 --gl=angle"
+  },
+  "dependencies": {
+    "@fontsource-variable/outfit": "5.3.1",
+    "@iconify-json/logos": "1.2.21",
+    "@remotion/cli": "4.0.549",
+    "@remotion/media": "4.0.549",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.549",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/three": "0.183.1",
+    "typescript": "5.9.3"
+  }
+}
