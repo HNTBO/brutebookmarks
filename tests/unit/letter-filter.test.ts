@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDoublePressDetector, nextLetterFilterState, NO_LETTER_FILTER } from '../../src/features/letter-filter';
+import { createDoublePressDetector, nextLetterFilterState, NO_LETTER_FILTER, normalizeInitial } from '../../src/features/letter-filter';
 
 describe('nextLetterFilterState', () => {
   it('filters per category on a single press', () => {
@@ -41,5 +41,17 @@ describe('createDoublePressDetector', () => {
     expect(isDouble('g', 0)).toBe(false);
     expect(isDouble('g', 100)).toBe(true);
     expect(isDouble('g', 200)).toBe(false);
+  });
+});
+
+describe('normalizeInitial', () => {
+  it('returns the lowercase, accent-free first letter', () => {
+    expect(normalizeInitial('GitHub')).toBe('g');
+    expect(normalizeInitial('  Écoles')).toBe('e');
+  });
+
+  it('returns an empty string when the first character is not a letter', () => {
+    expect(normalizeInitial('9gag')).toBe('');
+    expect(normalizeInitial('')).toBe('');
   });
 });

@@ -1,5 +1,13 @@
 import './style.css';
 import backIconSvg from '../../../../src/assets/back.svg?raw';
+import {
+  createDoublePressDetector,
+  nextLetterFilterState,
+  normalizeInitial,
+  NO_LETTER_FILTER,
+  type LetterFilterState,
+} from '../../../../src/features/letter-filter';
+import { LETTER_DOUBLE_PRESS_WINDOW } from '../../../../src/utils/interaction-constants';
 import { runAuthenticatedRequest, setAuthToken } from '../../lib/api';
 import { getAppUrl } from '../../lib/auth';
 import { extensionAuth } from '../../lib/extension-auth';
@@ -27,6 +35,7 @@ interface ViewModel {
   categories: Category[];
   bookmarks: Bookmark[];
   selectedCategoryId: string | null;
+  letterFilter: LetterFilterState;
   snapshotFetchedAt: number | null;
   snapshotStatus: 'none' | 'cached' | 'fresh' | 'stale';
 }
@@ -47,9 +56,13 @@ const state: ViewModel = {
   categories: [],
   bookmarks: [],
   selectedCategoryId: null,
+  letterFilter: NO_LETTER_FILTER,
   snapshotFetchedAt: null,
   snapshotStatus: 'none',
 };
+
+// Pressing the same letter twice quickly shows matches from every category
+const isLetterDoublePress = createDoublePressDetector(LETTER_DOUBLE_PRESS_WINDOW);
 
 const app = document.getElementById('app') as HTMLElement;
 
@@ -332,6 +345,7 @@ function mountFallbackShell(): void {
   categoryButton.addEventListener('click', toggleCategoryMenu);
   document.addEventListener('click', closeCategoryMenuOnOutsideClick);
   document.addEventListener('keydown', closeCategoryMenuOnEscape);
+  document.addEventListener('keydown', handleLetterFilterKey);
 }
 
 async function fetchCategories(): Promise<Category[]> {
@@ -387,8 +401,13 @@ function renderCategories(): void {
   categoryMenu.innerHTML = '';
 
   const selectedCategory = state.categories.find((category) => category._id === state.selectedCategoryId);
-  categoryValue.textContent = selectedCategory?.name ?? 'All';
-  categoryButton.setAttribute('aria-label', `Category: ${categoryValue.textContent}`);
+  const categoryName = isFlatLetterView() ? 'All' : selectedCategory?.name ?? 'All';
+  const letter = state.letterFilter.letter?.toUpperCase();
+  categoryValue.textContent = letter ? `${categoryName} · ${letter}` : categoryName;
+  categoryButton.setAttribute(
+    'aria-label',
+    letter ? `Category: ${categoryName}, filtered by letter ${letter}` : `Category: ${categoryName}`,
+  );
 
   categoryMenu.appendChild(createCategoryOption(null, 'All'));
 
@@ -407,6 +426,8 @@ function createCategoryOption(categoryId: string | null, name: string): HTMLButt
   option.setAttribute('aria-selected', String(categoryId === state.selectedCategoryId));
   option.addEventListener('click', () => {
     state.selectedCategoryId = categoryId;
+    // Picking a category leaves the all-categories letter view but keeps the letter
+    if (isFlatLetterView()) state.letterFilter = { ...state.letterFilter, mode: 'category' };
     closeCategoryMenu();
     option.blur();
     categoryButton.blur();
@@ -443,14 +464,21 @@ function closeCategoryMenuOnEscape(event: KeyboardEvent): void {
 function renderBookmarks(): void {
   bookmarkGrid.innerHTML = '';
 
+  const { letter } = state.letterFilter;
+  const flat = isFlatLetterView();
   const filtered = state.bookmarks
-    .filter((bookmark) => !state.selectedCategoryId || bookmark.categoryId === state.selectedCategoryId)
-    .sort((a, b) => a.order - b.order);
+    .filter((bookmark) => flat || !state.selectedCategoryId || bookmark.categoryId === state.selectedCategoryId)
+    .filter((bookmark) => !letter || normalizeInitial(bookmark.title) === letter)
+    .sort(flat
+      ? (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
+      : (a, b) => a.order - b.order);
 
   if (filtered.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent = 'No bookmarks in this view.';
+    empty.textContent = letter
+      ? `No bookmarks start with ${letter.toUpperCase()}.`
+      : 'No bookmarks in this view.';
     bookmarkGrid.appendChild(empty);
     return;
   }
@@ -465,6 +493,46 @@ function renderBookmarks(): void {
     `;
     bookmarkGrid.appendChild(card);
   }
+}
+
+function isFlatLetterView(): boolean {
+  return state.letterFilter.letter !== null && state.letterFilter.mode === 'flat';
+}
+
+/**
+ * Same keys as the full app: a letter filters the current view by first letter,
+ * the same letter again clears it, a quick double press shows matches from
+ * every category, and Escape or Backspace clears the filter.
+ */
+function handleLetterFilterKey(event: KeyboardEvent): void {
+  if (contentView.hidden || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (isEditableTarget(event.target)) return;
+
+  if (event.key === 'Escape' || event.key === 'Backspace') {
+    if (!state.letterFilter.letter) return;
+    event.preventDefault();
+    state.letterFilter = NO_LETTER_FILTER;
+    render();
+    return;
+  }
+
+  const letter = event.key.length === 1 ? normalizeInitial(event.key) : '';
+  if (!letter) return;
+  event.preventDefault();
+  // Held keys auto-repeat; only a fresh press should toggle or double-tap
+  if (event.repeat) return;
+
+  const next = nextLetterFilterState(state.letterFilter, letter, isLetterDoublePress(letter, event.timeStamp));
+  if (next.letter === state.letterFilter.letter && next.mode === state.letterFilter.mode) return;
+  state.letterFilter = next;
+  closeCategoryMenu();
+  render();
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
 function showStatus(title: string, detail: string, showAction: boolean): void {

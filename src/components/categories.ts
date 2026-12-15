@@ -7,7 +7,7 @@ import { handleCardPointerMove, handleCardPointerLeave, initLongPress, initAddCa
 import { dragController, initDragListeners } from '../features/drag-drop';
 import { TAB_SWIPE_THRESHOLD, TAB_SWIPE_VERTICAL_CANCEL } from '../utils/interaction-constants';
 import { attachDragTracking } from '../utils/pointer-tracker';
-import { nextLetterFilterState, NO_LETTER_FILTER, type LetterFilterState } from '../features/letter-filter';
+import { nextLetterFilterState, NO_LETTER_FILTER, normalizeInitial, type LetterFilterState } from '../features/letter-filter';
 
 // Cached media query for mobile breakpoint (lazy-init for Node test compat)
 let _mobileQuery: MediaQueryList | null = null;
@@ -95,16 +95,6 @@ function persistActiveTabs(): void {
   } catch {
     // Ignore unavailable storage; in-memory tab state still works for this session.
   }
-}
-
-function normalizeInitial(value: string): string {
-  const normalized = value
-    .trimStart()
-    .charAt(0)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-  return /^[a-z]$/.test(normalized) ? normalized : '';
 }
 
 function bookmarkMatchesInitialFilter(title: string): boolean {
