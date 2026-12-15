@@ -40,3 +40,14 @@ export function createDoublePressDetector(windowMs: number): (letter: string, at
     return isDouble;
   };
 }
+
+/** Lowercase, accent-stripped first letter of a value, or '' when it isn't a-z. */
+export function normalizeInitial(value: string): string {
+  const normalized = value
+    .trimStart()
+    .charAt(0)
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+  return /^[a-z]$/.test(normalized) ? normalized : '';
+}
