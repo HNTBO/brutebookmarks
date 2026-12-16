@@ -151,19 +151,31 @@ export function Privacy() {
 export function End() {
   const t = useTime();
   const title = p(t, 1.06, 1.57, swift);
-  const tab = p(t, 1.2, 1.67, swift);
+  const mark = p(t, 0.12, 0.69, swift);
+  const dock = p(t, 0.72, 1.27);
+  const options = p(t, 1.2, 1.67, swift);
   const cta = p(t, 1.46, 2.05, swift);
   return (
     <AbsoluteFill>
       <Light impact={0.43} />
       <Burst t={t - 0.21} />
       {t < 2.1 && <Orbit finish />}
-      {t >= 1.6 && (
-        <Img
-          src={staticFile('newtab.svg')}
-          style={{ position: 'absolute', width: 290, height: 290, left: 815, top: 141 }}
-        />
-      )}
+      <Img
+        src={staticFile('brand.svg')}
+        style={{
+          position: 'absolute',
+          width: 460,
+          height: 460,
+          left: 730,
+          top: 310 - 269 * dock,
+          transform:
+            'rotate(' +
+            (-18 * (1 - mark) + 5 * (1 - dock)) +
+            'deg) scale(' +
+            mark * (2.04 - 1.04 * dock) +
+            ')',
+        }}
+      />
       <div
         style={{
           position: 'absolute',
@@ -192,18 +204,24 @@ export function End() {
           BRUTE<span style={{ opacity: 0.7 }}>BOOKMARKS</span>
         </Interactive.Div>
         <Interactive.Div
-          name="Extension"
+          name="Chrome extensions"
           style={{
             fontWeight: 700,
-            fontSize: 76,
-            letterSpacing: 14,
-            paddingLeft: 14,
-            marginTop: 10,
-            opacity: tab,
-            translate: '0 ' + (1 - tab) * 45 + 'px',
+            fontSize: 57,
+            letterSpacing: -1,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            marginTop: 25,
+            opacity: options,
+            translate: '0 ' + (1 - options) * 45 + 'px',
           }}
         >
-          NEW TAB
+          <Img width={80} height={80} src={staticFile('quick.svg')} />
+          Quick Save
+          <span style={{ width: 2, height: 52, background: '#49707a', margin: '0 25px 0 38px' }} />
+          <Img width={80} height={80} src={staticFile('newtab.svg')} />
+          New Tab
         </Interactive.Div>
         <Interactive.Div
           name="Call to action"
@@ -215,11 +233,11 @@ export function End() {
             backgroundColor: paper,
             color: ink,
             padding: '11px 33px 16px',
-            boxShadow: '9px 9px 0 ' + cyan,
+
             scale: String(cta),
           }}
         >
-          Add to Chrome
+          brutebookmarks.com
           <svg
             style={{ marginLeft: 25, translate: 6 * Math.sin(t * 7) + 'px 0' }}
             width={42}

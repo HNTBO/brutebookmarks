@@ -1,14 +1,14 @@
 {
-  "name": "brutebookmarks-new-tab-trailer",
+  "name": "brutebookmarks-trailer",
   "private": true,
   "type": "module",
   "scripts": {
-    "poster": "remotion still src/index.tsx Poster out/BruteBookmarks-New-Tab.png",
+    "poster": "remotion still src/index.tsx Poster out/BruteBookmarks.png",
     "dev": "remotion studio src/index.tsx",
     "capture": "node capture.mjs",
     "assets": "node capture.mjs && node score.mjs",
     "check": "tsc --noEmit",
-    "render": "remotion render src/index.tsx NewTab out/BruteBookmarks-New-Tab.mp4 --crf=15 --audio-bitrate=320k --concurrency=5 --gl=angle"
+    "render": "remotion render src/index.tsx BruteBookmarks out/BruteBookmarks.mp4 --crf=15 --audio-bitrate=320k --concurrency=5 --gl=angle"
   },
   "dependencies": {
     "@fontsource-variable/outfit": "5.3.1",

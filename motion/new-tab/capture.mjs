@@ -1,5 +1,6 @@
+import { capturePopup } from './popup-capture.mjs';
 import { captureDrags } from './drag-capture.mjs';
-import { makeArtwork, captureControls } from './custom-capture.mjs';
+import { captureControls } from './custom-capture.mjs';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { icons } from '@iconify-json/logos';
@@ -66,8 +67,16 @@ function bookmark(item, i) {
   };
 }
 await mkdir('public', { recursive: true });
-const mark = await readFile('../../newtab/public/newtab-icon.svg', 'utf8');
-await writeFile('public/newtab.svg', mark.replace(/<rect[^>]+\/>/, ''));
+for (const [name, path] of [
+  ['newtab', '../../newtab/public/newtab-icon.svg'],
+  ['quick', '../../quicksave/public/quicksave-icon.svg'],
+  ['brand', '../../public/favicon.svg'],
+]) {
+  const svg = await readFile(path, 'utf8');
+  await writeFile('public/' + name + '.svg', svg.replace(/<rect[^>]+\/>/, ''));
+}
+const orbit = await readFile('orbit.svg', 'utf8');
+await writeFile('public/orbit.svg', orbit);
 const server = await createServer({
   root: resolve('../..'),
   configFile: false,
@@ -87,6 +96,16 @@ async function capture(name, { moved = false, group = false, theme = 'dark', acc
     groupId: group && [1, 2].includes(i) ? 'tabs' : undefined,
     bookmarks: items.map(bookmark),
   }));
+  if (name === 'with-orbit') {
+    const design = categories.find((c) => c.id === 'Design');
+    design.bookmarks.push({
+      title: 'Orbit Type',
+      url: 'https://orbit.example/',
+      id: 'orbit',
+      order: 9,
+      iconPath: 'data:image/svg+xml;base64,' + Buffer.from(orbit).toString('base64'),
+    });
+  }
   const page = await browser.newPage({ viewport: { width: 1440, height: 940 }, deviceScaleFactor: 2 });
   await page.route('**/*', (route) => {
     const url = route.request().url();
@@ -151,9 +170,17 @@ async function capture(name, { moved = false, group = false, theme = 'dark', acc
     ),
   );
   await page.screenshot({ path: 'public/' + name + '.png' });
+  if (name === 'with-orbit') {
+    const item = page.locator('.bookmark-card[data-bookmark-id="orbit"]');
+    const rect = await item.boundingBox();
+    console.log('Orbit card', rect);
+    assert.ok(Math.abs(rect.x - 1145.6) < 1 && Math.abs(rect.y - 496.2) < 1);
+    await writeFile('public/orbit-card.json', JSON.stringify(boxes.filter((b) => b.id === 'orbit')));
+    await item.hover();
+    await page.screenshot({ path: 'public/with-orbit-hover.png' });
+  }
   if (name === 'base') {
     await writeFile('public/layout.json', JSON.stringify(boxes));
-    await makeArtwork(page);
     const hide = await page.addStyleTag({ content: '.bookmark-card{visibility:hidden!important}' });
     await page.screenshot({ path: 'public/plate.png' });
     await hide.evaluate((el) => el.remove());
@@ -165,9 +192,10 @@ async function capture(name, { moved = false, group = false, theme = 'dark', acc
   await page.close();
 }
 try {
-  await capture('base');
-
   const grouped = { moved: true, group: true };
+  await capturePopup(browser);
+  await capture('with-orbit', grouped);
+  await capture('base');
   await capture('group', grouped);
   await capture('light', { ...grouped, theme: 'light' });
   await capture('lime', { ...grouped, accent: '#baff29' });

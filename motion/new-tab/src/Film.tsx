@@ -1,3 +1,4 @@
+import { Extensions } from './Extensions';
 import { LayoutControl, Wireframe, Names } from './Controls';
 import { AbsoluteFill, Track, Sequence, staticFile, Img } from 'remotion';
 import { Audio } from '@remotion/media';
@@ -15,7 +16,7 @@ const style = {
 
 export const Film = () => (
   <AbsoluteFill style={style}>
-    <Track name="New Tab">
+    <Track name="BruteBookmarks">
       <Sequence name="Where’s that link?" durationInFrames={465}>
         <Opening />
       </Sequence>
@@ -34,10 +35,13 @@ export const Film = () => (
       <Sequence name="Bookmark names" from={1800} durationInFrames={120}>
         <Names />
       </Sequence>
-      <Sequence name="Local mode" from={1920} durationInFrames={120}>
+      <Sequence name="Quick Save and New Tab" from={1920} durationInFrames={720}>
+        <Extensions />
+      </Sequence>
+      <Sequence name="Local mode" from={2640} durationInFrames={120}>
         <Privacy />
       </Sequence>
-      <Sequence name="Add to Chrome" from={2040} durationInFrames={240}>
+      <Sequence name="BruteBookmarks" from={2760} durationInFrames={240}>
         <End />
       </Sequence>
     </Track>
@@ -45,7 +49,10 @@ export const Film = () => (
       <Sequence name="Palette" from={944} durationInFrames={33}>
         <Slash flip />
       </Sequence>
-      <Sequence name="Cyan" from={1906} durationInFrames={15}>
+      <Sequence name="Extensions" from={1904} durationInFrames={33}>
+        <Slash />
+      </Sequence>
+      <Sequence name="Cyan" from={2626} durationInFrames={15}>
         <PaperWipe />
       </Sequence>
     </Track>
@@ -88,22 +95,22 @@ export const Poster = () => (
           display: 'flex',
           alignItems: 'center',
           gap: 13,
-          fontSize: 52,
+          fontSize: 64,
           letterSpacing: -1,
           marginBottom: 47,
         }}
       >
-        <Img src={staticFile('newtab.svg')} width={84} height={84} />
+        <Img src={staticFile('brand.svg')} width={84} height={84} />
         BruteBookmarks
       </div>
       YOUR
       <br />
-      NEW TAB.
+      LINKS.
       <br />
       <span style={{ color: cyan }}>
         YOUR
         <br />
-        LINKS.
+        WAY.
       </span>
     </div>
     <Cursor x={1340} y={690} time={1} />

@@ -1,9 +1,9 @@
-// "Found it" • original 19-bar cue in F# minor. All sounds are synthesized here.
+// "Found it" • original 25-bar cue in F# minor. All sounds are synthesized here.
 // Run with Node. The edit points below are seconds, the patterns are sixteenths.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const hz = 48000;
-const frames = 38 * hz;
+const frames = 50 * hz;
 const stereo = () => [new Float32Array(frames), new Float32Array(frames)];
 const mix = stereo(),
   band = stereo(),
@@ -233,6 +233,19 @@ function key(at, v, transpose = 1, pan = 0) {
   }
 }
 
+// A sheet sweeps in from the left, its trailing edge flutters as it lands.
+function paper(at) {
+  for (const [offset, pan, level] of [[-0.085, -0.51, 0.88], [0, 0.43, 0.68]]) {
+    const rustle = grain(290, offset ? 5600 : 3600);
+    play(at + offset, 0.126, level, (t) => {
+      const envelope = sin(PI * t / 0.126) ** 2;
+      const flutter = 0.82 + 0.18 * sin(tau * (57 * t - 160 * t * t));
+      const flap = sin(tau * (204 * t - 484 * t * t));
+      return envelope * (rustle() * flutter + 0.21 * flap);
+    }, pan, 0.16);
+  }
+}
+
 function swoop(at, length, power, pan = 0.7, rising = true) {
   for (const side of [-1, 1]) {
     let mid = 0,
@@ -260,8 +273,8 @@ const fs = [57, 61, 64, 68],
 const b = [57, 61, 62, 66],
   e = [56, 59, 62, 66],
   cs = [53, 59, 64, 68];
-const sequence = [d, cs, fs, d, b, e, fs, d, b, e, cs, cs, fs, d, b, e];
-const roots = [38, 37, 30, 38, 35, 40, 30, 38, 35, 40, 37, 37, 30, 38, 35, 40];
+const sequence = [d, cs, fs, d, b, e, fs, d, b, e, cs, cs, fs, d, b, e, cs, fs, d, fs, d, e];
+const roots = [38, 37, 30, 38, 35, 40, 30, 38, 35, 40, 37, 37, 30, 38, 35, 40, 37, 30, 38, 30, 38, 40];
 const swing = (step) => step * 0.125 + (step % 2 ? 0.009 : 0);
 
 // Search: scattered key chatter and a fragment of the hook.
@@ -275,7 +288,7 @@ for (const [i, n] of [68, 69, 73, 76, 80, 81].entries()) {
 for (let i = 0; i < 12; i++) key(0.46 + i * 0.19 + 0.041 * noise(), 0.24, 1.7 + noise(), noise());
 for (const at of [0, 1, 1.75, 2, 2.5]) kick(at, 0.57);
 swoop(2.97, 0.87, 0.43, -0.74);
-key(3, 1.1, 0.61);
+paper(3);
 kick(3);
 chime(3, 73, 1.18);
 swoop(3.986, 0.55, 0.46);
@@ -373,8 +386,9 @@ for (const [i, n] of [
 }
 
 // UI foley: grab, travel, land, group, switch.
-for (const t of [4, 8, 12, 16, 34]) swoop(t + 0.2, 0.22, 0.42, 0.3, false);
-for (const t of [8, 12, 16, 22, 34]) swoop(t - 0.01, 0.54, 0.37, -0.67);
+const logo = 46;
+for (const t of [4, 8, 12, 16, logo]) swoop(t + 0.2, 0.22, 0.42, 0.3, false);
+for (const t of [8, 12, 16, 22, logo]) swoop(t - 0.01, 0.54, 0.37, -0.67);
 for (const [at, n] of [
   [9, 81],
   [10.5, 76],
@@ -391,12 +405,13 @@ for (const [i, n] of [71, 74, 76, 80, 85].entries()) {
   chime(17 + i, n, 0.96);
 }
 
-// Punctuate the opening of the size control and the two privacy claims.
-for (const t of [22, 32, 33]) {
+// A short dominant chord introduces the size control, Quick Save and the privacy copy.
+function punctuate(t) {
   kick(t, 0.69);
   key(t, 0.78, 0.82);
   chord(t, cs, 0.125, 0.139);
 }
+for (const t of [22, 32, 44]) punctuate(t);
 
 // A one-bar pickup, then bring back the groove under the hands-on demo.
 bass(22, 37, 0.61, 0.58);
@@ -446,13 +461,57 @@ for (const [i, n] of [
 ]) lead(27 + swing(i), n, 0.13, 0.88, -2);
 swoop(31.99, 0.54, 0.37, -0.67);
 
+// Quick Save: drop to half time so the toolbar, category and save each read clearly.
+for (let bar = 16; bar < 19; bar++) {
+  const t = bar * 2;
+  const root = roots[bar];
+  chord(t + 0.05, sequence[bar], 1.62, 0.064, true);
+  if (bar !== 16) kick(t, 0.73);
+  kick(t + 0.75, 0.81);
+  snap(t + 1, 0.91);
+  kick(t + swing(11), 0.77);
+  for (const i of [0, 6, 11]) bass(t + swing(i), root, i ? 0.19 : 0.46, 0.58);
+  for (const i of [5, 10, 14]) chord(t + swing(i), sequence[bar], 0.084, 0.091);
+  for (const i of [4, 6, 7, 10, 12, 14, 15]) hat(t + swing(i), i % 2 ? 0.21 : 0.4, i === 10, -0.32);
+}
+for (const [i, n] of [[2, 68], [5, 73], [8, 77], [11, 76], [14, 73], [19, 69], [22, 73], [25, 76], [28, 73]]) {
+  lead(32 + swing(i), n, 0.153, 0.89, -2);
+}
+key(34, 0.67, 1.36, 0.31);
+swoop(34.15, 0.16, 0.29, -0.63, false);
+key(36, 0.7, 0.98, 0.2);
+
+// Repeat the save confirmation when the same card lands on the New Tab dashboard.
+for (const at of [36.3, 40.5]) {
+  chime(at, 78, 1.26, -0.18);
+  chime(at + 0.125, 85, 1.05, 0.22);
+}
+for (const i of [13, 14, 15]) snap(36 + swing(i), (i - 11) * 0.16);
+swoop(37.99, 0.48, 0.36, -0.68);
+
+// New Tab: return to the hook and bring the kit back to full speed.
+for (let bar = 19; bar <= 21; bar++) groove(bar, bar === 21);
+for (const [i, n, length, bend] of hook) lead(38 + swing(i), n, length * 0.115, 0.94, bend);
+swoop(38.2, 0.22, 0.4, 0.3, false);
+key(39.5, 0.76, 1.21);
+paper(39.61);
+swoop(40.48, 0.3, 0.32, 0.64, false);
+key(40.5, 0.74, 0.69);
+key(42.6, 0.75, 1.42, -0.2);
+swoop(42.79, 0.17, 0.32, -0.7);
+for (const [i, n] of [[0, 71], [3, 68], [7, 71], [10, 76], [12, 80]]) {
+  lead(42 + swing(i), n, 0.139, 0.94, -1.5);
+}
+swoop(43.99, 0.54, 0.37, -0.67);
+
 // Break, then a short sonic logo. Leave the final second for the tail.
-for (const [i, n] of [68, 69, 73].entries()) lead(33.25 + 0.25 * i, n, 0.111, 0.94);
-kick(34);
-snap(34, 0.86);
-bass(34, 30, 1.35, 0.73, 12);
-chord(34, fs, 1.85, 0.105, true);
-chord(34, fs, 0.46, 0.134);
+punctuate(45);
+for (const [i, n] of [68, 69, 73].entries()) lead(logo - 0.75 + 0.25 * i, n, 0.111, 0.94);
+kick(logo);
+snap(logo, 0.86);
+bass(logo, 30, 1.35, 0.73, 12);
+chord(logo, fs, 1.85, 0.105, true);
+chord(logo, fs, 0.46, 0.134);
 for (const [i, n, duration] of [
   [0, 73, 0.29],
   [3, 76, 0.14],
@@ -460,14 +519,14 @@ for (const [i, n, duration] of [
   [14, 73, 0.19],
   [16, 78, 0.63],
 ]) {
-  lead(34 + swing(i), n, duration, 1.1, -2);
-  chime(34 + swing(i), n + 12, 0.68);
+  lead(logo + swing(i), n, duration, 1.1, -2);
+  chime(logo + swing(i), n + 12, 0.68);
 }
-kick(35.75, 0.68);
-kick(36, 0.87);
-key(36, 0.76, 0.75);
-bass(36, 30, 0.67, 0.64);
-chord(36, fs, 0.405, 0.119);
+kick(logo + 1.75, 0.68);
+kick(logo + 2, 0.87);
+key(logo + 2, 0.76, 0.75);
+bass(logo + 2, 30, 0.67, 0.64);
+chord(logo + 2, fs, 0.405, 0.119);
 
 // Duck instruments on downbeats without interrupting the ambience or the UI cues.
 const gain = new Float32Array(frames).fill(1);

@@ -2,25 +2,6 @@ import { sizeAt, lastSample } from './src/size-path.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
-export async function makeArtwork(page) {
-  // Rasterize the same site SVGs at print resolution, before they are scaled by the app.
-  const data = await page.evaluate(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 6 * 384;
-    canvas.height = 5 * 384;
-    const c = canvas.getContext('2d');
-    const icons = [...document.querySelectorAll('.bookmark-icon')];
-    icons.slice(0, 30).forEach((img, i) => {
-      const ratio = img.naturalWidth / img.naturalHeight;
-      const w = 374 * Math.min(1, ratio),
-        h = 374 * Math.min(1, 1 / ratio);
-      c.drawImage(img, (i % 6) * 384 + (384 - w) / 2, Math.floor(i / 6) * 384 + (384 - h) / 2, w, h);
-    });
-    return canvas.toDataURL('image/png').split(',')[1];
-  });
-  await writeFile('public/art.png', Buffer.from(data, 'base64'));
-}
-
 export async function captureControls(page) {
   const shot = (name) => page.screenshot({ path: 'public/' + name + '.png' });
   await page.locator('#settings-btn').click();

@@ -17,7 +17,9 @@ function framing(t: number) {
 
 export function Opening() {
   const t = useTime();
-  const open = p(t, 3.54, 4.2, swift);
+  const reveal = p(t, 2.35, 2.96, swift);
+  const dock = p(t, 3.36, 3.98);
+  const open = p(t, 3.98, 4.33, swift);
   const title = p(t, 3.87, 4.45, swift);
   const { zoom, left, top } = framing(t);
   const border = 1 - p(t, 7.25, 7.8);
@@ -36,7 +38,7 @@ export function Opening() {
           transformOrigin: '0 0',
           scale: String(zoom),
           boxShadow: '0px 28px 80px #00091066',
-          clipPath: open === 1 ? 'none' : 'inset(0 ' + (50 - 50 * open) + '%)',
+          clipPath: open === 1 ? 'none' : 'inset(0 ' + (100 - 100 * open) + '% 0 0)',
           overflow: 'hidden',
         }}
       >
@@ -44,11 +46,29 @@ export function Opening() {
       </div>
       {t < 5 && <Orbit />}
       {t < 2.58 && <Hook />}
+      {/* The actual wordmark becomes the top left of the dashboard. */}
+      {reveal > 0 && open < 1 && (
+        <div
+          style={{
+            position: 'absolute',
+            left: 600 - 320 * dock,
+            top: 490 - 301 * dock,
+            width: 720,
+            height: 100,
+            overflow: 'hidden',
+            transform: 'rotate(' + -4 * (1 - dock) + 'deg) scale(' + reveal * (2.03 - 1.03 * dock) + ')',
+          }}
+        >
+          <div style={{ position: 'absolute', left: -40, top: -40 }}>
+            <Screen name="base" />
+          </div>
+        </div>
+      )}
       <AbsoluteFill style={{ translate: '0 ' + (-145 * (1 - title) - 155 * p(t, 7.3, 7.67)) + 'px' }}>
         <Title>
-          <Interactive.Span name="New tab benefit">Your bookmarks. </Interactive.Span>
-          <Interactive.Span name="New tab" style={{ color: cyan }}>
-            Every new tab.
+          <Interactive.Span name="Dashboard benefit">A visual home for </Interactive.Span>
+          <Interactive.Span name="Bookmarks" style={{ color: cyan }}>
+            your bookmarks.
           </Interactive.Span>
         </Title>
       </AbsoluteFill>

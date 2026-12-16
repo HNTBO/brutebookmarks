@@ -1,19 +1,12 @@
+import type { Box } from './motion';
 import * as T from 'three';
 
-// Die-cut the backing from the alpha of each actual site icon. An atlas cell
-// contains the full image without the app's card, label or surrounding padding.
-export function sticker(art: HTMLImageElement, index: number) {
+// A single sheet carries the whole bookmark, including the card fill and label.
+export function sticker(img: HTMLImageElement, box: Box) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 448;
+  canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
-  const print = (x: number, y: number) =>
-    ctx.drawImage(art, (index % 6) * 384, Math.floor(index / 6) * 384, 384, 384, x + 32, y + 32, 384, 384);
-  for (let n = 0; n < 40; n++) print(23 * Math.sin((n * Math.PI) / 20), 23 * Math.cos((n * Math.PI) / 20));
-  ctx.globalCompositeOperation = 'source-in';
-  ctx.fillStyle = '#fffef6';
-  ctx.fillRect(0, 0, 448, 448);
-  ctx.globalCompositeOperation = 'source-over';
-  print(0, 0);
+  ctx.drawImage(img, box.x * 2, box.y * 2, box.w * 2, box.h * 2, 0, 0, 256, 256);
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;
@@ -39,24 +32,24 @@ export function sticker(art: HTMLImageElement, index: number) {
         float u=dot(position.xy,dir);
         // Roll the free corner over a cylinder. Its arc length equals the
         // original paper length so the artwork never stretches at the fold.
-        float hinge=.22+.105*sin(phase);
+        float hinge=.31+.076*sin(phase);
         float freeEdge=max(u-hinge,0.);
-        float curvature=amount*(6.4+.9*cos(phase));
+        float curvature=amount*(7.1+.65*cos(phase));
         float theta=freeEdge*curvature;
         vec3 pos=position;
         if(curvature>.0001){
           pos.xy+=dir*(sin(theta)/curvature-freeEdge);
           pos.z+=(1.-cos(theta))/curvature;
         }
-        float wave=amount*.033*sin(u*6.+phase);
+        float wave=amount*.048*sin(u*6.+phase);
         pos.z+=wave;
-        float slope=amount*.198*cos(u*6.+phase);
+        float slope=amount*.288*cos(u*6.+phase);
         normalView=normalMatrix*vec3(-dir*(sin(theta)+slope),cos(theta));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
       }`,
     fragmentShader: `
       uniform sampler2D printMap;
-      uniform float opacityK;
+      uniform float opacityK,amount;
       varying vec2 tex;
       varying vec3 normalView;
       void main(){
@@ -66,8 +59,12 @@ export function sticker(art: HTMLImageElement, index: number) {
         vec3 L=normalize(vec3(-.48,.61,.75));
         float shine=pow(max(0.,dot(N,normalize(L+vec3(0.,0.,1.)))),25.);
         float rim=pow(1.-abs(N.z),3.);
-        vec3 body=gl_FrontFacing?paint.rgb:vec3(.69,.8,.86);
-        vec3 shaded=body*(.54+.53*max(dot(N,L),0.))+.38*shine+rim*vec3(.18,.25,.28);
+        vec3 body=gl_FrontFacing?paint.rgb:vec3(.65,.82,.86);
+        float edge=min(min(tex.x,1.-tex.x),min(tex.y,1.-tex.y));
+        vec3 paperEdge=vec3(.76,.92,.95);
+        body=mix(body,paperEdge,amount*(1.-smoothstep(.007,.012,edge)));
+        vec3 light=body*(.58+.55*max(dot(N,L),0.))+.11*shine+rim*vec3(.09,.16,.18);
+        vec3 shaded=mix(paint.rgb,light,amount);
         gl_FragColor=vec4(shaded,paint.a*opacityK);
         #include <colorspace_fragment>
       }`,

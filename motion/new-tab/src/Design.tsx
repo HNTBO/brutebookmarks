@@ -1,7 +1,7 @@
 import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
 import { cyan, ink, paper, progress as p, swift, useTime } from './motion';
 
-// Broad pools of light turn with the stickers, then wash out under the keyboard.
+// Broad pools of light turn with the stickers, then wash out as the wordmark docks.
 export function Light({
   accent = cyan,
   light = false,
