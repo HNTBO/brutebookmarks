@@ -1,6 +1,7 @@
 {
   "name": "brutebookmarks-new-tab-trailer",
   "private": true,
+  "type": "module",
   "scripts": {
     "poster": "remotion still src/index.tsx Poster out/BruteBookmarks-New-Tab.png",
     "dev": "remotion studio src/index.tsx",

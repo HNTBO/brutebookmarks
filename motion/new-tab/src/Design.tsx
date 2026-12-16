@@ -1,31 +1,66 @@
 import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
 import { cyan, ink, paper, progress as p, swift, useTime } from './motion';
 
-export function Grid() {
+// Broad pools of light turn with the stickers, then wash out under the keyboard.
+export function Light({
+  accent = cyan,
+  light = false,
+  impact = 3,
+  offset = 0,
+}: {
+  accent?: string;
+  light?: boolean;
+  impact?: number;
+  offset?: number;
+}) {
   const t = useTime();
+  const phase = t + offset;
+  const hit = p(t, impact - 0.14, impact + 0.12, swift) - p(t, impact + 0.12, impact + 1.24, swift);
+  const a = 20 + 18 * Math.sin(phase * 0.84) + hit * 23;
+  const b = 62 + 22 * Math.cos(phase * 1.1);
   return (
-    <AbsoluteFill style={{ background: ink }}>
-      <svg width="1920" height="1080">
-        <defs>
-          <pattern
-            id="grid"
-            width="100"
-            height="100"
-            x={-70 + t * 6}
-            y={-60 + t * 4}
-            patternUnits="userSpaceOnUse"
-          >
-            <path d="M0 100V0H100" fill="none" stroke="#103343" strokeWidth="1.5" />
-            <path
-              d="M0 6V0H6 M94 0H100V6 M0 94V100H6 M94 100H100V94"
-              fill="none"
-              stroke="#217285"
-              strokeWidth="2"
-            />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#grid)" />
-      </svg>
+    <AbsoluteFill style={{ background: light ? '#fdf6e3' : ink, overflow: 'hidden' }}>
+      <AbsoluteFill
+        style={{
+          inset: '-45%',
+          width: '190%',
+          height: '190%',
+          rotate: a - 50 + 'deg',
+          background:
+            'radial-gradient(ellipse 42% 16% at ' +
+            (47 + hit * 6) +
+            '% ' +
+            (26 + hit * 8) +
+            '%, ' +
+            accent +
+            '70, transparent 96%),radial-gradient(ellipse 54% 17% at ' +
+            b +
+            '% ' +
+            (72 - hit * 9) +
+            '%, ' +
+            accent +
+            '56, transparent 99%)',
+          opacity: light ? 0.45 : 0.74 + hit * 0.25,
+        }}
+      />
+      <AbsoluteFill
+        style={{
+          background:
+            'radial-gradient(ellipse 66% 52% at ' +
+            (37 + 26 * Math.cos(phase * 0.8)) +
+            '% 44%, ' +
+            accent +
+            '23, transparent 94%)',
+          opacity: light ? 0.3 : 0.85,
+        }}
+      />
+      <AbsoluteFill
+        style={{
+          background: 'radial-gradient(ellipse closest-side,' + accent + '96,transparent)',
+          opacity: hit,
+          scale: String(0.3 + hit * 1.15),
+        }}
+      />
     </AbsoluteFill>
   );
 }

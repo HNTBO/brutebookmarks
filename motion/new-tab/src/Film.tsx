@@ -1,8 +1,9 @@
+import { LayoutControl, Wireframe, Names } from './Controls';
 import { AbsoluteFill, Track, Sequence, staticFile, Img } from 'remotion';
 import { Audio } from '@remotion/media';
 import { Opening, Organize } from './Dashboard';
-import { Grid, Screen, Cursor } from './Design';
-import { Customize, End, Privacy, Slash, CrossWipe } from './Finish';
+import { Light, Screen, Cursor } from './Design';
+import { Customize, End, Privacy, Slash, PaperWipe } from './Finish';
 import { cyan, ink, paper } from './motion';
 
 const style = {
@@ -24,10 +25,19 @@ export const Film = () => (
       <Sequence name="Color changes" from={960} durationInFrames={360}>
         <Customize />
       </Sequence>
-      <Sequence name="Local mode" from={1320} durationInFrames={120}>
+      <Sequence name="2D controller" from={1320} durationInFrames={300}>
+        <LayoutControl />
+      </Sequence>
+      <Sequence name="Wireframe mode" from={1620} durationInFrames={180}>
+        <Wireframe />
+      </Sequence>
+      <Sequence name="Bookmark names" from={1800} durationInFrames={120}>
+        <Names />
+      </Sequence>
+      <Sequence name="Local mode" from={1920} durationInFrames={120}>
         <Privacy />
       </Sequence>
-      <Sequence name="Add to Chrome" from={1440} durationInFrames={240}>
+      <Sequence name="Add to Chrome" from={2040} durationInFrames={240}>
         <End />
       </Sequence>
     </Track>
@@ -35,8 +45,8 @@ export const Film = () => (
       <Sequence name="Palette" from={944} durationInFrames={33}>
         <Slash flip />
       </Sequence>
-      <Sequence name="Cyan" from={1299} durationInFrames={22}>
-        <CrossWipe />
+      <Sequence name="Cyan" from={1906} durationInFrames={15}>
+        <PaperWipe />
       </Sequence>
     </Track>
     <Audio src={staticFile('score.wav')} />
@@ -45,19 +55,19 @@ export const Film = () => (
 
 export const Poster = () => (
   <AbsoluteFill style={style}>
-    <Grid />
+    <Light />
     <div
       style={{
         position: 'absolute',
-        top: 116,
+        top: 142,
         left: 889,
         width: 1440,
         height: 900,
         overflow: 'hidden',
         transformOrigin: '0 50%',
-        transform: 'perspective(3600px) rotateY(-16deg) rotateZ(-7deg) scale(1.13)',
-        outline: '3px solid ' + cyan,
-        boxShadow: '-18px 22px 0 ' + cyan,
+        transform: 'perspective(3600px) rotateY(-16deg) rotateZ(-7deg) scale(1.075)',
+
+        boxShadow: '0 35px 100px #00070db3',
       }}
     >
       <Screen name="base" />

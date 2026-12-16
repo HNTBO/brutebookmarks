@@ -1,11 +1,11 @@
 import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
-import { Burst, Cursor, Grid, Screen } from './Design';
+import { Burst, Cursor, Light, Screen } from './Design';
 import { cyan, ink, paper, progress as p, swift, useTime } from './motion';
 import { Orbit } from './Orbit';
 
 const skins = [
   { name: 'group', accent: cyan },
-  { name: 'light', accent: '#ff6038' },
+  { name: 'light', accent: '#002b36' },
   { name: 'violet', accent: '#bc97ff' },
   { name: 'lime', accent: '#baff29' },
   { name: 'group', accent: cyan },
@@ -25,18 +25,19 @@ function Look({ index, t }: { index: number; t: number }) {
         clipPath: 'polygon(0 0,' + (reveal * 145 - 20) + '% 0,' + reveal * 145 + '% 100%,0 100%)',
       }}
     >
+      <Light accent={skin.accent} light={index === 1} impact={index === 4 ? -2 : index + 1} />
       <div
         style={{
           position: 'absolute',
-          top: 77,
-          left: 810 + x,
+          top: 105,
+          left: 870 + x,
           width: 1440,
           height: 900,
           overflow: 'hidden',
           transformOrigin: '0 50%',
-          transform: 'perspective(3600px) rotateY(-16deg) rotateZ(-6deg) scale(1.13)',
-          outline: '3px solid ' + skin.accent,
-          boxShadow: '-18px 22px 0 ' + skin.accent,
+          transform: 'perspective(3600px) rotateY(-16deg) rotateZ(-6deg) scale(1.05)',
+
+          boxShadow: '0px 38px 96px ' + (index === 1 ? '#4028064d' : '#00090fb3'),
         }}
       >
         <Screen name={skin.name} />
@@ -50,7 +51,7 @@ function Look({ index, t }: { index: number; t: number }) {
           letterSpacing: -7,
           fontSize: 154,
           lineHeight: 0.92,
-          translate: (1 - p(t, -0.12, 0.53, swift)) * -870 + 'px 0',
+          translate: (1 - p(t, -0.12, 0.53, swift) + p(t, 5.63, 6)) * -870 + 'px 0',
         }}
       >
         <Interactive.Div name="Personalization">MAKE IT</Interactive.Div>
@@ -65,7 +66,12 @@ function Look({ index, t }: { index: number; t: number }) {
                 width: 98,
                 height: 98,
                 background: accent,
-                outline: index % 4 === i ? '4px solid ' + fg : undefined,
+                outline:
+                  index % 4 === i
+                    ? '4px solid ' + fg
+                    : i === 1 && index !== 1
+                      ? '2px solid #5e8792'
+                      : undefined,
                 outlineOffset: 7,
               }}
             />
@@ -149,7 +155,7 @@ export function End() {
   const cta = p(t, 1.46, 2.05, swift);
   return (
     <AbsoluteFill>
-      <Grid />
+      <Light impact={0.43} />
       <Burst t={t - 0.21} />
       {t < 2.1 && <Orbit finish />}
       {t >= 1.6 && (
@@ -254,21 +260,10 @@ export function Slash({ flip = false }: { flip?: boolean }) {
   );
 }
 
-export function CrossWipe() {
+export function PaperWipe() {
   const t = useTime();
-  const amount = p(t, 0, 0.42);
+  const k = p(t, 0, 0.23);
   return (
-    <AbsoluteFill
-      style={{
-        justifyContent: 'center',
-        alignItems: 'center',
-        rotate: (1 - amount) * -90 + 'deg',
-        scale: String(amount * 13),
-      }}
-    >
-      <svg width={990} height={990} viewBox="-110 -110 220 220">
-        <path d="M-18 -106H18V-18H106V18H18V106H-18V18H-106V-18H-18Z" fill={cyan} />
-      </svg>
-    </AbsoluteFill>
+    <AbsoluteFill style={{ background: cyan, clipPath: 'ellipse(155% ' + k * 194 + '% at 20% 151%)' }} />
   );
 }

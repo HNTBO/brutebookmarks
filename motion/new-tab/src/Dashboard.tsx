@@ -1,7 +1,8 @@
 import { AbsoluteFill, Interactive } from 'remotion';
-import { Burst, Cursor, Grid, Hook, Screen, Title } from './Design';
+import { Burst, Cursor, Light, Hook, Screen, Title } from './Design';
+import { pointer } from './drag-path';
 import { Orbit } from './Orbit';
-import { cyan, heroY, ink, mix, progress as p, swift, useTime } from './motion';
+import { cyan, heroY, ink, progress as p, swift, useTime } from './motion';
 
 // Carry the push-in through the cut from the 3D landing to the draggable layers.
 function framing(t: number) {
@@ -22,7 +23,7 @@ export function Opening() {
   const border = 1 - p(t, 7.25, 7.8);
   return (
     <AbsoluteFill>
-      <Grid />
+      <Light />
       <AbsoluteFill style={{ background: ink, opacity: 1 - border }} />
       <Burst t={t - 2.95} />
       <div
@@ -34,8 +35,8 @@ export function Opening() {
           height: 900,
           transformOrigin: '0 0',
           scale: String(zoom),
-          boxShadow: '0 0 0 2px #146270, 14px 14px 0 #03121f',
-          clipPath: 'inset(0 ' + (50 - 50 * open - 2 * open) + '%)',
+          boxShadow: '0px 28px 80px #00091066',
+          clipPath: open === 1 ? 'none' : 'inset(0 ' + (50 - 50 * open) + '%)',
           overflow: 'hidden',
         }}
       >
@@ -52,35 +53,6 @@ export function Opening() {
         </Title>
       </AbsoluteFill>
     </AbsoluteFill>
-  );
-}
-
-const pitch = 138.2;
-const side = 116.2;
-// Move native screenshot regions independently without re-typesetting the product.
-function Slice({
-  name,
-  x,
-  y,
-  w,
-  h,
-  dx = 0,
-  dy = 0,
-}: {
-  name: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  dx?: number;
-  dy?: number;
-}) {
-  return (
-    <div style={{ position: 'absolute', left: x + dx, top: y + dy, width: w, height: h, overflow: 'hidden' }}>
-      <div style={{ position: 'absolute', left: -x, top: -y }}>
-        <Screen name={name} />
-      </div>
-    </div>
   );
 }
 
@@ -112,35 +84,9 @@ export function Organize() {
   const scale = zoom + 0.052 * track - 0.104 * scroll + 1.33 * close;
   const tx = left + 55 * track - 48 * scroll + 66 * close;
   const ty = top - 36 * track - 407 * scroll - 462 * close;
-  const pos = (x: number, y: number) => [tx + x * scale, ty + y * scale];
-  const move = p(t, 9.03, 10.48),
-    lift = p(t, 8.92, 9.25, swift) - p(t, 10.36, 10.64, swift);
-  const x = mix(592.8, 40, move),
-    y = mix(248, 496.2, move) - 96 * Math.sin(move * Math.PI);
-  const slide = p(t, 9.12, 9.57),
-    space = p(t, 9.77, 10.28);
-  const grab = p(t, 12.46, 12.72, swift);
-  const group = p(t, 12.58, 13.47);
-  const headerX = 40 + 158 * group;
-  const headerY = 676.4 - 176 * group;
-  const point = () => {
-    if (t < 11.5) {
-      const approach = p(t, 8.15, 8.95, swift);
-      return pos(
-        x + 74 + 475 * (1 - approach) + 226 * p(t, 10.62, 11.49),
-        y + 68 + 244 * (1 - approach) + 4 * p(t, 10.62, 11.49),
-      );
-    }
-    if (t < 13.5) {
-      const approach = p(t, 11.5, 12.5);
-      return pos(headerX + 26 + 274 * (1 - approach), headerY + 22 - 130 * (1 - approach));
-    }
-    return pos(
-      224 + 51 * p(t, 13.55, 14.96) + 148 * p(t, 15.1, 15.71),
-      522 - 68 * p(t, 13.55, 14.96) + 58 * p(t, 15.1, 15.71),
-    );
-  };
-  const [mx, my] = point();
+  const { x, y, name } = pointer(Math.round(t * 60));
+  const mx = tx + x * scale;
+  const my = ty + y * scale;
   const press = t >= 15 ? 15 : t >= 13.5 ? 13.5 : t >= 12.5 ? 12.5 : t >= 10.5 ? 10.5 : 9;
   return (
     <AbsoluteFill style={{ background: ink, transform: 'translateX(' + -out * 1800 + 'px)' }}>
@@ -156,104 +102,7 @@ export function Organize() {
           overflow: 'hidden',
         }}
       >
-        {t < 10.7 ? (
-          <>
-            <Screen name="plate" />
-            <Slice name="base" x={40} y={248} w={540} h={117} />
-            <Slice name="base" x={730} y={248} w={672} h={117} dx={-slide * pitch} />
-            <Slice name="base" x={39} y={496} w={1110} h={117} dx={space * pitch} />
-            <Slice name="base" x={39} y={744} w={1350} h={117} />
-            <div
-              style={{
-                position: 'absolute',
-                left: 40,
-                top: 496,
-                width: side,
-                height: side,
-                outline: '2px dashed ' + cyan,
-                opacity: space * (1 - move),
-              }}
-            />
-            <div
-              style={{
-                position: 'absolute',
-                left: x,
-                top: y,
-                width: side,
-                height: side,
-                scale: String(1 + lift * 0.19),
-                rotate: -9 * Math.sin(move * Math.PI) + 'deg',
-                outline: lift * 2 + 'px solid ' + cyan,
-                boxShadow: lift * 8 + 'px ' + lift * 8 + 'px 0 ' + cyan,
-              }}
-            >
-              <Slice name="base" x={592.8} y={248} dx={-592.8} dy={-248} w={side} h={side} />
-            </div>
-          </>
-        ) : t < 13.5 ? (
-          <>
-            <Screen name="moved" />
-            <div
-              style={{
-                position: 'absolute',
-                left: 40,
-                top: 676,
-                width: 1360,
-                height: 186,
-                background: ink,
-                opacity: grab * 0.78,
-              }}
-            />
-            {t > 13.08 && (
-              <div
-                style={{
-                  position: 'absolute',
-                  left: 36,
-                  top: 424,
-                  width: 1368,
-                  height: 192,
-                  outline: '2px solid ' + cyan,
-                }}
-              />
-            )}
-            {t > 12.29 && (
-              <div
-                style={{
-                  position: 'absolute',
-                  left: headerX,
-                  top: headerY,
-                  opacity: p(t, 12.29, 12.44, swift),
-                  width: 210,
-                  height: 44,
-                  boxShadow: grab * 5 + 'px ' + grab * 5 + 'px 0 ' + cyan,
-                  rotate: 3 * Math.sin(group * Math.PI) + 'deg',
-                }}
-              >
-                <Slice name="moved" x={40} y={676.4} dx={-40} dy={-676.4} w={210} h={44} />
-                <div style={{ position: 'absolute', inset: '9px auto auto 15px', fontSize: 18, color: ink }}>
-                  ⠿
-                </div>
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            <Screen name={t < 15 ? 'group' : 'play'} />
-            {t < 13.81 && (
-              <div
-                style={{
-                  position: 'absolute',
-                  left: 214,
-                  top: 428,
-                  width: 96,
-                  height: 44,
-                  background: cyan,
-                  opacity: 1 - p(t, 13.5, 13.81, swift),
-                }}
-              />
-            )}
-          </>
-        )}
+        <Screen name={name === 'base' ? 'base' : 'drag/' + name} />
       </div>
       {t > 8.3 && (
         <div style={{ position: 'absolute', top: 0, width: '100%', height: 159, background: ink }} />

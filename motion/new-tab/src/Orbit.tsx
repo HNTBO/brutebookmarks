@@ -1,3 +1,4 @@
+import { sticker } from './Stickers';
 import { useLayoutEffect, useRef } from 'react';
 import { cancelRender, continueRender, delayRender, random, staticFile } from 'remotion';
 import * as T from 'three';
@@ -48,7 +49,13 @@ function key(label: string, w: number) {
   return g;
 }
 
-function rig(canvas: HTMLCanvasElement, img: HTMLImageElement, layout: Box[], finish: boolean) {
+function rig(
+  canvas: HTMLCanvasElement,
+  img: HTMLImageElement,
+  art: HTMLImageElement,
+  layout: Box[],
+  finish: boolean,
+) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(1920, 1080, false);
   const scene = new T.Scene();
@@ -64,37 +71,32 @@ function rig(canvas: HTMLCanvasElement, img: HTMLImageElement, layout: Box[], fi
   scene.add(rim);
 
   const edge = new T.MeshStandardMaterial({ color: '#167489', metalness: 0.45, roughness: 0.3 });
-  const dark = color('#072434');
+
   const cover = color(cyan);
   const bodies = new T.BoxGeometry(1, 1, 1);
-  const face = new T.PlaneGeometry(1, 1);
+
   const cards = layout.filter((b) => b.w < 130 && b.y < 900);
+  let iconIndex = 0;
   const fleet = cards.map((box, i) => {
     const g = new T.Group();
     const id = box.id;
-    const thickness = 17;
-    const core = new T.Mesh(bodies, edge);
-    core.scale.set(box.w, box.h, thickness);
-    core.position.z = -thickness / 2;
-    const back = new T.Mesh(bodies, dark);
-    back.scale.set(box.w + 1, box.h + 1, 4);
-    back.position.z = -thickness;
-    const outline = new T.Mesh(bodies, cover);
-    outline.scale.set(box.w + 1, box.h + 1, 1.7);
-    outline.position.z = -2;
-    const print = surface(240, 240, (c) => {
-      c.drawImage(img, box.x * 2, box.y * 2, box.w * 2, box.h * 2, 0, 0, 240, 240);
-    });
-    const panel = new T.Mesh(face, print);
-    panel.scale.set(box.w, box.h, 1);
-    panel.position.z = 0.2;
-    g.add(core, back, outline, panel);
+    const extra = id === 'bookmark-card';
+    const decal = extra ? null : sticker(art, iconIndex++);
+    if (decal) g.add(decal);
     scene.add(g);
-    // Distribute the closest six around the typography, placing the rest deeper in the vortex.
+    const print = surface(240, 240, (c) =>
+      c.drawImage(img, box.x * 2, box.y * 2, box.w * 2, box.h * 2, 0, 0, 240, 240),
+    );
+    print.transparent = true;
+    const card = new T.Mesh(new T.PlaneGeometry(box.w, box.h), print);
+    card.position.set(box.x + box.w / 2 - 720, 540 - heroY - box.y - box.h / 2, 0);
+    card.renderOrder = -2;
+    scene.add(card);
+    // Each lane moves at a different depth around the title.
     const lane = i % 3,
       order = Math.floor(i / 3);
     const seed = random('tile' + i);
-    return { box, g, i, lane, seed, order, extra: id === 'bookmark-card' };
+    return { box, g, i, lane, seed, order, extra, card, decal };
   });
   const keyboard = new T.Group();
   const ctrl = key('Ctrl', 478),
@@ -146,7 +148,18 @@ function rig(canvas: HTMLCanvasElement, img: HTMLImageElement, layout: Box[], fi
   function draw(t: number) {
     const pull = p(t, 2.1, 2.97);
     const dive = p(t, 3.33, 4.2);
-    for (const { box, g, i, lane, order, seed, extra } of fleet) {
+    for (const { box, g, i, lane, order, seed, extra, card, decal } of fleet) {
+      const arrival = 4.19 + box.x * 0.00035 + box.y * 0.00025;
+      const settle = finish ? 0 : p(t, 3.39 + seed * 0.2, arrival);
+      const flatten = finish ? 0 : p(t, arrival - 0.23, arrival);
+      card.material.opacity = flatten;
+      card.visible = flatten > 0;
+      if (!decal) continue;
+      const uniforms = decal.material.uniforms;
+      uniforms.phase.value = seed * 6 + t * 3.1;
+      uniforms.axis.value = seed * 6.28 + 0.32 * Math.sin(i + t * 2);
+      uniforms.amount.value = (1 - flatten) * (0.89 + 0.11 * Math.cos(i + t * 3));
+      uniforms.opacityK.value = 1 - flatten;
       const theta = (order * tau) / 9 + lane * 0.25 + seed * 0.18;
       const endX = box.x + box.w / 2 - 720,
         endY = 540 - heroY - box.y - box.h / 2;
@@ -162,25 +175,24 @@ function rig(canvas: HTMLCanvasElement, img: HTMLImageElement, layout: Box[], fi
           depth - 1600 * (1 - burst),
         );
         g.rotation.set(Math.sin(i + t * 2) * 0.85, Math.cos(angle + t) * 0.94, 0.37 * Math.sin(i) + t * 0.5);
-        g.scale.setScalar((0.7 + seed * 1.35) * burst);
+        g.scale.setScalar((89 + seed * 122) * burst);
         g.visible = !extra && t < 2.1;
       } else {
-        const settle = p(t, 3.42 + seed * 0.2, 4.19 + box.x * 0.00035 + box.y * 0.00025);
         const angle = theta + 0.24 * t + pull * 0.94 + dive * 1.26;
         const radius =
-          (0.84 + lane * 0.18 + seed * 0.18 + 0.1 * Math.sin(t * 1.65 + i)) * (1 + 0.38 * pull - 0.43 * dive);
-        const z = 860 - lane * 530 + seed * 210 - 480 * pull + 150 * dive;
+          (0.8 + lane * 0.18 + seed * 0.18 + 0.1 * Math.sin(t * 1.65 + i)) * (1 + 0.38 * pull - 0.43 * dive);
+        const z = 751 - lane * 475 + seed * 180 - 480 * pull + 150 * dive;
         const k = 1 - z / focal;
         const x = radius * Math.cos(angle) * 940 * k;
         const y = radius * Math.sin(angle) * 530 * k;
-        g.position.set(mix(x, endX, settle), mix(y, endY, settle), mix(z, 0, settle));
+        g.position.set(mix(x, endX, settle), mix(y, endY + 5.8, settle), mix(z, 3, settle));
         g.rotation.set(
           (Math.sin(t * 1.55 + i) * 0.67 + pull * tau) * (1 - settle),
-          (Math.cos(t * 1.36 + i) * 0.71 + dive * 3.1) * (1 - settle),
+          (Math.cos(t * 1.36 + i) * 0.71 + dive * 1.7) * (1 - settle),
           (Math.sin(t + seed * 9) * 0.54 + pull * 1.2) * (1 - settle),
         );
-        g.scale.setScalar(mix(0.92 + seed * 0.32, 1, settle));
-        g.visible = !extra || settle > 0.84;
+        g.scale.setScalar(mix(126 + seed * 31, 35, settle * settle));
+        g.visible = flatten < 1;
       }
     }
     const show = p(t, 2.38, 2.93, swift),
@@ -213,6 +225,7 @@ function rig(canvas: HTMLCanvasElement, img: HTMLImageElement, layout: Box[], fi
         obj.geometry.dispose();
         for (const m of [obj.material].flat()) {
           m.map?.dispose();
+          m.uniforms?.printMap?.value.dispose();
           m.dispose();
         }
       });
@@ -230,16 +243,19 @@ export function Orbit({ finish = false }: { finish?: boolean }) {
   useLayoutEffect(() => {
     const wait = delayRender('Building the 3D bookmark scene');
     const img = new Image();
+    const art = new Image();
+    art.src = staticFile('art.png');
     img.src = staticFile('base.png');
     let live = true;
     Promise.all([
       img.decode(),
+      art.decode(),
       fetch(staticFile('layout.json')).then((r) => r.json()),
       document.fonts.load('800 160px "Outfit Variable"'),
     ])
-      .then(([, boxes]) => {
+      .then(([, , boxes]) => {
         if (!live) return;
-        stage.current = rig(canvas.current!, img, boxes, finish);
+        stage.current = rig(canvas.current!, img, art, boxes, finish);
         stage.current.draw(latest.current);
         continueRender(wait);
       })

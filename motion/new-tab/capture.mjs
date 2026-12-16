@@ -1,7 +1,9 @@
+import { captureDrags } from './drag-capture.mjs';
+import { makeArtwork, captureControls } from './custom-capture.mjs';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { icons } from '@iconify-json/logos';
-import { mkdir, writeFile, copyFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
@@ -64,7 +66,8 @@ function bookmark(item, i) {
   };
 }
 await mkdir('public', { recursive: true });
-await copyFile('../../newtab/public/newtab-icon.svg', 'public/newtab.svg');
+const mark = await readFile('../../newtab/public/newtab-icon.svg', 'utf8');
+await writeFile('public/newtab.svg', mark.replace(/<rect[^>]+\/>/, ''));
 const server = await createServer({
   root: resolve('../..'),
   configFile: false,
@@ -150,22 +153,24 @@ async function capture(name, { moved = false, group = false, theme = 'dark', acc
   await page.screenshot({ path: 'public/' + name + '.png' });
   if (name === 'base') {
     await writeFile('public/layout.json', JSON.stringify(boxes));
-    await page.addStyleTag({ content: '.bookmark-card{visibility:hidden!important}' });
+    await makeArtwork(page);
+    const hide = await page.addStyleTag({ content: '.bookmark-card{visibility:hidden!important}' });
     await page.screenshot({ path: 'public/plate.png' });
+    await hide.evaluate((el) => el.remove());
+    await captureDrags(page);
   }
   if (name === 'group') {
-    await page.locator('[data-tab-category-id="Play"]').click();
-    await page.screenshot({ path: 'public/play.png' });
+    await captureControls(page);
   }
   await page.close();
 }
 try {
   await capture('base');
-  await capture('moved', { moved: true });
+
   const grouped = { moved: true, group: true };
   await capture('group', grouped);
-  await capture('light', { ...grouped, theme: 'light', accent: '#ff6038' });
-  await capture('lime', { ...grouped, accent: '#baff29', names: false });
+  await capture('light', { ...grouped, theme: 'light' });
+  await capture('lime', { ...grouped, accent: '#baff29' });
   await capture('violet', { ...grouped, accent: '#bc97ff' });
 } finally {
   await browser.close();

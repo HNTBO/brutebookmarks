@@ -1,9 +1,9 @@
-// "Found it" • original 14-bar cue in F# minor. All sounds are synthesized here.
+// "Found it" • original 19-bar cue in F# minor. All sounds are synthesized here.
 // Run with Node. The edit points below are seconds, the patterns are sixteenths.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const hz = 48000;
-const frames = 28 * hz;
+const frames = 38 * hz;
 const stereo = () => [new Float32Array(frames), new Float32Array(frames)];
 const mix = stereo(),
   band = stereo(),
@@ -260,8 +260,8 @@ const fs = [57, 61, 64, 68],
 const b = [57, 61, 62, 66],
   e = [56, 59, 62, 66],
   cs = [53, 59, 64, 68];
-const sequence = [d, cs, fs, d, b, e, fs, d, b, e, cs, cs, fs, fs];
-const roots = [38, 37, 30, 38, 35, 40, 30, 38, 35, 40, 37, 37, 30, 30];
+const sequence = [d, cs, fs, d, b, e, fs, d, b, e, cs, cs, fs, d, b, e];
+const roots = [38, 37, 30, 38, 35, 40, 30, 38, 35, 40, 37, 37, 30, 38, 35, 40];
 const swing = (step) => step * 0.125 + (step % 2 ? 0.009 : 0);
 
 // Search: scattered key chatter and a fragment of the hook.
@@ -280,12 +280,10 @@ kick(3);
 chime(3, 73, 1.18);
 swoop(3.986, 0.55, 0.46);
 
-// Main groove. Two cycles with drum fills, then an ascending run of palette flips.
-for (let bar = 2; bar <= 10; bar++) {
+function groove(bar, fill = false) {
   const t = bar * 2;
   const root = roots[bar],
     notes = sequence[bar];
-  const fill = bar === 5 || bar === 7 || bar === 10;
   const kicks = bar % 2 ? [0, 3, 8, 11] : [0, 6, 8, 14];
   for (const i of kicks) if (!fill || i < 12) kick(t + swing(i), i % 4 ? 0.88 : 1);
   for (const i of [4, 12]) snap(t + swing(i) + 0.007);
@@ -326,6 +324,9 @@ for (let bar = 2; bar <= 10; bar++) {
     chord(t + swing(i), notes, i % 2 ? 0.067 : 0.139, i % 2 ? 0.082 : 0.107);
   }
 }
+
+// Main groove. Two cycles with drum fills, then an ascending run of palette flips.
+for (let bar = 2; bar <= 10; bar++) groove(bar, [5, 7, 10].includes(bar));
 
 const hook = [
   [0, 73, 3, -3],
@@ -372,8 +373,8 @@ for (const [i, n] of [
 }
 
 // UI foley: grab, travel, land, group, switch.
-for (const t of [4, 8, 12, 16, 24]) swoop(t + 0.2, 0.22, 0.42, 0.3, false);
-for (const t of [8, 12, 16, 22, 24]) swoop(t - 0.01, 0.54, 0.37, -0.67);
+for (const t of [4, 8, 12, 16, 34]) swoop(t + 0.2, 0.22, 0.42, 0.3, false);
+for (const t of [8, 12, 16, 22, 34]) swoop(t - 0.01, 0.54, 0.37, -0.67);
 for (const [at, n] of [
   [9, 81],
   [10.5, 76],
@@ -390,18 +391,68 @@ for (const [i, n] of [71, 74, 76, 80, 85].entries()) {
   chime(17 + i, n, 0.96);
 }
 
-// Break, then a short sonic logo. Leave the final second for the tail.
-for (const t of [22, 23]) {
+// Punctuate the opening of the size control and the two privacy claims.
+for (const t of [22, 32, 33]) {
   kick(t, 0.69);
   key(t, 0.78, 0.82);
   chord(t, cs, 0.125, 0.139);
 }
-for (const [i, n] of [68, 69, 73].entries()) lead(23.25 + 0.25 * i, n, 0.111, 0.94);
-kick(24);
-snap(24, 0.86);
-bass(24, 30, 1.35, 0.73, 12);
-chord(24, fs, 1.85, 0.105, true);
-chord(24, fs, 0.46, 0.134);
+
+// A one-bar pickup, then bring back the groove under the hands-on demo.
+bass(22, 37, 0.61, 0.58);
+chord(22.25, cs, 1.27, 0.046, true);
+for (const i of [2, 6, 8, 10, 12, 13, 14, 15]) hat(22 + swing(i), 0.32, i === 6, -0.3);
+for (const i of [6, 8, 11]) {
+  kick(22 + swing(i), 0.86);
+  bass(22 + swing(i), 37, 0.19, 0.59);
+}
+snap(22.5, 0.79);
+snap(23.5, 0.81);
+for (let bar = 12; bar <= 15; bar++) groove(bar, bar === 15);
+
+// The pitch and stereo position follow the size control back and forth.
+key(23, 0.96, 1.43);
+for (const [at, notes, pan] of [
+  [23, [80, 77, 73, 68], -0.61],
+  [24, [69, 73, 76, 78], 0.61],
+  [25, [78, 76, 73, 69], -0.61],
+  [26, [69, 73, 78], 0.61],
+]) {
+  const span = at === 26 ? 0.5 : 0.75;
+  for (const [i, note] of notes.entries()) {
+    lead(at + i * 0.25, note, i === notes.length - 1 ? 0.19 : 0.097, 0.88, pan * -4);
+  }
+  swoop(at + span, span, 0.23, pan, pan > 0);
+}
+key(26.5, 0.93, 0.84);
+chime(26.5, 85, 0.84);
+
+// Wireframe, then names. Give the two switches distinct pairs of earcons.
+for (const [at, from, to] of [
+  [27.5, 78, 81],
+  [29.5, 81, 78],
+  [30.25, 76, 71],
+  [31.5, 71, 76],
+]) {
+  const up = to > from;
+  swoop(at, 0.22, 0.28, up ? 0.6 : -0.6, up);
+  key(at, 0.94, up ? 1.33 : 0.89);
+  chime(at, from, 1.03, -0.25);
+  chime(at + 0.125, to, 0.87, 0.25);
+}
+for (const [i, n] of [
+  [0, 76], [3, 73], [6, 69], [8, 71], [11, 73], [14, 74],
+  [17, 78], [22, 74], [24, 71], [28, 68], [31, 71], [33, 76],
+]) lead(27 + swing(i), n, 0.13, 0.88, -2);
+swoop(31.99, 0.54, 0.37, -0.67);
+
+// Break, then a short sonic logo. Leave the final second for the tail.
+for (const [i, n] of [68, 69, 73].entries()) lead(33.25 + 0.25 * i, n, 0.111, 0.94);
+kick(34);
+snap(34, 0.86);
+bass(34, 30, 1.35, 0.73, 12);
+chord(34, fs, 1.85, 0.105, true);
+chord(34, fs, 0.46, 0.134);
 for (const [i, n, duration] of [
   [0, 73, 0.29],
   [3, 76, 0.14],
@@ -409,14 +460,14 @@ for (const [i, n, duration] of [
   [14, 73, 0.19],
   [16, 78, 0.63],
 ]) {
-  lead(24 + swing(i), n, duration, 1.1, -2);
-  chime(24 + swing(i), n + 12, 0.68);
+  lead(34 + swing(i), n, duration, 1.1, -2);
+  chime(34 + swing(i), n + 12, 0.68);
 }
-kick(25.75, 0.68);
-kick(26, 0.87);
-key(26, 0.76, 0.75);
-bass(26, 30, 0.67, 0.64);
-chord(26, fs, 0.405, 0.119);
+kick(35.75, 0.68);
+kick(36, 0.87);
+key(36, 0.76, 0.75);
+bass(36, 30, 0.67, 0.64);
+chord(36, fs, 0.405, 0.119);
 
 // Duck instruments on downbeats without interrupting the ambience or the UI cues.
 const gain = new Float32Array(frames).fill(1);
