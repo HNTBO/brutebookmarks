@@ -2,7 +2,7 @@ import { Extensions } from './Extensions';
 import { LayoutControl, Wireframe, Names } from './Controls';
 import { AbsoluteFill, Track, Sequence, staticFile, Img } from 'remotion';
 import { Audio } from '@remotion/media';
-import { Opening, Organize } from './Dashboard';
+import { DashboardTitles, Opening, Organize } from './Dashboard';
 import { Light, Screen, Cursor } from './Design';
 import { Customize, End, Privacy, Slash, PaperWipe } from './Finish';
 import { cyan, ink, paper } from './motion';
@@ -43,6 +43,11 @@ export const Film = () => (
       </Sequence>
       <Sequence name="BruteBookmarks" from={2760} durationInFrames={240}>
         <End />
+      </Sequence>
+    </Track>
+    <Track name="Captions">
+      <Sequence name="Dashboard titles" durationInFrames={960}>
+        <DashboardTitles />
       </Sequence>
     </Track>
     <Track name="Transitions">

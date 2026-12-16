@@ -1,7 +1,12 @@
 import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
-import { Cursor, Light, Screen, Title } from './Design';
+import { captionType, Cursor, Light, Screen, Title } from './Design';
 import { cyan, paper, mix, progress as p, swift, useTime } from './motion';
 import { sizeAt, lastSample } from './size-path';
+
+// Chrome's .header-controls includes two button columns around the drag surface.
+const leftColumn = 36;
+const padWidth = 200;
+const toolbarWidth = leftColumn + padWidth + 34;
 
 function Axis({ vertical = false }: { vertical?: boolean }) {
   return (
@@ -22,13 +27,12 @@ export function LayoutControl() {
   const panelX = mix(840, 598, enter) - 438 * exit,
     panelY = mix(105, 194, enter) - 45 * exit;
   const mag = p(t, 0.38, 0.84, swift) - p(t, 4.42, 4.91);
-  const scale = mix(zoom, 2.2, mag);
-  const ctrlX = mix(panelX + left * zoom, 94, mag);
-  const ctrlY = mix(panelY + 40 * zoom, 393, mag);
+  const scale = mix(zoom, 1.75, mag);
+  const ctrlX = mix(panelX + (left - leftColumn) * zoom, 76, mag);
+  const ctrlY = mix(panelY + 40 * zoom, 416, mag);
   const grab = p(t, 0.67, 1, swift);
-  const aimedX = ctrlX + x * scale;
+  const aimedX = ctrlX + (leftColumn + x) * scale;
   const aimedY = ctrlY + y * scale;
-  // Crop the same Chrome frame twice so the close-up and live preview stay locked.
   return (
     <AbsoluteFill>
       <Light impact={1} offset={6} />
@@ -62,9 +66,8 @@ export function LayoutControl() {
           opacity: enter * (1 - exit),
           translate: -540 * (1 - enter) - 620 * exit + 'px 0',
           fontSize: 55,
-          fontWeight: 700,
+          ...captionType,
           lineHeight: 1,
-          letterSpacing: -2,
         }}
       >
         <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
@@ -82,7 +85,7 @@ export function LayoutControl() {
           opacity: p(t, 0.36, 0.41) * (1 - p(t, 4.84, 4.94)),
           top: ctrlY,
           left: ctrlX,
-          width: 200,
+          width: toolbarWidth,
           height: 100,
           scale: String(scale),
           overflow: 'hidden',
@@ -90,7 +93,15 @@ export function LayoutControl() {
           boxShadow: '0 8px 36px #00081255',
         }}
       >
-        <Img src={src} style={{ position: 'absolute', top: -40, left: -left, width: 1600, height: 940 }} />
+        {/* Use the 2× header for crisp buttons and the live sample for the moving handle. */}
+        <div style={{ position: 'absolute', top: -40, left: toolbarWidth - 1400 }}>
+          <Screen name="group" />
+        </div>
+        <div
+          style={{ position: 'absolute', left: leftColumn, width: padWidth, height: 100, overflow: 'hidden' }}
+        >
+          <Img src={src} style={{ position: 'absolute', top: -40, left: -left, width: 1600, height: 940 }} />
+        </div>
       </div>
       <div style={{ opacity: grab }}>
         <Cursor
@@ -210,8 +221,8 @@ export function Names() {
           top: 827,
           textAlign: 'center',
           fontSize: 76,
-          fontWeight: 800,
-          letterSpacing: -3,
+          ...captionType,
+
           color: paper,
         }}
       >

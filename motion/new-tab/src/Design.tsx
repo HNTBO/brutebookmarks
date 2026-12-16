@@ -122,19 +122,20 @@ export function Hook() {
   );
 }
 
+export const captionType = { fontWeight: 600, letterSpacing: 0.5 } as const;
+
 export function Title({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
         position: 'absolute',
         left: 0,
-        top: 33,
+        top: 26,
         width: '100%',
         textAlign: 'center',
-        fontSize: 87,
-        fontWeight: 800,
+        fontSize: 80,
+        ...captionType,
         lineHeight: 1.03,
-        letterSpacing: -3.8,
         whiteSpace: 'nowrap',
       }}
     >

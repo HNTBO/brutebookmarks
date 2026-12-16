@@ -15,12 +15,27 @@ function framing(t: number) {
   };
 }
 
+// Fade the header before it passes behind the captions during the push-in.
+function HeaderShade({ t }: { t: number }) {
+  if (t < 7.09 || t > 8.3) return null;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        inset: '0 0 auto',
+        height: 149,
+        background: ink,
+        opacity: p(t, 7.09, 7.56),
+      }}
+    />
+  );
+}
+
 export function Opening() {
   const t = useTime();
   const reveal = p(t, 2.35, 2.96, swift);
   const dock = p(t, 3.36, 3.98);
   const open = p(t, 3.98, 4.33, swift);
-  const title = p(t, 3.87, 4.45, swift);
   const { zoom, left, top } = framing(t);
   const border = 1 - p(t, 7.25, 7.8);
   return (
@@ -43,6 +58,7 @@ export function Opening() {
         }}
       >
         <Screen name={t < 5 ? 'plate' : 'base'} />
+        <HeaderShade t={t} />
       </div>
       {t < 5 && <Orbit />}
       {t < 2.58 && <Hook />}
@@ -64,19 +80,17 @@ export function Opening() {
           </div>
         </div>
       )}
-      <AbsoluteFill style={{ translate: '0 ' + (-145 * (1 - title) - 155 * p(t, 7.3, 7.67)) + 'px' }}>
-        <Title>
-          <Interactive.Span name="Dashboard benefit">A visual home for </Interactive.Span>
-          <Interactive.Span name="Bookmarks" style={{ color: cyan }}>
-            your bookmarks.
-          </Interactive.Span>
-        </Title>
-      </AbsoluteFill>
     </AbsoluteFill>
   );
 }
 
-function Caption({ amount, children }: { amount: number; children: React.ReactNode }) {
+// All three captions share a single moving strip. It crosses the camera
+// cut at 7.75s without restarting the motion or covering the outgoing text.
+export function DashboardTitles() {
+  const t = useTime();
+  const enter = p(t, 3.87, 4.45, swift);
+  const position = p(t, 7.36, 8.12) + p(t, 11.4, 12.12);
+  const exit = p(t, 15.81, 16.1);
   return (
     <div
       style={{
@@ -84,12 +98,35 @@ function Caption({ amount, children }: { amount: number; children: React.ReactNo
         top: 0,
         width: '100%',
         height: 159,
-        background: ink,
-        translate: '0 ' + -160 * (1 - amount) + 'px',
         overflow: 'hidden',
+        translate: -exit * 1800 + 'px 0',
       }}
     >
-      <Title>{children}</Title>
+      <AbsoluteFill style={{ background: ink, opacity: p(t, 7.17, 7.48) }} />
+      <AbsoluteFill style={{ translate: position * 100 + '% ' + -145 * (1 - enter) + 'px' }}>
+        <Title>
+          <Interactive.Span name="Dashboard benefit">A visual home for </Interactive.Span>
+          <Interactive.Span name="Bookmarks" style={{ color: cyan }}>
+            your bookmarks.
+          </Interactive.Span>
+        </Title>
+        <AbsoluteFill style={{ left: '-100%' }}>
+          <Title>
+            <Interactive.Span name="Move bookmarks">Drag between </Interactive.Span>
+            <Interactive.Span name="Categories" style={{ color: cyan }}>
+              categories.
+            </Interactive.Span>
+          </Title>
+        </AbsoluteFill>
+        <AbsoluteFill style={{ left: '-200%' }}>
+          <Title>
+            <Interactive.Span name="Tab groups">Group categories </Interactive.Span>
+            <Interactive.Span name="Tabs" style={{ color: cyan }}>
+              as tabs.
+            </Interactive.Span>
+          </Title>
+        </AbsoluteFill>
+      </AbsoluteFill>
     </div>
   );
 }
@@ -123,22 +160,8 @@ export function Organize() {
         }}
       >
         <Screen name={name === 'base' ? 'base' : 'drag/' + name} />
+        <HeaderShade t={t} />
       </div>
-      {t > 8.3 && (
-        <div style={{ position: 'absolute', top: 0, width: '100%', height: 159, background: ink }} />
-      )}
-      <Caption amount={p(t, 7.92, 8.32, swift) - p(t, 11.49, 11.82)}>
-        <Interactive.Span name="Move bookmarks">Drag between </Interactive.Span>
-        <Interactive.Span name="Categories" style={{ color: cyan }}>
-          categories.
-        </Interactive.Span>
-      </Caption>
-      <Caption amount={p(t, 11.76, 12.17, swift) - p(t, 15.79, 16.12)}>
-        <Interactive.Span name="Tab groups">Group categories </Interactive.Span>
-        <Interactive.Span name="Tabs" style={{ color: cyan }}>
-          as tabs.
-        </Interactive.Span>
-      </Caption>
       <div style={{ opacity: p(t, 8.12, 8.37, swift) }}>
         <Cursor
           x={mx}
