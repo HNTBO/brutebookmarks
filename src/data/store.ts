@@ -10,7 +10,7 @@ import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { DEFAULT_LAYOUT } from './defaults';
 import { styledConfirm, styledAlert } from '../components/modals/confirm-modal';
 import { getAppMode } from './local-storage';
-import { pushUndo, isUndoing } from '../features/undo';
+import { pushUndo, isUndoing, clearUndoHistory } from '../features/undo';
 import { buildSnapshotDigest } from '../utils/snapshot-watermark';
 import { assignImportOrders, maxTopLevelOrder, planImport, type BackupTabGroup } from '../utils/library-backup';
 import type { SnapshotCacheMeta, StartupWatermark } from '../utils/snapshot-watermark';
@@ -211,6 +211,12 @@ function writeSnapshotCache(): void {
   if (_convexActive && getAppMode() !== 'sync') return;
   persistLibrary(_categories);
   localStorage.setItem(SPEED_DIAL_GROUPS_KEY, JSON.stringify(_localTabGroups));
+  // While sign-in is open after the local library was set aside, local edits
+  // still happen here: keep the set-aside copy in step so none is lost.
+  if (_localHandOff && !_convexActive) {
+    const aside = readSetAsideLocalLibrary();
+    if (aside) writeSetAsideLocalLibrary({ ...aside, categories: _categories, tabGroups: _localTabGroups, savedAt: Date.now() });
+  }
 
   const meta: SnapshotCacheMeta = {
     version: 1,
@@ -309,6 +315,7 @@ export function restoreLocalLibrary(): void {
     _categories = aside.categories;
     _localTabGroups = aside.tabGroups;
     _snapshotMeta = null;
+    clearUndoHistory();
     rebuildLocalLayout();
     rerender();
     return;
@@ -346,6 +353,17 @@ export function endAccountSession(): void {
   deactivateConvex();
   _cacheOwnerId = null;
   clearSyncCache();
+  clearUndoHistory();
+}
+
+let _localHandOff = false;
+
+/**
+ * Sign-in from local mode is open (set aside → waiting for Clerk). Local
+ * edits made meanwhile also update the set-aside library (#40).
+ */
+export function setLocalHandOff(active: boolean): void {
+  _localHandOff = active;
 }
 
 /** Owner of the cached account library, if it records one. */

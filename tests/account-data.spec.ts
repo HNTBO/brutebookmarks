@@ -267,3 +267,48 @@ test('signing out after another tab switched to local mode shows that device lib
   await expect(page.getByAltText('A private link')).toHaveCount(0);
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('speedDialData')))!)).toEqual(device);
 });
+
+const LOCAL_LIBRARY = [{ id: 'c-local', name: 'My local stuff', order: 1, bookmarks: [{ id: 'b-local', title: 'Local only', url: 'https://local.example/', iconPath: null, order: 1 }] }];
+
+const addLocalBookmark = (page: Page, title: string) => page.evaluate(async (name) => {
+  const store = await import('/src/data/store.ts');
+  await store.createBookmark('c-local', name, `https://${name.toLowerCase().replace(/ /g, '-')}.example/`, null);
+}, title);
+
+test('a bookmark added while sign-in is open is kept when sign-in completes', async ({ page }) => {
+  await setup(page, {
+    mode: 'local', cache: LOCAL_LIBRARY, user: null, cacheOwner: null,
+    live: { categories: [], bookmarks: [] },
+  });
+  await page.goto('/');
+  await expect(page.getByAltText('Local only')).toBeVisible();
+  await page.locator('#clerk-user-button').click();
+  await page.waitForTimeout(300);
+
+  await addLocalBookmark(page, 'Added during sign in');
+  await page.evaluate(() => (window as unknown as { __signIn(id: string): void }).__signIn('user_new'));
+  await expect(page.locator('#confirm-modal-message')).toContainText('Save your 2 local bookmarks');
+  const aside = await page.evaluate(() => JSON.parse(localStorage.getItem('speedDialLocalLibrary')!));
+  expect(aside.categories[0].bookmarks.map((b: { title: string }) => b.title)).toEqual(['Local only', 'Added during sign in']);
+});
+
+test('after sign-out, undo cannot bring back the account\'s bookmarks', async ({ page }) => {
+  await setup(page, {
+    user: { id: 'user_a' }, cacheOwner: 'user_a',
+    live: {
+      categories: [{ _id: 'a-cat', name: 'Account A library', order: 1 }],
+      bookmarks: [{ _id: 'a-bk', categoryId: 'a-cat', title: 'A private link', url: 'https://private-a.example/', order: 1 }],
+    },
+  });
+  await page.goto('/');
+  await expect(page.getByAltText('A private link')).toBeVisible();
+  // The account deletes its category, which records an undo step.
+  await page.evaluate(async () => (await import('/src/data/store.ts')).deleteCategory('a-cat'));
+  await page.evaluate(() => (window as unknown as { __signOut(): void }).__signOut());
+  await expect(page.getByAltText('A private link')).toHaveCount(0);
+
+  await page.evaluate(async () => (await import('/src/features/undo.ts')).undo());
+  await page.waitForTimeout(200);
+  await expect(page.getByAltText('A private link')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('speedDialData'))).toBeNull();
+});

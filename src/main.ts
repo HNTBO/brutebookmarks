@@ -15,14 +15,14 @@ import { initScrollbarReveal } from './features/scrollbar-reveal';
 import { initConfirmModal, styledAlert, styledConfirm } from './components/modals/confirm-modal';
 import { initUploadArea, useFavicon, toggleIconSearch, searchIcons, toggleEmojiSearch, searchEmojis, activateCustomUploadMode } from './components/icon-picker';
 import { toggleTheme, syncThemeUI, applyTheme, randomizeAccentHue } from './features/theme';
-import { undo, redo, setAfterUndoRedoCallback, runInUndoGroup } from './features/undo';
+import { undo, redo, setAfterUndoRedoCallback, runInUndoGroup, clearUndoHistory } from './features/undo';
 import { updateCardSize, updatePageWidth, syncPreferencesUI, getCardSize, getPageWidth, applyPreferences, collectPreferences, flushSyncToConvex, cycleBarscale, toggleWireframe, randomizeBarscale, randomizeWireframe, randomizeXY, getWireframe, initBarscaleAndWireframe, getEasterEggs } from './features/preferences';
 import { initClerk, getAuthToken, initExtensionBridge, triggerSignIn, getClerkInstance, onLocalModeChosen } from './auth/clerk';
 import { initConvexClient, setConvexAuth, getConvexClient } from './data/convex-client';
 import { getAppMode, setAppMode } from './data/local-storage';
 import { isWebUrl } from './utils/web-url';
 import { showWelcomeGate, hideWelcomeGate } from './components/welcome-gate';
-import { seedLocalDefaults, clearSyncCache, deactivateConvex, endAccountSession, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner } from './data/store';
+import { seedLocalDefaults, clearSyncCache, deactivateConvex, endAccountSession, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner, setLocalHandOff } from './data/store';
 import { ackLocalQuickSaves, initExtensionDetection, onExtensionInstalled, onLocalQuickSave, requestExtensionLocalData, requestLocalQuickSaves, syncExtensionLocalSnapshot } from './utils/extension-bridge';
 import type { BridgeLocalQuickSave, BridgeLocalSnapshot } from './shared/bridge-types';
 import { api } from '../convex/_generated/api';
@@ -953,6 +953,8 @@ function unwireAvatarSignIn(): void {
 export async function upgradeToSync(): Promise<void> {
   // Keep the local library under its own key: the account's cache takes over
   // speedDialData, and rebuild() offers to add the local bookmarks.
+  // A reorder may still be waiting to be saved: include it in the copy.
+  flushDeferredLocalPersistence();
   try {
     setAsideLocalLibrary();
   } catch (err) {
@@ -965,13 +967,25 @@ export async function upgradeToSync(): Promise<void> {
   }
   setAppMode('sync');
 
-  const signedIn = await triggerSignIn();
+  // Until sign-in completes, local edits also update the set-aside copy, so
+  // neither completing nor abandoning sign-in loses them (#40).
+  setLocalHandOff(true);
+  let signedIn: boolean;
+  try {
+    signedIn = await triggerSignIn();
+  } finally {
+    flushDeferredLocalPersistence();
+    setLocalHandOff(false);
+  }
   if (!signedIn) {
     // User abandoned sign-in — revert to local
     setAppMode('local');
     restoreLocalLibrary();
     return;
   }
+  // From here the library belongs to the account: local undo steps must not
+  // replay into it.
+  clearUndoHistory();
 
   // Another tab may have picked local mode while this sign-in was open; then
   // the stored library is that tab's local data and must not be replaced.

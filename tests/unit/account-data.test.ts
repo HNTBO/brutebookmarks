@@ -263,3 +263,34 @@ describe('several tabs sharing storage', () => {
     expect(localStorage.getItem('speedDialData')).toBeNull();
   });
 });
+
+describe('edits while sign-in is open (#40)', () => {
+  it('abandoning sign-in brings back the local library with the edits made meanwhile', async () => {
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify(LOCAL_LIBRARY));
+    const { store } = await loadStore();
+    await store.initializeData();
+    store.setAsideLocalLibrary();
+    localStorage.setItem('appMode', 'sync');
+    store.setLocalHandOff(true);
+    await store.createBookmark('c-local', 'Added during sign in', 'https://added.example/', null);
+    store.setLocalHandOff(false);
+
+    // "Use locally instead": back to local mode from the set-aside copy.
+    localStorage.setItem('appMode', 'local');
+    store.restoreLocalLibrary();
+    expect(storedTitles()).toEqual(['Local only', 'Added during sign in']);
+    expect(store.getCategories()[0].bookmarks.map((b) => b.title)).toEqual(['Local only', 'Added during sign in']);
+  });
+
+  it('without the hand-off, the set-aside copy is left alone', async () => {
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify(LOCAL_LIBRARY));
+    const { store } = await loadStore();
+    await store.initializeData();
+    store.setAsideLocalLibrary();
+    await store.createBookmark('c-local', 'Later', 'https://later.example/', null);
+    const aside = JSON.parse(localStorage.getItem('speedDialLocalLibrary')!);
+    expect(aside.categories[0].bookmarks.map((b: { title: string }) => b.title)).toEqual(['Local only']);
+  });
+});
