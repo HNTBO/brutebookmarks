@@ -498,7 +498,7 @@ function renderSingleCategory(category: Category, currentCardSize: number, showC
           ${escapeHtml(category.name)}
         </div>
       </div>
-      <button class="category-edit-btn tab-group-action-btn" data-category-id="${escapeHtml(category.id)}" title="Edit category. Hold Ctrl to add a tab" aria-label="Edit category ${escapeHtml(category.name)}">
+      <button class="category-edit-btn tab-group-action-btn" data-category-id="${escapeHtml(category.id)}" title="Edit category. Hold Ctrl to add a tab" aria-label="Edit category ${escapeHtml(category.name)}. Hold Ctrl to add a tab">
         <span class="group-action-icon group-action-edit">✎</span>
         <span class="group-action-icon group-action-add" aria-hidden="true">+</span>
       </button>
@@ -551,7 +551,7 @@ function renderMobileTabGroup(group: TabGroup, currentCardSize: number, showCard
       <div class="tab-bar tab-bar-mobile" role="tablist">
         <div class="tab-ribbon">${tabsHtml(rotated, activeTabId)}</div>
       </div>
-      <button class="category-edit-btn tab-group-action-btn" data-group-id="${escapeHtml(group.id)}" data-action="edit-group" title="Edit tab. Hold Ctrl to add a tab" aria-label="Edit tab group ${escapeHtml(group.name)}">
+      <button class="category-edit-btn tab-group-action-btn" data-group-id="${escapeHtml(group.id)}" data-action="edit-group" title="Edit tab. Hold Ctrl to add a tab" aria-label="Edit active tab. Hold Ctrl to add a tab">
         <span class="group-action-icon group-action-edit">✎</span>
         <span class="group-action-icon group-action-add" aria-hidden="true">+</span>
       </button>
@@ -697,7 +697,7 @@ function renderTabGroup(group: TabGroup, currentCardSize: number, showCardNames:
           )
           .join('')}
       </div>
-      <button class="category-edit-btn tab-group-action-btn" data-group-id="${escapeHtml(group.id)}" data-action="edit-group" title="Edit tab. Hold Ctrl to add a tab" aria-label="Edit tab group ${escapeHtml(group.name)}">
+      <button class="category-edit-btn tab-group-action-btn" data-group-id="${escapeHtml(group.id)}" data-action="edit-group" title="Edit tab. Hold Ctrl to add a tab" aria-label="Edit active tab. Hold Ctrl to add a tab">
         <span class="group-action-icon group-action-edit">✎</span>
         <span class="group-action-icon group-action-add" aria-hidden="true">+</span>
       </button>

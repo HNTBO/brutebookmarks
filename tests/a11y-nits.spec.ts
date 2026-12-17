@@ -51,7 +51,12 @@ test('Enter in the emoji search keeps the form open (#56)', async ({ page }) => 
 
 test('controls have names, the column picker reports its state, and cards are named once (#66)', async ({ page }) => {
   await localMode(page);
-  await expect(page.getByRole('button', { name: 'Edit category Reading' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Edit category Reading/ })).toHaveCount(1);
+  // Holding Ctrl turns the button into "add a tab", and its name follows.
+  await page.keyboard.down('Control');
+  await expect(page.getByRole('button', { name: 'Add tab beside this category' })).toHaveCount(1);
+  await page.keyboard.up('Control');
+  await expect(page.getByRole('button', { name: /^Edit category Reading/ })).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'First', exact: true })).toHaveCount(1);
   await expect(page.locator('#icon-search-query')).toHaveAttribute('aria-label', /Wikimedia/);
   await expect(page.locator('#emoji-search-query')).toHaveAttribute('aria-label', /emoji/i);
