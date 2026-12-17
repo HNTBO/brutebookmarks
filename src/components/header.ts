@@ -128,22 +128,36 @@ export function initSizeController(): void {
   }
 
   function finishDrag(): void {
-    if (isDragging) applyPendingPointer();
-    if (isDragging && dragStartCardSize !== undefined && dragStartPageWidth !== undefined) {
-      const endCS = getCardSize();
-      const endPW = getPageWidth();
-      if (endCS !== dragStartCardSize || endPW !== dragStartPageWidth) {
-        // The drag only previewed sizes; save the final ones once.
-        updateCardSize(endCS);
-        updatePageWidth(endPW);
-        const oldCS = dragStartCardSize;
-        const oldPW = dragStartPageWidth;
-        pushUndo({
-          undo: () => { updateCardSize(oldCS); updatePageWidth(oldPW); updateHandlePosition(); },
-          redo: () => { updateCardSize(endCS); updatePageWidth(endPW); updateHandlePosition(); },
-        });
-      }
+    try {
+      saveDraggedSize();
+    } finally {
+      endDrag();
     }
+  }
+
+  function saveDraggedSize(): void {
+    if (!isDragging) return;
+    applyPendingPointer();
+    if (dragStartCardSize === undefined || dragStartPageWidth === undefined) return;
+    const endCS = getCardSize();
+    const endPW = getPageWidth();
+    if (endCS === dragStartCardSize && endPW === dragStartPageWidth) return;
+    const oldCS = dragStartCardSize;
+    const oldPW = dragStartPageWidth;
+    pushUndo({
+      undo: () => { updateCardSize(oldCS); updatePageWidth(oldPW); updateHandlePosition(); },
+      redo: () => { updateCardSize(endCS); updatePageWidth(endPW); updateHandlePosition(); },
+    });
+    // The drag only previewed sizes; save the final ones once.
+    updateCardSize(endCS);
+    updatePageWidth(endPW);
+  }
+
+  /** Always runs, even if saving failed, so the drag never stays active. */
+  function endDrag(): void {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    pendingPointer = null;
     isDragging = false;
     handle.classList.remove('dragging');
     dragStartCardSize = undefined;

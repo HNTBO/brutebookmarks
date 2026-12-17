@@ -110,27 +110,64 @@ describe('bulk local changes (#59)', () => {
     expect(stored()[9].iconPath).toBe(icon(9));
   });
 
-  it('never overwrites a library another tab saved during the batch', async () => {
-    const { store, undo, storage } = await setup();
-    const fromOtherTab = JSON.stringify([{ id: 'c1', name: 'Reading', order: 1, bookmarks: [
-      ...bookmarks, { id: 'new', title: 'Added elsewhere', url: 'https://new.example/', iconPath: null },
-    ] }]);
+  const otherTab = (storage: LocalStorageMock, change: (cats: Array<{ bookmarks: Array<Record<string, unknown>> }>) => void) => {
+    const cats = JSON.parse(storage.getItem('speedDialData')!);
+    change(cats);
+    storage.setItem('speedDialData', JSON.stringify(cats));
+  };
 
-    await expect(store.runBulkChanges(async () => {
+  it('keeps what another tab saved during the batch and still applies the batch', async () => {
+    const { store, storage } = await setup();
+    const skipped = await store.runBulkChanges(async () => {
       const [first, second] = store.getCategories()[0].bookmarks;
       expect(await store.replaceBookmarkIcon(first, 'https://icons.example/a.png')).toBe(true);
-      storage.setItem('speedDialData', fromOtherTab);
-      // Later replacements see the newer save and stop.
-      expect(await store.replaceBookmarkIcon(second, 'https://icons.example/b.png')).toBe(false);
-    })).rejects.toThrow(store.STALE_BULK_MESSAGE);
+      otherTab(storage, (cats) => cats[0].bookmarks.push({ id: 'new', title: 'Added elsewhere', url: 'https://new.example/', iconPath: null }));
+      expect(await store.replaceBookmarkIcon(second, 'https://icons.example/b.png')).toBe(true);
+    });
+    expect(skipped).toBe(0);
+    const stored = JSON.parse(storage.getItem('speedDialData')!)[0].bookmarks;
+    expect(stored.map((b: { id: string }) => b.id)).toContain('new');
+    expect(stored[0].iconPath).toBe('https://icons.example/a.png');
+    expect(stored[1].iconPath).toBe('https://icons.example/b.png');
+    expect(store.getCategories()[0].bookmarks.map((b) => b.id)).toContain('new');
+  });
 
-    expect(storage.getItem('speedDialData')).toBe(fromOtherTab);
-    const titles = store.getCategories()[0].bookmarks.map((b) => b.title);
-    expect(titles).toContain('Added elsewhere');
-    expect(store.getCategories()[0].bookmarks[0].iconPath).toBeNull();
-
-    // The dropped batch left nothing to undo.
+  it('leaves a bookmark another tab changed meanwhile, and keeps no undo step', async () => {
+    const { store, undo, storage } = await setup();
+    const skipped = await store.runBulkChanges(async () => {
+      await store.updateBookmark('b0', 'Mine', 'https://site0.example/', null);
+      otherTab(storage, (cats) => { cats[0].bookmarks[0].title = 'Theirs'; });
+      await store.updateBookmark('b1', 'Also mine', 'https://site1.example/', null);
+    });
+    expect(skipped).toBe(1);
+    const stored = JSON.parse(storage.getItem('speedDialData')!)[0].bookmarks;
+    expect(stored[0].title).toBe('Theirs');
+    expect(stored[1].title).toBe('Also mine');
+    const saved = storage.getItem('speedDialData');
     await undo.undo();
-    expect(storage.getItem('speedDialData')).toBe(fromOtherTab);
+    expect(storage.getItem('speedDialData')).toBe(saved);
+  });
+
+  it('never overwrites tab groups another tab saved during the batch', async () => {
+    const { store, storage } = await setup();
+    await store.runBulkChanges(async () => {
+      await store.updateBookmark('b0', 'Mine', 'https://site0.example/', null);
+      storage.setItem('speedDialTabGroups', JSON.stringify([{ id: 'g1', name: 'Renamed elsewhere', order: 5 }]));
+    });
+    expect(JSON.parse(storage.getItem('speedDialTabGroups')!)[0].name).toBe('Renamed elsewhere');
+  });
+
+  it('undo of a bulk run leaves bookmarks another tab changed since', async () => {
+    const { store, undo, storage } = await setup();
+    await store.runBulkChanges(async () => {
+      await store.updateBookmark('b0', 'Mine', 'https://site0.example/', null);
+      await store.updateBookmark('b1', 'Also mine', 'https://site1.example/', null);
+    });
+    otherTab(storage, (cats) => { cats[0].bookmarks[0].url = 'https://moved.example/'; });
+    await undo.undo();
+    const stored = JSON.parse(storage.getItem('speedDialData')!)[0].bookmarks;
+    expect(stored[0].url).toBe('https://moved.example/');
+    expect(stored[0].title).toBe('Mine');
+    expect(stored[1].title).toBe('Title 1 - Site');
   });
 });

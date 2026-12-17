@@ -445,12 +445,61 @@ export async function saveData(): Promise<void> {
 // --- Bulk local changes (#59) ---
 // Each local save serialises the whole library and each re-render rebuilds
 // every card, so a bulk action over hundreds of bookmarks froze the tab.
-// Inside runBulkChanges, single-bookmark edits only change memory; the batch
-// saves and re-renders once at the end and records one undo step.
+// Inside runBulkChanges, single-bookmark edits change memory and are recorded
+// as patches. At the end the batch re-reads the stored library, applies each
+// patch only to a bookmark still as the edit found it, and saves once, so a
+// change another tab saved meanwhile is never overwritten.
 let _bulkDepth = 0;
 let _bulkDirty = false;
 
-export const STALE_BULK_MESSAGE = 'Your bookmarks changed in another tab while this ran, so nothing was saved. Try again.';
+interface BookmarkFields {
+  title: string;
+  url: string;
+  iconPath: string | null;
+  importedFavicon?: true;
+  categoryId: string;
+}
+interface BulkPatch {
+  id: string;
+  before: BookmarkFields;
+  after: BookmarkFields;
+}
+let _bulkPatches: BulkPatch[] = [];
+let _bulkSkipped = 0;
+
+function bookmarkFields(bookmark: Bookmark, categoryId: string): BookmarkFields {
+  return {
+    title: bookmark.title,
+    url: bookmark.url,
+    iconPath: bookmark.iconPath ?? null,
+    importedFavicon: bookmark.importedFavicon,
+    categoryId,
+  };
+}
+
+function sameFields(a: BookmarkFields, b: BookmarkFields): boolean {
+  return a.title === b.title && a.url === b.url && a.iconPath === b.iconPath
+    && a.importedFavicon === b.importedFavicon && a.categoryId === b.categoryId;
+}
+
+/** Apply a recorded edit to the library in memory; false if the bookmark changed since. */
+function applyPatch(patch: BulkPatch): boolean {
+  const source = _categories.find((c) => c.bookmarks.some((b) => b.id === patch.id));
+  const bookmark = source?.bookmarks.find((b) => b.id === patch.id);
+  if (!source || !bookmark || !sameFields(bookmarkFields(bookmark, source.id), patch.before)) return false;
+  const target = _categories.find((c) => c.id === patch.after.categoryId);
+  if (!target) return false;
+  bookmark.title = patch.after.title;
+  bookmark.url = patch.after.url;
+  bookmark.iconPath = patch.after.iconPath;
+  if (patch.after.importedFavicon) bookmark.importedFavicon = true;
+  else delete bookmark.importedFavicon;
+  if (target !== source) {
+    source.bookmarks = source.bookmarks.filter((b) => b.id !== patch.id);
+    target.bookmarks.push(bookmark);
+  }
+  return true;
+}
 
 /** Replace memory with the stored library, dropping unsaved in-memory edits. */
 function reloadStoredLibrary(): void {
@@ -467,8 +516,9 @@ function reloadStoredLibrary(): void {
   rebuildLocalLayout();
 }
 
-async function commitLocalChange(): Promise<void> {
+async function commitLocalChange(patch?: BulkPatch): Promise<void> {
   if (_bulkDepth > 0) {
+    if (patch) _bulkPatches.push(patch);
     _bulkDirty = true;
     return;
   }
@@ -478,6 +528,9 @@ async function commitLocalChange(): Promise<void> {
 }
 
 async function batched(fn: () => Promise<void>): Promise<void> {
+  // A pending local save belongs to this tab; write it before the batch
+  // starts so the stored library includes it.
+  if (_bulkDepth === 0 && !_convexActive) flushDeferredLocalPersistence();
   _bulkDepth++;
   try {
     await fn();
@@ -485,29 +538,35 @@ async function batched(fn: () => Promise<void>): Promise<void> {
     _bulkDepth--;
     if (_bulkDepth === 0 && _bulkDirty) {
       _bulkDirty = false;
-      // Saving writes the whole library. If another tab saved since this tab
-      // last did, writing now would erase its changes: drop this batch instead.
-      if (!_convexActive && localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot) {
-        reloadStoredLibrary();
-        discardGroupEntries();
+      const patches = _bulkPatches;
+      _bulkPatches = [];
+      if (_convexActive) {
         rerender();
-        // eslint-disable-next-line no-unsafe-finally
-        throw new Error(STALE_BULK_MESSAGE);
+      } else {
+        // Start again from what is stored (another tab may have saved) and
+        // apply only the edits whose bookmark is still as they found it.
+        reloadStoredLibrary();
+        const skipped = patches.filter((patch) => !applyPatch(patch)).length;
+        _bulkSkipped += skipped;
+        // Undo would replay edits that were not applied: keep no undo step.
+        if (skipped > 0) discardGroupEntries();
+        persistLibrary(_categories);
+        rebuildLocalLayout();
+        rerender();
       }
-      const saved = saveData();
-      rerender();
-      await saved;
     }
   }
 }
 
 /**
  * Run many bookmark edits as one save, one re-render and one undo step.
- * Throws STALE_BULK_MESSAGE, with nothing saved, if another tab saved the
- * library meanwhile.
+ * Resolves to the number of edits left out because another tab changed
+ * those bookmarks meanwhile (then the run has no undo step).
  */
-export function runBulkChanges(fn: () => Promise<void>): Promise<void> {
-  return runInUndoGroup(() => batched(fn), batched);
+export async function runBulkChanges(fn: () => Promise<void>): Promise<number> {
+  _bulkSkipped = 0;
+  await runInUndoGroup(() => batched(fn), batched);
+  return _bulkSkipped;
 }
 
 // --- Preferences callback ---
@@ -1163,6 +1222,7 @@ export async function updateBookmark(
     // Older local data can hold other schemes; refuse only a new non-web URL.
     // Undo and redo may put back a stored link of another scheme.
     if (bookmark && url !== bookmark.url && !isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
+    const before = bookmark && sourceCat ? bookmarkFields(bookmark, sourceCat.id) : undefined;
     if (bookmark) {
       bookmark.title = title;
       bookmark.url = url;
@@ -1176,7 +1236,10 @@ export async function updateBookmark(
         if (targetCat) targetCat.bookmarks.push(bookmark);
       }
     }
-    await commitLocalChange();
+    const placed = bookmark && _categories.find((c) => c.bookmarks.includes(bookmark!));
+    await commitLocalChange(before && bookmark && placed
+      ? { id, before, after: bookmarkFields(bookmark, placed.id) }
+      : undefined);
   }
   if (!isUndoing() && oldTitle !== undefined) {
     const ot = oldTitle, ou = oldUrl!, oi = oldIconPath, oc = oldCategoryId;
@@ -1200,14 +1263,17 @@ export async function replaceBookmarkIcon(
     });
     if (!applied) return false;
   } else {
-    const current = _categories.flatMap(cat => cat.bookmarks).find(b => b.id === id);
-    if (!current || !sameBookmarkIcon(current, expected)) return false;
+    const source = _categories.find(cat => cat.bookmarks.some(b => b.id === id));
+    const current = source?.bookmarks.find(b => b.id === id);
+    if (!source || !current || !sameBookmarkIcon(current, expected)) return false;
     // Local saves serialize the whole library. Skip a stale tab's refresh if
-    // another tab has since saved a newer copy.
-    if (localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot) return false;
+    // another tab has since saved a newer copy. In a bulk run the final save
+    // checks each bookmark against the stored copy instead.
+    if (_bulkDepth === 0 && localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot) return false;
+    const before = bookmarkFields(current, source.id);
     current.iconPath = iconPath;
     current.importedFavicon = importedFavicon;
-    await commitLocalChange();
+    await commitLocalChange({ id, before, after: bookmarkFields(current, source.id) });
   }
   if (!isUndoing()) {
     const previous = { id, ...expected };

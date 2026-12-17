@@ -50,3 +50,38 @@ test('dragging the size controller previews sizes and saves them once on release
   await expect(handle).toHaveAttribute('aria-valuenow', '70');
   expect(await page.evaluate(() => localStorage.getItem('cardSize'))).toBe('70');
 });
+
+test('a failing preference write never leaves the size drag active', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify([{ id: 'c1', name: 'Reading', order: 1, bookmarks: [] }]));
+    localStorage.setItem('cardSize', '70');
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'cardSize' && (window as unknown as { failSizeWrites?: boolean }).failSizeWrites) {
+        throw new DOMException('Full', 'QuotaExceededError');
+      }
+      return setItem.call(this, key, value);
+    };
+  });
+  await page.goto('/');
+  await page.waitForSelector('.category');
+  await page.evaluate(() => { (window as unknown as { failSizeWrites: boolean }).failSizeWrites = true; });
+  page.on('pageerror', () => {});
+
+  const handle = page.locator('#size-handle');
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 25, { steps: 10 });
+  await page.mouse.up();
+  await expect(handle).not.toHaveClass(/dragging/);
+
+  // Moving after release no longer changes the size.
+  const size = await handle.getAttribute('aria-valuenow');
+  await page.mouse.move(x, y + 60, { steps: 10 });
+  await page.waitForTimeout(100);
+  expect(await handle.getAttribute('aria-valuenow')).toBe(size);
+});
