@@ -1,4 +1,5 @@
 import { getCategories, getLayoutItems } from '../data/store';
+import { focusKey, restoreFocus } from '../utils/focus-restore';
 import type { Bookmark, Category, TabGroup } from '../types';
 import { getIconUrl, FALLBACK_ICON } from '../utils/icons';
 import { escapeHtml } from '../utils/escape-html';
@@ -711,6 +712,17 @@ function renderTabGroup(group: TabGroup, currentCardSize: number, showCardNames:
 
 export function renderCategories(): void {
   const container = document.getElementById('categories-container')!;
+  // Rebuilding drops keyboard focus to <body>; put it back on the same control.
+  const active = document.activeElement;
+  const focusToRestore = active && container.contains(active) ? focusKey(active) : null;
+  try {
+    renderCategoriesInto(container);
+  } finally {
+    if (focusToRestore) restoreFocus(focusToRestore, container);
+  }
+}
+
+function renderCategoriesInto(container: HTMLElement): void {
   container.classList.remove('startup-loading');
   container.innerHTML = '';
   if (letterFilter.letter) {
