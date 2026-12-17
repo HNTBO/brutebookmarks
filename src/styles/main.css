@@ -1913,7 +1913,8 @@ body.dragging {
     transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
-.category-drag-handle:hover {
+.category-drag-handle:hover,
+.category-drag-handle:focus-visible {
     opacity: 1;
 }
 
@@ -2552,5 +2553,21 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
 
     .welcome-gate-logo {
         margin-bottom: 36px;
+    }
+}
+
+/* Reduced motion (#66): no slides, pulses, smooth scrolling or hover tilts. */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
     }
 }

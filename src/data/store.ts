@@ -12,6 +12,7 @@ import { styledConfirm, styledAlert } from '../components/modals/confirm-modal';
 import { getAppMode } from './local-storage';
 import { pushUndo, isUndoing } from '../features/undo';
 import { buildSnapshotDigest } from '../utils/snapshot-watermark';
+import { assignImportOrders, maxTopLevelOrder, planImport, type BackupTabGroup } from '../utils/library-backup';
 import type { SnapshotCacheMeta, StartupWatermark } from '../utils/snapshot-watermark';
 
 const SPEED_DIAL_DATA_KEY = 'speedDialData';
@@ -331,15 +332,75 @@ export function moveLocalCategoryToLayout(categoryId: string, targetIndex: numbe
 }
 
 // --- Initialize from localStorage cache (instant render before Convex arrives) ---
+/**
+ * A new ID for local-mode data. Date.now() IDs collided when several items were
+ * created in the same millisecond (seeding, undo, imports), and edits then hit
+ * the wrong item.
+ */
+export function newLocalId(prefix: 'b' | 'c' | 'g'): string {
+  return prefix + crypto.randomUUID();
+}
+
+/**
+ * Re-ID local categories and bookmarks whose IDs repeat (older seeds and bulk
+ * creates saved duplicates). The first item keeps its ID. Returns true when
+ * anything changed.
+ */
+export function repairDuplicateLocalIds(categories: Category[]): boolean {
+  let changed = false;
+  const categoryIds = new Set<string>();
+  const bookmarkIds = new Set<string>();
+  for (const category of categories) {
+    if (!category || typeof category !== 'object') continue;
+    if (typeof category.id !== 'string' || !category.id || categoryIds.has(category.id)) {
+      category.id = newLocalId('c');
+      changed = true;
+    }
+    categoryIds.add(category.id);
+    if (!Array.isArray(category.bookmarks)) continue;
+    for (const bookmark of category.bookmarks) {
+      if (!bookmark || typeof bookmark !== 'object') continue;
+      if (typeof bookmark.id !== 'string' || !bookmark.id || bookmarkIds.has(bookmark.id)) {
+        bookmark.id = newLocalId('b');
+        changed = true;
+      }
+      bookmarkIds.add(bookmark.id);
+    }
+  }
+  return changed;
+}
+
+/**
+ * Drop repeated tab group records (same ID). Categories point at a group by ID
+ * only, so the first record keeps the ID and its categories; a repeat can't
+ * be told apart and is removed. Returns true when anything changed.
+ */
+function dedupeLocalTabGroups(): boolean {
+  const seen = new Set<string>();
+  const unique = _localTabGroups.filter((group) => {
+    if (!group || typeof group.id !== 'string' || seen.has(group.id)) return false;
+    seen.add(group.id);
+    return true;
+  });
+  const changed = unique.length !== _localTabGroups.length;
+  _localTabGroups = unique;
+  return changed;
+}
+
 export async function initializeData(): Promise<void> {
   const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
   lastLibrarySnapshot = savedData;
+  // Whether both stored entries were readable; the automatic repair below
+  // must never overwrite an entry it couldn't read.
+  let storedEntriesReadable = true;
   if (savedData) {
     try {
       const parsed = JSON.parse(savedData);
       _categories = Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) storedEntriesReadable = false;
     } catch {
       _categories = [];
+      storedEntriesReadable = false;
     }
   } else {
     _categories = [];
@@ -349,13 +410,29 @@ export async function initializeData(): Promise<void> {
     try {
       const parsed = JSON.parse(savedGroups);
       _localTabGroups = Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) storedEntriesReadable = false;
     } catch {
       _localTabGroups = [];
+      storedEntriesReadable = false;
     }
   } else {
     _localTabGroups = [];
   }
   _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
+  // One-time repair for local libraries saved with duplicate IDs. Synced data
+  // uses server IDs, so only local mode is touched.
+  if (getAppMode() === 'local') {
+    const groupsChanged = dedupeLocalTabGroups();
+    if ((repairDuplicateLocalIds(_categories) || groupsChanged) && storedEntriesReadable) {
+      try {
+        writeSnapshotCache();
+      } catch (err) {
+        // A full storage quota must not stop the library from loading. The
+        // repaired IDs stay in memory and the repair runs again next load.
+        console.warn('[Store] Could not save repaired local IDs:', err);
+      }
+    }
+  }
   rebuildLocalLayout();
 }
 
@@ -701,7 +778,8 @@ function rebuild(): void {
           legacy = [];
         }
         if (legacy.length > 0) {
-          promptMigration(legacy);
+          // Read the groups now, with the categories, not after the prompt.
+          promptMigration(legacy, readStoredTabGroups());
           return;
         }
       }
@@ -726,8 +804,18 @@ function rebuild(): void {
   rerender();
 }
 
+/** The local tab groups as stored, for moving them to sync with their categories. */
+function readStoredTabGroups(): BackupTabGroup[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SPEED_DIAL_GROUPS_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 // --- Migration prompt ---
-async function promptMigration(legacy: Category[]): Promise<void> {
+async function promptMigration(legacy: Category[], legacyGroups: BackupTabGroup[]): Promise<void> {
   if (!(await styledConfirm('Save your existing bookmarks to the cloud for cross-device sync?', 'Migration'))) {
     return;
   }
@@ -736,7 +824,7 @@ async function promptMigration(legacy: Category[]): Promise<void> {
   if (!client) return;
 
   try {
-    await importToSync(client, legacy, false);
+    await importToSync(client, legacy, false, legacyGroups);
     console.log('[Store] Migration complete');
     // Subscriptions will fire and rebuild automatically
   } catch (error) {
@@ -785,19 +873,18 @@ export function seedLocalDefaults(): void {
   for (const item of DEFAULT_LAYOUT) {
     let groupId: string | undefined;
     if (item.type === 'group') {
-      groupId = 'g' + Date.now() + '-' + item.order;
+      groupId = newLocalId('g');
       tabGroups.push({ id: groupId, name: item.name, order: item.order });
     }
 
     for (const cat of item.categories) {
-      const ts = Date.now();
       categories.push({
-        id: 'c' + ts + '-' + catOrder,
+        id: newLocalId('c'),
         name: cat.name,
         order: catOrder++,
         groupId,
-        bookmarks: cat.bookmarks.map((b, i) => ({
-          id: 'b' + ts + '-' + i,
+        bookmarks: cat.bookmarks.map((b) => ({
+          id: newLocalId('b'),
           title: b.title,
           url: b.url,
           iconPath: null,
@@ -830,13 +917,16 @@ export async function createCategory(name: string, groupId?: string): Promise<st
       throw err;
     }
   } else {
-    newId = 'c' + Date.now();
+    newId = newLocalId('c');
     const category: Category = { id: newId, name, bookmarks: [] };
     if (groupId) {
       const inGroup = _categories.filter((c) => c.groupId === groupId);
       const maxOrder = inGroup.reduce((max, c) => Math.max(max, c.order ?? 0), 0);
       category.groupId = groupId;
       category.order = maxOrder + 1;
+    } else {
+      // Last, as in sync mode; without an order it sorted first (#57).
+      category.order = maxTopLevelOrder(_categories, _localTabGroups) + 1;
     }
     _categories.push(category);
     saveData();
@@ -947,7 +1037,7 @@ export async function createBookmark(
     // Undo and redo restore bookmarks that were already stored, which older
     // local data may hold with other schemes. New bookmarks must be web links.
     if (!isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
-    newId = 'b' + Date.now();
+    newId = newLocalId('b');
     const cat = _categories.find((c) => c.id === categoryId);
     if (cat) {
       cat.bookmarks.push({ id: newId, title, url, iconPath, importedFavicon });
@@ -1181,7 +1271,7 @@ export async function createTabGroup(name: string, categoryIds: string[], order?
       throw err;
     }
   } else {
-    const groupId = 'g' + Date.now();
+    const groupId = newLocalId('g');
     // Use the minimum order of grouped categories (same ?? 0 fallback as rebuildLocalLayout sort)
     const catOrders = categoryIds
       .map((id) => _categories.find((c) => c.id === id))
@@ -1336,10 +1426,14 @@ function localImportId(id: string, used: Set<string>): string {
   return next;
 }
 
-async function importToSync(client: ConvexClient, data: Category[], replace: boolean): Promise<void> {
+async function importToSync(client: ConvexClient, data: Category[], replace: boolean, tabGroups: BackupTabGroup[] = []): Promise<void> {
   validateSyncImportCount(data);
-  const bulkData = data.map(cat => ({
+  // The server keeps this order and these groups (#57).
+  const plan = planImport(data, tabGroups);
+  const groupIndex = new Map(plan.groups.map((g, index) => [g.key, index]));
+  const bulkData = plan.categories.map(cat => ({
     name: cat.name,
+    ...(cat.groupId ? { group: groupIndex.get(cat.groupId)! } : {}),
     bookmarks: cat.bookmarks.map(b => ({
       title: b.title,
       url: b.url,
@@ -1347,30 +1441,58 @@ async function importToSync(client: ConvexClient, data: Category[], replace: boo
       importedFavicon: b.importedFavicon,
     })),
   }));
-  const args = { data: bulkData, replace };
+  // Send tab groups only when there are some, so the request stays the same
+  // as before for imports without groups.
+  const args = { data: bulkData, replace, ...(plan.groups.length ? { tabGroups: plan.groups.map(g => ({ name: g.name })) } : {}) };
   // Oversized arguments can be rejected before the mutation even runs.
   if (getConvexSize([args]) > 16 * 1024 * 1024) throw new ConvexError(IMPORT_CAPACITY);
   await client.mutation(api.bookmarks.importBulk, args);
 }
 
-export async function importBulk(data: Category[], replace: boolean): Promise<void> {
+export async function importBulk(data: Category[], replace: boolean, tabGroups: BackupTabGroup[] = []): Promise<void> {
   if (data.length === 0) throw new Error('No categories to import.');
   if (_convexActive) {
-    await importToSync(requireConvexClient(), data, replace);
+    await importToSync(requireConvexClient(), data, replace, tabGroups);
   } else {
     const retained = replace ? [] : _categories;
+    const retainedGroups = replace ? [] : _localTabGroups;
+    // Keep the backup's groups and order, placed after everything already
+    // here when appending (#57).
+    const plan = planImport(data, tabGroups);
+    const { categories: ordered, groupOrders } = assignImportOrders(plan, maxTopLevelOrder(retained, retainedGroups));
+    // Reserve every group id still in use, including ids that existing
+    // categories point at although their group is gone: reusing one would
+    // pull those categories into the imported group.
+    const groupIds = new Set([...retainedGroups.map(g => g.id), ...retained.flatMap(c => (c.groupId ? [c.groupId] : []))]);
+    const newGroupId = new Map(plan.groups.map(g => [g.key, localImportId(g.key, groupIds)]));
+    const importedGroups = plan.groups.map(g => ({ id: newGroupId.get(g.key)!, name: g.name, order: groupOrders.get(g.key)! }));
     const categoryIds = new Set(retained.map(cat => cat.id));
     const bookmarkIds = new Set(retained.flatMap(cat => cat.bookmarks.map(bk => bk.id)));
-    const imported = data.map(cat => ({
+    const imported = ordered.map(cat => ({
       ...cat,
       id: localImportId(cat.id, categoryIds),
+      groupId: cat.groupId ? newGroupId.get(cat.groupId) : undefined,
       bookmarks: cat.bookmarks.map(bk => ({ ...bk, id: localImportId(bk.id, bookmarkIds) })),
     }));
     const nextCategories = [...retained, ...imported];
-    const layout = buildLocalLayout(nextCategories);
+    const nextGroups = [...retainedGroups, ...importedGroups];
     // The library is one localStorage value. A quota error leaves both the
-    // previous value and the currently rendered library intact.
-    persistLibrary(nextCategories);
+    // previous values and the currently rendered library intact.
+    const previousGroups = localStorage.getItem(SPEED_DIAL_GROUPS_KEY);
+    const groupsValue = JSON.stringify(nextGroups);
+    const groupsChanged = groupsValue !== (previousGroups ?? '[]');
+    if (groupsChanged) localStorage.setItem(SPEED_DIAL_GROUPS_KEY, groupsValue);
+    try {
+      persistLibrary(nextCategories);
+    } catch (err) {
+      if (groupsChanged) {
+        if (previousGroups === null) localStorage.removeItem(SPEED_DIAL_GROUPS_KEY);
+        else localStorage.setItem(SPEED_DIAL_GROUPS_KEY, previousGroups);
+      }
+      throw err;
+    }
+    _localTabGroups = nextGroups;
+    const layout = buildLocalLayout(nextCategories);
     _categories = nextCategories;
     _layoutItems = layout.layoutItems;
     _tabGroups = layout.tabGroups;

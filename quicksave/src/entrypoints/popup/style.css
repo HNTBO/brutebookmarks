@@ -268,7 +268,8 @@ body {
   flex-shrink: 0;
 }
 
-.category-item:hover .category-name {
+.category-item:hover .category-name,
+.category-item:focus-visible .category-name {
   background: color-mix(in srgb, var(--bg-primary) 80%, transparent);
 }
 
@@ -375,7 +376,8 @@ body {
   border-right: 1px solid var(--accent);
 }
 
-[data-wireframe] .category-item:hover .category-name {
+[data-wireframe] .category-item:hover .category-name,
+[data-wireframe] .category-item:focus-visible .category-name {
   background: color-mix(in srgb, var(--accent), transparent 90%);
 }
 

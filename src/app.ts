@@ -6,10 +6,10 @@ export function renderApp(): void {
   const app = document.querySelector<HTMLDivElement>('#app')!;
   app.innerHTML = `
     <!-- Welcome Gate -->
-    <div id="welcome-gate" class="welcome-gate">
+    <div id="welcome-gate" class="welcome-gate" role="dialog" aria-modal="true" aria-label="Welcome to Brute Bookmarks" aria-describedby="welcome-gate-subtitle">
       <div class="welcome-gate-content">
         <img class="welcome-gate-logo" src="${stackedLogo}" alt="Brute Bookmarks">
-        <p class="welcome-gate-subtitle">Fun. Stylish. Private.</p>
+        <p id="welcome-gate-subtitle" class="welcome-gate-subtitle">Fun. Stylish. Private.</p>
         <div class="welcome-gate-options">
           <button id="gate-local-btn" class="welcome-gate-btn gate-btn-local">
             <span class="gate-btn-label">Use Locally</span>
@@ -110,7 +110,7 @@ export function renderApp(): void {
               ${lucidePickerMarkup}
               <div id="icon-search-container" class="hidden">
                 <div class="icon-search-box">
-                  <input type="text" id="icon-search-query" placeholder="Search for logo...">
+                  <input type="text" id="icon-search-query" placeholder="Search for logo..." aria-label="Search Wikimedia for a logo">
                   <button type="button" class="btn btn-small btn-primary" id="icon-search-btn">Search</button>
                 </div>
                 <div id="icon-search-loading" class="loading hidden">
@@ -123,7 +123,7 @@ export function renderApp(): void {
               <!-- Emoji Search -->
               <div id="emoji-search-container" class="hidden">
                 <div class="icon-search-box">
-                  <input type="text" id="emoji-search-query" placeholder="Search emoji (home, work, star...)">
+                  <input type="text" id="emoji-search-query" placeholder="Search emoji (home, work, star...)" aria-label="Search emoji">
                 </div>
                 <div id="emoji-results" class="icon-results"></div>
               </div>
@@ -215,11 +215,11 @@ export function renderApp(): void {
               <input type="checkbox" id="easter-eggs" checked>
             </div>
             <div class="settings-row mobile-only" id="column-picker-row">
-              <label>Columns</label>
-              <div class="column-picker">
-                <button class="column-picker-btn" data-columns="3">3</button>
-                <button class="column-picker-btn" data-columns="4">4</button>
-                <button class="column-picker-btn active" data-columns="5">5</button>
+              <label id="column-picker-label">Columns</label>
+              <div class="column-picker" role="group" aria-labelledby="column-picker-label">
+                <button class="column-picker-btn" data-columns="3" aria-pressed="false">3</button>
+                <button class="column-picker-btn" data-columns="4" aria-pressed="false">4</button>
+                <button class="column-picker-btn active" data-columns="5" aria-pressed="true">5</button>
               </div>
             </div>
             <div class="settings-row">
@@ -273,7 +273,7 @@ export function renderApp(): void {
         <div class="modal-body">
           <p id="confirm-modal-message"></p>
           <div class="form-group hidden confirm-input-group" id="confirm-modal-input-group">
-            <input type="text" id="confirm-modal-input">
+            <input type="text" id="confirm-modal-input" aria-labelledby="confirm-modal-message">
           </div>
         </div>
         <div class="modal-actions">

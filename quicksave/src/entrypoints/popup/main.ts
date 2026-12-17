@@ -226,11 +226,20 @@ function renderCategories(
     const count = bookmarks.filter((b) => b.categoryId === cat._id).length;
     const item = document.createElement('div');
     item.className = 'category-item';
+    // A focusable button-like row, so keyboard users can save too.
+    item.tabIndex = 0;
+    item.setAttribute('role', 'button');
+    item.setAttribute('aria-label', `Save to ${cat.name} (${count} ${count === 1 ? 'bookmark' : 'bookmarks'})`);
     item.innerHTML = `
       <div class="category-name">${escapeHtml(cat.name)}</div>
       <div class="category-count">${count}</div>
     `;
     item.addEventListener('click', () => onPick(cat._id));
+    item.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      onPick(cat._id);
+    });
     list.appendChild(item);
   }
 }
@@ -409,6 +418,8 @@ async function showCategoryPicker(): Promise<void> {
   });
 
   showView('categories');
+  // Start on the first category so Enter saves without reaching for the mouse.
+  document.querySelector<HTMLElement>('#category-list .category-item')?.focus();
 }
 
 function showErrorWithReconnect(message: string): void {

@@ -153,6 +153,26 @@ document.getElementById('use-emoji-btn')!.addEventListener('click', toggleEmojiS
 document.getElementById('upload-custom-btn')!.addEventListener('click', activateCustomUploadMode);
 document.getElementById('icon-search-btn')!.addEventListener('click', searchIcons);
 document.getElementById('emoji-search-query')!.addEventListener('input', searchEmojis);
+// The search boxes sit inside the bookmark form: Enter must search, not save
+// and close the form (#56).
+document.getElementById('icon-search-query')!.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  searchIcons();
+});
+document.getElementById('emoji-search-query')!.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') e.preventDefault();
+});
+// Wikimedia and emoji results are role="button" divs: Enter and Space pick them.
+for (const id of ['icon-results', 'emoji-results']) {
+  document.getElementById(id)!.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const result = (e.target as HTMLElement).closest<HTMLElement>('.icon-result');
+    if (!result || result !== e.target) return;
+    e.preventDefault();
+    result.click();
+  });
+}
 
 // Delegate click events from dynamically rendered content
 document.getElementById('categories-container')!.addEventListener('click', (e) => {
@@ -204,12 +224,29 @@ document.getElementById('categories-container')!.addEventListener('click', (e) =
   }
 });
 
+// The "+ Add" card is a div with role="button"; give it the keys a button has.
+document.getElementById('categories-container')!.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const addCard = (e.target as HTMLElement).closest('[data-action="add-bookmark"]') as HTMLElement | null;
+  if (!addCard || addCard !== e.target) return;
+  e.preventDefault();
+  openAddBookmarkModal(addCard.dataset.categoryId!);
+});
+
 function syncControlAddMode(active: boolean): void {
   document.body.classList.toggle('control-add-mode', active);
   document.querySelectorAll<HTMLElement>('.tab-group-action-btn').forEach((button) => {
     button.title = active
       ? button.dataset.groupId ? 'Add tab to this group' : 'Add tab beside this category'
       : button.dataset.groupId ? 'Edit tab. Hold Ctrl to add a tab' : 'Edit category. Hold Ctrl to add a tab';
+    // Keep the accessible name in step with what a click will do.
+    if (active) {
+      button.dataset.editLabel ??= button.getAttribute('aria-label') ?? '';
+      button.setAttribute('aria-label', button.title);
+    } else if (button.dataset.editLabel !== undefined) {
+      button.setAttribute('aria-label', button.dataset.editLabel);
+      delete button.dataset.editLabel;
+    }
   });
   document.querySelectorAll<HTMLElement>('.bookmark-action-btn').forEach((button) => {
     button.title = active ? 'Delete bookmark' : 'Edit bookmark. Hold Ctrl to delete';
@@ -299,7 +336,9 @@ function hasActiveModal(): boolean {
 }
 
 function shouldHandleTabNavigationShortcut(e: KeyboardEvent): boolean {
-  return !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+  // A focused control (size slider, reorder handle) already used the arrow.
+  return !e.defaultPrevented
+    && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
     && !isEditableShortcutTarget(e.target)
     && !hasActiveModal()
     && !dragController.active;
@@ -403,10 +442,23 @@ function wireAvatarSignIn(): void {
     const el = document.getElementById(id);
     if (!el) continue;
     el.style.cursor = 'pointer';
-    el.addEventListener('click', () => {
+    // In local mode the avatar is a sign-in button; make it one for keyboards.
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', 'Sign in to sync across devices');
+    const start = () => {
       if (getAppMode() !== 'local') return;
       if (document.getElementById('auth-overlay')) return;
       upgradeToSync();
+    };
+    el.addEventListener('click', start);
+    el.addEventListener('keydown', (e) => {
+      // Only the wrapper itself: once Clerk's own button is mounted inside it
+      // (after signing in), its key presses must reach that button.
+      if (e.target !== el || getAppMode() !== 'local') return;
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      start();
     });
   }
 }
@@ -825,6 +877,18 @@ async function init(): Promise<void> {
  * Upgrade from local mode to sync mode.
  * Called from settings modal when a local user wants to sign up.
  */
+/** After signing in, the avatar wrappers stop being local sign-in buttons. */
+function unwireAvatarSignIn(): void {
+  for (const id of ['clerk-user-button', 'mobile-avatar-btn']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.removeAttribute('tabindex');
+    el.removeAttribute('role');
+    el.removeAttribute('aria-label');
+    el.style.cursor = '';
+  }
+}
+
 export async function upgradeToSync(): Promise<void> {
   setAppMode('sync');
 
@@ -834,6 +898,8 @@ export async function upgradeToSync(): Promise<void> {
     setAppMode('local');
     return;
   }
+
+  unwireAvatarSignIn();
 
   // Wire Convex
   const convexClient = initConvexClient();
