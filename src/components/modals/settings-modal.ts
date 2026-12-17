@@ -92,8 +92,8 @@ function getDesktopHelpContent(): string {
       <h3>Bookmarks</h3>
       <ul>
         <li><strong>Add</strong> — Click the + card at the end of any category</li>
-        <li><strong>Edit</strong> — Hover near the top-left corner of a card (pen icon)</li>
-        <li><strong>Delete</strong> — Hover near the top-right corner (× icon)</li>
+        <li><strong>Edit</strong> — Hover a card and click its pen button</li>
+        <li><strong>Delete</strong> — Hold Ctrl (⌘ on Mac) and click the same button, which turns into ×</li>
         <li><strong>Open</strong> — Click a card to open the bookmark</li>
         <li><strong>Reorder</strong> — Drag and drop cards within or between categories</li>
         <li><strong>Move</strong> — Use the Category dropdown in the edit modal</li>
@@ -526,7 +526,9 @@ async function eraseData(): Promise<void> {
 function syncColumnPicker(): void {
   const cols = getMobileColumns();
   document.querySelectorAll('.column-picker-btn').forEach((btn) => {
-    btn.classList.toggle('active', (btn as HTMLElement).dataset.columns === String(cols));
+    const active = (btn as HTMLElement).dataset.columns === String(cols);
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
 }
 
