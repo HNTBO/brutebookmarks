@@ -61,3 +61,37 @@ it.each([200, 404])('checks the Google response status (%i) even with a decodabl
     : { source: 'not-found', iconUrl: null });
   expect(ctx.runMutation).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
 });
+it('never requests private icon, manifest or bookmark URLs taken from page HTML', async () => {
+  const page = [
+    '<html><head>',
+    '<link rel="icon" href="http://169.254.169.254/latest/meta-data/icon.png">',
+    '<link rel="icon" href="http://[::ffff:127.0.0.1]/icon.png">',
+    '<link rel="apple-touch-icon" href="http://localhost./touch.png">',
+    '<link rel="mask-icon" href="http://example.com:6379/mask.svg">',
+    '<link rel="manifest" href="http://[fd00::1]/manifest.json">',
+    '</head></html>',
+  ].join('');
+  const requested: string[] = [];
+  vi.mocked(safeFetch).mockImplementation(async (url) => {
+    requested.push(url);
+    if (url === `https://${domain}`) return new Response(page, { headers: { 'content-type': 'text/html' } });
+    return new Response(null, { status: 404 });
+  });
+  const ctx = {
+    auth: { getUserIdentity: async () => ({ subject: 'fixture' }) },
+    runQuery: vi.fn().mockResolvedValue(null),
+    runMutation: vi.fn(),
+  };
+  const action = resolveFavicon as typeof resolveFavicon & {
+    _handler(context: typeof ctx, args: { url: string }): Promise<{ source: string; iconUrl: string | null }>;
+  };
+  expect(await action._handler(ctx, { url: `https://${domain}` })).toEqual({ source: 'not-found', iconUrl: null });
+  expect(requested.length).toBeGreaterThan(0);
+  for (const url of requested) expect(url).not.toMatch(/169\.254|::ffff|localhost|fd00|:6379/);
+
+  requested.length = 0;
+  for (const url of ['http://[fe80::1]/', 'http://10.0.0.1/', 'http://metadata.google.internal/']) {
+    expect(await action._handler(ctx, { url })).toEqual({ source: 'not-found', iconUrl: null });
+  }
+  expect(requested).toEqual([]);
+});

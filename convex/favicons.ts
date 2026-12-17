@@ -3,7 +3,7 @@
 import { action } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { isPrivateHost, safeFetch } from "./ssrf_guard";
+import { isPrivateHost, isPublicHttpUrl, safeFetch } from "./ssrf_guard";
 import { parseIconLinks } from "./favicon_candidates";
 
 const FETCH_TIMEOUT = 4000;
@@ -41,7 +41,7 @@ function getDomainLabel(domain: string): string {
 
 async function fetchWithTimeout(
   url: string,
-  options: RequestInit = {},
+  options: { method?: string; headers?: Record<string, string> } = {},
 ): Promise<Response> {
   return safeFetch(url, {
     ...options,
@@ -115,6 +115,9 @@ function hasImageSignature(bytes: Uint8Array): boolean {
 
 // Check if a URL points to a valid image (HEAD, then a bounded GET fallback).
 async function isValidIcon(url: string, { rejectIconHorseFallback = false } = {}): Promise<boolean> {
+  // Candidates come from third-party HTML and manifests. safeFetch checks them
+  // too; this skips obviously unsafe ones without spending a request.
+  if (!isPublicHttpUrl(url)) return false;
   try {
     const head = await fetchWithTimeout(url, { method: "HEAD" });
     if (head.ok && rejectIconHorseFallback && head.headers.get("x-icon-fallback") === "true") return false;
@@ -347,6 +350,7 @@ async function resolveForDomain(domain: string): Promise<FaviconResult | null> {
     if (manifestMatch) {
       try {
         const manifestUrl = new URL(manifestMatch[1], pageUrl).href;
+        if (!isPublicHttpUrl(manifestUrl)) throw new Error("Blocked: manifest URL");
         const mResp = await fetchWithTimeout(manifestUrl);
         if (mResp.ok) {
           const mText = await mResp.text();

@@ -2,7 +2,7 @@
 
 import { action } from "./_generated/server";
 import { v } from "convex/values";
-import { isPrivateHost, safeFetch } from "./ssrf_guard";
+import { isPublicHttpUrl, safeFetch } from "./ssrf_guard";
 
 // Common title suffixes to strip (site names appended after separators)
 const SUFFIX_PATTERN =
@@ -38,18 +38,9 @@ export const fetchPageTitle = action({
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
 
-    // Validate URL scheme
-    if (!/^https?:\/\//i.test(url)) {
-      return { title: domainFallback(url) };
-    }
-
-    // Block requests to private/internal IPs (SSRF protection)
-    try {
-      const parsed = new URL(url);
-      if (isPrivateHost(parsed.hostname)) {
-        return { title: domainFallback(url) };
-      }
-    } catch {
+    // Only public http(s) URLs are fetched (SSRF protection). safeFetch
+    // repeats this check for every hop and for the resolved addresses.
+    if (!isPublicHttpUrl(url)) {
       return { title: domainFallback(url) };
     }
 
