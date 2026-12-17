@@ -108,7 +108,8 @@ export async function initClerk(): Promise<ClerkInstance | null> {
           _signInResolve = null;
         }
       } else {
-        // User signed out — notify extension to clear auth state
+        // User signed out — notify the extension to clear its auth state and
+        // cached snapshot. main.ts removes the cached library from the page.
         const msg: BridgeMsgDisconnect = { type: 'BB_EXT_DISCONNECT', v: BRIDGE_VERSION };
         window.postMessage(msg, window.location.origin);
       }
@@ -192,6 +193,14 @@ function monitorAvatarImage(container: HTMLElement, mount: HTMLElement): void {
   syncFallback();
 }
 
+// --- Account lifecycle hook (wired by main.ts) ---
+let _localModeChosenHandler: (() => void) | null = null;
+
+/** Called when the user picks "Use locally instead" on the sign-in overlay. */
+export function onLocalModeChosen(handler: () => void): void {
+  _localModeChosenHandler = handler;
+}
+
 // Resolvers for sign-in completion (used by triggerSignIn)
 let _signInResolve: ((signedIn: boolean) => void) | null = null;
 let _escapeKeyHandler: ((e: KeyboardEvent) => void) | null = null;
@@ -200,6 +209,7 @@ function dismissSignInOverlay(): void {
   // Only act if the overlay is actually showing
   if (!document.getElementById('auth-overlay')) return;
   setAppMode('local');
+  _localModeChosenHandler?.();
   removeSignInOverlay();
   if (_signInResolve) {
     _signInResolve(false);
@@ -257,10 +267,27 @@ export async function triggerSignIn(): Promise<boolean> {
   // Already signed in
   if (clerk?.user) return true;
 
-  // Clerk not loaded yet — init it first
+  // Clerk not loaded yet — init it first. When nobody is signed in, initClerk
+  // shows the sign-in overlay; wait for a sign-in or "Use locally instead"
+  // instead of reporting the open overlay as an abandoned sign-in.
   if (!clerk) {
     const result = await initClerk();
-    return !!result?.user;
+    if (!result) return false;
+    if (result.user) return true;
+    return new Promise<boolean>((resolve) => {
+      let unsubscribe: (() => void) | undefined;
+      // Both outcomes (sign-in, or "Use locally instead") drop the listener.
+      const finish = (signedIn: boolean) => {
+        unsubscribe?.();
+        resolve(signedIn);
+      };
+      _signInResolve = finish;
+      unsubscribe = result.addListener(({ user }) => {
+        if (!user || _signInResolve !== finish) return;
+        _signInResolve = null;
+        finish(true);
+      });
+    });
   }
 
   // Clerk loaded but user not signed in — show overlay and wait
