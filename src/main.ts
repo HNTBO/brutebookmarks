@@ -544,6 +544,20 @@ async function importExtensionLocalSnapshot(snapshot: BridgeLocalSnapshot | null
   }
 }
 
+/** Quick Save IDs applied in this page session. */
+const importedQuickSaveIds = new Set<string>();
+
+function normalizeQuickSaveUrl(url: string): string {
+  return url.replace(/\/+$/, '').toLowerCase();
+}
+
+function isUrlInLibrary(url: string): boolean {
+  const normalized = normalizeQuickSaveUrl(url);
+  return getCategories().some((category) => category.bookmarks.some((bookmark) => (
+    normalizeQuickSaveUrl(bookmark.url) === normalized
+  )));
+}
+
 function importLocalQuickSaves(saves: BridgeLocalQuickSave[]): Promise<void> {
   return runQuickSaveTask(() => applyLocalQuickSaves(saves));
 }
@@ -574,6 +588,7 @@ async function applyLocalQuickSaves(saves: BridgeLocalQuickSave[]): Promise<void
         await createStoreBookmark(category.id, save.title, save.url, null);
       }
       appliedIds.push(save.id);
+      importedQuickSaveIds.add(save.id);
     }
 
     ackLocalQuickSaves(appliedIds);
@@ -597,10 +612,13 @@ async function handleLocalQuickSaveHash(): Promise<void> {
   // The extension answers within milliseconds when it is there. Without it,
   // fall back to asking the user instead of waiting for the bridge timeout.
   const confirmed = await withTimeout(requestLocalQuickSaves(), QUICK_SAVE_CONFIRM_TIMEOUT_MS) ?? [];
-  if (confirmed.some((item) => item.id === save.id)) {
-    await importLocalQuickSaves(confirmed);
-    return;
-  }
+  // Whatever the extension has queued is genuine, whether or not it matches.
+  if (confirmed.length > 0) await importLocalQuickSaves(confirmed);
+
+  // The extension's "save now" message usually imports and acknowledges the
+  // save before the hash arrives, so an empty queue is normal. Only ask about
+  // a save that hasn't already landed.
+  if (importedQuickSaveIds.has(save.id) || isUrlInLibrary(save.url)) return;
 
   const host = new URL(save.url).host;
   const title = save.title.trim().slice(0, 200) || host;

@@ -89,27 +89,73 @@ test('an unconfirmed save in local mode needs the user to accept it', async ({ p
   expect(await page.evaluate(() => localStorage.getItem('appMode'))).toBe('local');
 });
 
-test('a save the extension confirms is imported without asking', async ({ page }) => {
-  await seed(page, 'local');
-  // Stand in for the extension content script: answer the pending-queue
-  // request with the queued save and record the acknowledgement.
-  await page.addInitScript((queued: Save) => {
-    (window as unknown as { __acks: string[][] }).__acks = [];
+/**
+ * Stand in for the extension content script with a stateful pending queue:
+ * requests return what is queued, acknowledgements remove those IDs, and
+ * window.__deliver() mimics the background script (save-now message, then hash).
+ */
+async function fakeExtension(page: Page, queued: Save[]): Promise<void> {
+  await page.addInitScript((initial: Save[]) => {
+    const w = window as unknown as { __queue: Save[]; __acks: string[][]; __deliver(save: Save): void };
+    w.__queue = [...initial];
+    w.__acks = [];
+    w.__deliver = (save: Save) => {
+      w.__queue.push(save);
+      window.postMessage({ type: 'BB_EXT_LOCAL_SAVE_NOW', v: 1, save }, location.origin);
+      setTimeout(() => { location.hash = `bb-quick-save=${encodeURIComponent(JSON.stringify(save))}`; }, 50);
+    };
     window.addEventListener('message', (event) => {
       if (event.source !== window) return;
       if (event.data?.type === 'BB_EXT_LOCAL_PENDING_REQUEST') {
-        window.postMessage({ type: 'BB_EXT_LOCAL_PENDING_RESULT', requestId: event.data.requestId, success: true, saves: [queued] }, location.origin);
+        window.postMessage({ type: 'BB_EXT_LOCAL_PENDING_RESULT', requestId: event.data.requestId, success: true, saves: [...w.__queue] }, location.origin);
+      }
+      if (event.data?.type === 'BB_EXT_LOCAL_DATA_REQUEST') {
+        window.postMessage({ type: 'BB_EXT_LOCAL_DATA_RESULT', requestId: event.data.requestId, success: true, snapshot: null, pending: [...w.__queue] }, location.origin);
       }
       if (event.data?.type === 'BB_EXT_LOCAL_PENDING_ACK') {
-        (window as unknown as { __acks: string[][] }).__acks.push(event.data.ids);
+        w.__acks.push(event.data.ids);
+        w.__queue = w.__queue.filter((item) => !event.data.ids.includes(item.id));
       }
     });
-  }, save({ url: 'https://confirmed.example/' }));
-  await page.goto(`/${hashFor(save({ url: 'https://confirmed.example/' }))}`);
+  }, queued);
+}
+
+test('a save the extension confirms is imported without asking', async ({ page }) => {
+  await seed(page, 'local');
+  const queued = save({ url: 'https://confirmed.example/' });
+  await fakeExtension(page, [queued]);
+  await page.goto(`/${hashFor(queued)}`);
   await page.waitForSelector('.category');
   await expect.poll(() => storedUrls(page)).toEqual(['https://existing.example/', 'https://confirmed.example/']);
+  await page.waitForTimeout(300);
   await expect(page.locator('#confirm-modal')).not.toHaveClass(/active/);
-  expect(await page.evaluate(() => (window as unknown as { __acks: string[][] }).__acks)).toContainEqual(['lqs-fixture']);
+  expect(await page.evaluate(() => (window as unknown as { __acks: string[][] }).__acks.flat())).toContain('lqs-fixture');
+});
+
+test('a normal extension save into an open tab is imported once, without a dialog', async ({ page }) => {
+  await seed(page, 'local');
+  await fakeExtension(page, []);
+  await page.goto('/');
+  await page.waitForSelector('.category');
+  await page.evaluate((value) => (window as unknown as { __deliver(save: Save): void }).__deliver(value),
+    save({ id: 'lqs-live', url: 'https://live.example/' }));
+  await expect.poll(() => storedUrls(page)).toEqual(['https://existing.example/', 'https://live.example/']);
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+  await page.waitForTimeout(1800);
+  await expect(page.locator('#confirm-modal')).not.toHaveClass(/active/);
+  expect(await storedUrls(page)).toEqual(['https://existing.example/', 'https://live.example/']);
+});
+
+test('other queued saves are imported even when the hash save is not confirmed', async ({ page }) => {
+  await seed(page, 'local');
+  await fakeExtension(page, [save({ id: 'lqs-other', url: 'https://queued.example/' })]);
+  await page.goto(`/${hashFor(save())}`);
+  await page.waitForSelector('.category');
+  await expect.poll(() => storedUrls(page)).toEqual(['https://existing.example/', 'https://queued.example/']);
+  await expect(page.locator('#confirm-modal')).toHaveClass(/active/);
+  await expect(page.locator('#confirm-modal-message')).toContainText('phish.example');
+  await page.locator('#confirm-modal-cancel').click();
+  expect(await storedUrls(page)).toEqual(['https://existing.example/', 'https://queued.example/']);
 });
 
 test('the bookmark form refuses non-web links in local mode', async ({ page }) => {
