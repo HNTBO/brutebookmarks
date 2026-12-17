@@ -4,6 +4,7 @@ import { ConvexError, v } from 'convex/values';
 import { IMPORT_CAPACITY, isTransactionByteLimit, validateSyncImportCount } from '../src/shared/import-capacity';
 import { bumpUserWatermark } from './syncMeta';
 import { sameBookmarkIcon } from '../src/shared/bookmark-icon';
+import { MAX_BOOKMARKS_PER_CATEGORY, validateOrder } from './validation';
 
 const MAX_TITLE_LENGTH = 500;
 const MAX_URL_LENGTH = 2048;
@@ -78,6 +79,7 @@ export const create = mutation({
       .query('bookmarks')
       .withIndex('by_category_order', (q) => q.eq('categoryId', categoryId))
       .collect();
+    if (siblings.length >= MAX_BOOKMARKS_PER_CATEGORY) throw new Error('This category is full');
     const maxOrder = siblings.reduce((max, b) => Math.max(max, b.order), 0);
 
     const bookmarkId = await ctx.db.insert('bookmarks', {
@@ -194,6 +196,7 @@ export const reorder = mutation({
   handler: async (ctx, { id, order, categoryId }) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
+    validateOrder(order);
     const userId = identity.subject;
 
     const bookmark = await ctx.db.get(id);

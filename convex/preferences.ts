@@ -1,4 +1,5 @@
 import { query, mutation } from './_generated/server';
+import { THEMES, clampNumber, sanitizeAccent } from './validation';
 import { v } from 'convex/values';
 
 const FOUNDING_MEMBER_CAP = 1000;
@@ -41,6 +42,12 @@ export const set = mutation({
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
     const userId = identity.subject;
+    // Only known values (#48): the client never sends anything else.
+    if (!(THEMES as readonly string[]).includes(args.theme)) throw new Error('Invalid theme');
+    const accentColorDark = sanitizeAccent(args.accentColorDark);
+    const accentColorLight = sanitizeAccent(args.accentColorLight);
+    const cardSize = clampNumber(args.cardSize, 60, 120);
+    const pageWidth = clampNumber(args.pageWidth, 50, 100);
 
     const existing = await ctx.db
       .query('userPreferences')
@@ -49,12 +56,12 @@ export const set = mutation({
 
     const data = {
       theme: args.theme,
-      accentColorDark: args.accentColorDark,
-      accentColorLight: args.accentColorLight,
+      accentColorDark,
+      accentColorLight,
       wireframeDark: args.wireframeDark,
       wireframeLight: args.wireframeLight,
-      cardSize: args.cardSize,
-      pageWidth: args.pageWidth,
+      cardSize,
+      pageWidth,
       showCardNames: args.showCardNames,
       autofillUrl: args.autofillUrl,
       openBookmarksInNewTab: args.openBookmarksInNewTab,

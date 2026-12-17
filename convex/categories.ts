@@ -1,8 +1,7 @@
 import { query, mutation } from './_generated/server';
 import { v } from 'convex/values';
 import { bumpUserWatermark } from './syncMeta';
-
-const MAX_NAME_LENGTH = 200;
+import { MAX_CATEGORIES_PER_USER, MAX_NAME_LENGTH, validateOrder } from './validation';
 
 export const list = query({
   handler: async (ctx) => {
@@ -28,6 +27,7 @@ export const create = mutation({
       .query('categories')
       .withIndex('by_user_order', (q) => q.eq('userId', userId))
       .collect();
+    if (existing.length >= MAX_CATEGORIES_PER_USER) throw new Error('Category limit reached');
     if (groupId) {
       const group = await ctx.db.get(groupId);
       if (!group || group.userId !== userId) {
@@ -98,6 +98,7 @@ export const setGroup = mutation({
   handler: async (ctx, { id, groupId, order }) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
+    validateOrder(order);
 
     const category = await ctx.db.get(id);
     if (!category || category.userId !== identity.subject) {
@@ -105,14 +106,24 @@ export const setGroup = mutation({
     }
 
     if (groupId) {
-      // Assigning to a group: compute order as last tab in that group
-      const siblings = await ctx.db
-        .query('categories')
-        .withIndex('by_user', (q) => q.eq('userId', identity.subject))
-        .collect();
-      const inGroup = siblings.filter((c) => c.groupId === groupId);
-      const maxOrder = inGroup.reduce((max, c) => Math.max(max, c.order), 0);
-      await ctx.db.patch(id, { groupId, order: maxOrder + 1 });
+      // The group must be the caller's own (#48).
+      const group = await ctx.db.get(groupId);
+      if (!group || group.userId !== identity.subject) {
+        throw new Error('Tab group not found');
+      }
+      if (order !== undefined) {
+        // A drop between two tabs sends its position (#55).
+        await ctx.db.patch(id, { groupId, order });
+      } else {
+        // Otherwise the category becomes the group's last tab.
+        const siblings = await ctx.db
+          .query('categories')
+          .withIndex('by_user', (q) => q.eq('userId', identity.subject))
+          .collect();
+        const inGroup = siblings.filter((c) => c.groupId === groupId);
+        const maxOrder = inGroup.reduce((max, c) => Math.max(max, c.order), 0);
+        await ctx.db.patch(id, { groupId, order: maxOrder + 1 });
+      }
     } else {
       // Ungrouping: use provided order or fall back to end of list
       if (order !== undefined) {
@@ -135,6 +146,7 @@ export const reorder = mutation({
   handler: async (ctx, { id, order }) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
+    validateOrder(order);
 
     const category = await ctx.db.get(id);
     if (!category || category.userId !== identity.subject) {
