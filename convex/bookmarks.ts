@@ -5,7 +5,7 @@ import { ConvexError, v } from 'convex/values';
 import { IMPORT_CAPACITY, isTransactionByteLimit, validateSyncImportCount } from '../src/shared/import-capacity';
 import { bumpUserWatermark } from './syncMeta';
 import { sameBookmarkIcon } from '../src/shared/bookmark-icon';
-import { MAX_BOOKMARKS_PER_CATEGORY, validateOrder } from './validation';
+import { MAX_BOOKMARKS_PER_CATEGORY, MAX_CATEGORIES_PER_USER, MAX_TAB_GROUPS_PER_USER, validateOrder } from './validation';
 
 const MAX_TITLE_LENGTH = 500;
 const MAX_URL_LENGTH = 2048;
@@ -283,14 +283,21 @@ export const importBulk = mutation({
       // order they arrive: each ungrouped category and each tab group takes
       // the next top-level order, and a group's categories count from 1.
       let next = 0;
+      let existingCategories = 0;
+      let existingGroups = 0;
       if (!replace) {
         for (const table of ['categories', 'tabGroups'] as const) {
           const rows = await ctx.db.query(table).withIndex('by_user', (q) => q.eq('userId', userId)).collect();
+          if (table === 'categories') existingCategories = rows.length;
+          else existingGroups = rows.length;
           for (const row of rows) {
             if (table === 'tabGroups' || !('groupId' in row && row.groupId)) next = Math.max(next, row.order);
           }
         }
       }
+      // The per-account limits apply to imports as well (#48).
+      if (existingCategories + data.length > MAX_CATEGORIES_PER_USER) throw new Error('Category limit reached');
+      if (existingGroups + tabGroups.length > MAX_TAB_GROUPS_PER_USER) throw new Error('Tab group limit reached');
       const groupIds = new Map<number, Id<'tabGroups'>>();
       const groupSizes = new Map<number, number>();
       for (const cat of data) {

@@ -248,3 +248,29 @@ describe('sync import request (#57)', () => {
     expect(client.mutation.mock.calls[1][1]).not.toHaveProperty('tabGroups');
   });
 });
+
+describe('import limits per account (#48 with #57)', () => {
+  const rowsWith = (categories: number, groups: number): Row[] => [
+    ...Array.from({ length: categories }, (_, i) => ({ _id: `c${i}`, table: 'categories', userId: 'me', order: i + 1, name: `C${i}` })),
+    ...Array.from({ length: groups }, (_, i) => ({ _id: `g${i}`, table: 'tabGroups', userId: 'me', order: 1000 + i, name: `G${i}` })),
+  ];
+  const run = (rows: Row[], args: unknown) => (importMutation as unknown as Handler<unknown>)._handler(fakeCtx(rows), args);
+
+  it('refuses an append that would pass the tab group limit', async () => {
+    await expect(run(rowsWith(0, 200), {
+      tabGroups: [{ name: 'One more' }], data: [{ name: 'In it', group: 0, bookmarks: [] }],
+    })).rejects.toThrow('Tab group limit reached');
+  });
+
+  it('refuses an append that would pass the category limit', async () => {
+    await expect(run(rowsWith(499, 0), {
+      data: [{ name: 'A', bookmarks: [] }, { name: 'B', bookmarks: [] }],
+    })).rejects.toThrow('Category limit reached');
+  });
+
+  it('counts only the imported items on Replace', async () => {
+    const rows = rowsWith(499, 200);
+    await run(rows, { replace: true, tabGroups: [{ name: 'G' }], data: [{ name: 'A', group: 0, bookmarks: [] }] });
+    expect(rows.filter((r) => r.table === 'tabGroups').map((r) => r.name)).toEqual(['G']);
+  });
+});
