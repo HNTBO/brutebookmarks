@@ -1129,6 +1129,11 @@ export async function updateBookmark(
     // Older local data can hold other schemes; refuse only a new non-web URL.
     // Undo and redo may put back a stored link of another scheme.
     if (bookmark && url !== bookmark.url && !isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
+    // The destination may have been deleted in another tab since the form
+    // opened: check it before touching the source (#54).
+    if (bookmark && categoryId && sourceCat && categoryId !== sourceCat.id && !_categories.some((c) => c.id === categoryId)) {
+      throw new Error('That category no longer exists. Pick another one.');
+    }
     if (bookmark) {
       bookmark.title = title;
       bookmark.url = url;

@@ -24,7 +24,11 @@ function restoreLocalOrder(categoryId: string, ids: string[], renderCallback: ()
   const cat = getCategories().find((c) => c.id === categoryId);
   if (!cat) return;
   const bkMap = new Map(cat.bookmarks.map((b) => [b.id, b]));
-  cat.bookmarks = ids.map((id) => bkMap.get(id)).filter(Boolean) as typeof cat.bookmarks;
+  const restored = ids.map((id) => bkMap.get(id)).filter(Boolean) as typeof cat.bookmarks;
+  // Bookmarks added since the move (in another tab, say) are kept at the end
+  // instead of being dropped by restoring an older list (#54).
+  const known = new Set(ids);
+  cat.bookmarks = [...restored, ...cat.bookmarks.filter((b) => !known.has(b.id))];
   saveData();
   renderCallback();
 }
