@@ -34,8 +34,17 @@ export const create = mutation({
         throw new Error('Tab group not found');
       }
     }
-    const orderScope = groupId ? existing.filter((c) => c.groupId === groupId) : existing;
-    const maxOrder = orderScope.reduce((max, c) => Math.max(max, c.order), 0);
+    // In a group, after its categories. Otherwise after every top-level item:
+    // ungrouped categories and tab groups share one order (#57).
+    const orderScope = existing.filter((c) => (groupId ? c.groupId === groupId : !c.groupId));
+    let maxOrder = orderScope.reduce((max, c) => Math.max(max, c.order), 0);
+    if (!groupId) {
+      const groups = await ctx.db
+        .query('tabGroups')
+        .withIndex('by_user', (q) => q.eq('userId', userId))
+        .collect();
+      maxOrder = groups.reduce((max, g) => Math.max(max, g.order), maxOrder);
+    }
 
     const categoryId = await ctx.db.insert('categories', {
       name,
