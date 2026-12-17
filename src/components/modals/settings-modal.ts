@@ -291,6 +291,9 @@ async function importFromBrowser(): Promise<void> {
   }
 }
 
+/** Matches MAX_BULK_DOMAINS in convex/favicons.ts. */
+const BULK_FAVICON_DOMAINS = 200;
+
 async function executeImport(importedData: Category[]): Promise<void> {
   if (importedData.length === 0) {
     await styledAlert('No bookmarks found.', 'Import');
@@ -385,14 +388,18 @@ async function fetchAllFavicons(): Promise<void> {
     const domains = [...uniqueDomains];
     const candidates = new Map<string, string>();
     if (synced) {
-      btn.textContent = `Finding best favicons... (${domains.length} domains)`;
-      const results = await getConvexClient()!.action(api.favicons.resolveFaviconBulk, {
-        bookmarks: allBookmarks.map(b => ({ bookmarkId: b.id, url: b.url })),
-        forceRefresh: true,
-      });
-      for (const result of results) {
-        const icon = discoveredIcon(result);
-        if (icon) candidates.set(result.bookmarkId, icon);
+      // The server resolves at most BULK_FAVICON_DOMAINS domains per call.
+      for (let start = 0; start < domains.length; start += BULK_FAVICON_DOMAINS) {
+        const batch = new Set(domains.slice(start, start + BULK_FAVICON_DOMAINS));
+        btn.textContent = `Finding best favicons... (${Math.min(start + batch.size, domains.length)} / ${domains.length} domains)`;
+        const results = await getConvexClient()!.action(api.favicons.resolveFaviconBulk, {
+          bookmarks: allBookmarks.filter(b => batch.has(new URL(b.url).hostname)).map(b => ({ bookmarkId: b.id, url: b.url })),
+          forceRefresh: true,
+        });
+        for (const result of results) {
+          const icon = discoveredIcon(result);
+          if (icon) candidates.set(result.bookmarkId, icon);
+        }
       }
     } else {
       btn.textContent = 'Checking favicon cache...';
