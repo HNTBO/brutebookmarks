@@ -106,6 +106,14 @@ async function capture(name, { moved = false, group = false, theme = 'dark', acc
       iconPath: 'data:image/svg+xml;base64,' + Buffer.from(orbit).toString('base64'),
     });
   }
+  if (name === 'base') {
+    // Use the same SVGs at phone resolution before the tiles become web bookmarks.
+    const apps = categories.slice(0, 3).flatMap((category) => category.bookmarks);
+    await writeFile(
+      'public/phone.json',
+      JSON.stringify(apps.map(({ id, title, iconPath }) => ({ id, title, iconPath }))),
+    );
+  }
   const page = await browser.newPage({ viewport: { width: 1440, height: 940 }, deviceScaleFactor: 2 });
   await page.route('**/*', (route) => {
     const url = route.request().url();

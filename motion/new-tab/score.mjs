@@ -277,21 +277,45 @@ const sequence = [d, cs, fs, d, b, e, fs, d, b, e, cs, cs, fs, d, b, e, cs, fs, 
 const roots = [38, 37, 30, 38, 35, 40, 30, 38, 35, 40, 37, 37, 30, 38, 35, 40, 37, 30, 38, 30, 38, 40];
 const swing = (step) => step * 0.125 + (step % 2 ? 0.009 : 0);
 
-// Search: scattered key chatter and a fragment of the hook.
+// Phone: a glassy double tone answers the first two notes of the hook.
 chord(0, d, 1.26, 0.074, true);
 chord(2, cs, 0.76, 0.079, true);
 for (const [i, n] of [68, 69, 73, 76, 80, 81].entries()) {
   const t = [0, 0.25, 0.75, 1.375, 2, 2.25][i];
-  key(t, 0.51, 0.84 + i * 0.1, noise() * 0.56);
   lead(t, n, 0.081, 0.86);
 }
-for (let i = 0; i < 12; i++) key(0.46 + i * 0.19 + 0.041 * noise(), 0.24, 1.7 + noise(), noise());
+chime(0.015, 80, 0.78, 0.32);
+chime(0.26, 81, 0.94, 0.47);
+
+// Short, accelerating grains pull away from the glass in staggered waves.
+for (const [i, pan] of [0.64, 0.4, 0.17, -0.19, -0.57].entries()) {
+  const hiss = grain(1100, 8400);
+  const span = 0.152 - i * 0.009;
+  play(1.96 + 0.123 * i, span, 0.48, (t) => {
+    const u = t / span;
+    const ripple = sin(tau * (4 * u + 5 * u * u));
+    const flex = sin(tau * (168 * t + 620 * t * t));
+    return sin(PI * u) ** 2 * (hiss() * (0.28 + 0.92 * ripple ** 4) + 0.23 * flex);
+  }, pan, 0.14);
+}
+// Anchor the drum and transition noise so opening edits leave the groove intact.
+seed = 3022574475;
 for (const at of [0, 1, 1.75, 2, 2.5]) kick(at, 0.57);
-swoop(2.97, 0.87, 0.43, -0.74);
-paper(3);
+swoop(2.95, 0.87, 0.37, -0.74);
+paper(2.95);
 kick(3);
 chime(3, 73, 1.18);
 swoop(3.986, 0.55, 0.46);
+
+// Cards settle left to right with a soft papery slap and a low, damped thump.
+for (const [i, pan] of [-0.75, -0.47, -0.18, 0.16, 0.46, 0.72].entries()) {
+  const dust = grain(600, 5400);
+  play(4.65 + 0.125 * i, 0.11, 0.44, (t) => {
+    const body = sin(tau * ((175 + i * 14) * t + 0.86 * (1 - decay(t, 0.006))));
+    return clamp(t / 0.001) * (1.24 * dust() * decay(t, 0.019) + 0.55 * body * decay(t, 0.014));
+  }, pan);
+}
+seed = 4211492939;
 
 function groove(bar, fill = false) {
   const t = bar * 2;

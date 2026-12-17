@@ -1,8 +1,9 @@
+import type { PhoneIcon } from './Phone';
 import type { Box } from './motion';
 import * as T from 'three';
 
 // A single sheet carries the whole bookmark, including the card fill and label.
-export function sticker(img: HTMLImageElement, box: Box) {
+export function sticker(img: HTMLImageElement, box: Box, icon?: PhoneIcon) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
@@ -17,6 +18,10 @@ export function sticker(img: HTMLImageElement, box: Box) {
     side: T.DoubleSide,
     uniforms: {
       printMap: { value: texture },
+      iconMap: { value: icon?.texture ?? texture },
+      iconY: { value: icon && icon.slot < 12 ? 0.61 : 0.5 },
+      mat: { value: new T.Color(icon?.dark ? '#12121b' : '#ffffff') },
+      web: { value: 1 },
       backing: { value: new T.Color('#044050') },
       cutEdge: { value: new T.Color('#147389') },
       amount: { value: 1 },
@@ -53,13 +58,36 @@ export function sticker(img: HTMLImageElement, box: Box) {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
       }`,
     fragmentShader: `
-      uniform sampler2D printMap;
+      uniform sampler2D printMap,iconMap;
+      uniform float web,iconY;
+      uniform vec3 mat;
       uniform vec3 backing, cutEdge;
       uniform float opacityK,amount;
       varying vec2 tex;
       varying vec3 surfaceNormal, worldPoint;
       void main(){
+        // One deforming surface. Grow the card under the phone artwork
+        // while the large app glyph shrinks into its bookmark position.
         vec4 paint=texture2D(printMap,tex);
+        if(web<1.){
+          // Keep the glyph opaque throughout the flight. Its rounded app
+          // background unfolds into the full square as the name reappears.
+          float center=mix(iconY,.55,web);
+          vec2 pos=tex-vec2(.5,center);
+          vec2 uv=pos/(1.-.475*web)+vec2(.5,iconY);
+          vec4 glyph=texture2D(iconMap,uv);
+          float r=.18*(1.-web);
+          vec2 d=abs(tex-vec2(.5,mix(iconY,.5,web)))-mix(.36,.5,web)+r;
+          float sd=length(max(d,0.))+min(max(d.x,d.y),0.)-r;
+          float aa=max(fwidth(sd),.001);
+          float coverage=1.-smoothstep(-aa*.5,aa*.5,sd);
+          vec3 bg=mix(mat,texture2D(printMap,vec2(.15,.43)).rgb,smoothstep(.04,.77,web));
+          if(iconY>.55&&uv.y<.22)glyph.a*=1.-smoothstep(.0,.32,web);
+          vec3 face=mix(bg,glyph.rgb,glyph.a);
+          float label=1.-smoothstep(.2,.3,tex.y);
+          float reveal=mix(smoothstep(.86,1.,web),smoothstep(.58,.93,web),label);
+          paint=vec4(mix(face,paint.rgb,reveal),max(coverage,glyph.a));
+        }
         if(paint.a<.08)discard;
         vec3 N=normalize(surfaceNormal)*(gl_FrontFacing?1.:-1.);
         vec3 V=normalize(cameraPosition-worldPoint);

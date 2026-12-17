@@ -167,7 +167,7 @@ export function End() {
           width: 460,
           height: 460,
           left: 730,
-          top: 310 - 269 * dock,
+          top: 310 - 327 * dock,
           transform:
             'rotate(' +
             (-18 * (1 - mark) + 5 * (1 - dock)) +
@@ -179,7 +179,7 @@ export function End() {
       <div
         style={{
           position: 'absolute',
-          top: 431,
+          top: 372,
           left: 0,
           width: '100%',
           display: 'flex',
@@ -204,10 +204,22 @@ export function End() {
           BRUTE<span style={{ opacity: 0.7 }}>BOOKMARKS</span>
         </Interactive.Div>
         <Interactive.Div
+          name="Brand signature"
+          style={{
+            fontWeight: 600,
+            fontSize: 68,
+            marginTop: 21,
+            opacity: options,
+            translate: '0 ' + (1 - options) * 35 + 'px',
+          }}
+        >
+          Your home screen <span style={{ color: cyan }}>for the web.</span>
+        </Interactive.Div>
+        <Interactive.Div
           name="Chrome extensions"
           style={{
             fontWeight: 700,
-            fontSize: 57,
+            fontSize: 46,
             letterSpacing: -1,
             display: 'flex',
             alignItems: 'center',
@@ -229,7 +241,7 @@ export function End() {
             fontSize: 58,
             fontWeight: 650,
             letterSpacing: -1.6,
-            marginTop: 63,
+            marginTop: 42,
             backgroundColor: paper,
             color: ink,
             padding: '11px 33px 16px',

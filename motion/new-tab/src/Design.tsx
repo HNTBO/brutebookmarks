@@ -76,48 +76,82 @@ export function Screen({ name }: { name: string }) {
 
 export function Hook() {
   const t = useTime();
-  const exit = p(t, 2.14, 2.55);
-  const pop = p(t, -0.14, 0.36, swift);
+  const turn = p(t, 1.9, 2.38);
+  const enter = p(t, 2.16, 2.83, swift);
+  const finish = p(t, 3.86, 4.3);
   return (
-    <AbsoluteFill
-      style={{
-        justifyContent: 'center',
-        alignItems: 'center',
-        scale: String((0.77 + 0.23 * pop + 0.04 * t) * (1 - exit)),
-        rotate: -4 + exit * 12 + 'deg',
-      }}
-    >
-      <Interactive.Div
-        name="Question"
-        style={{
-          fontWeight: 900,
-          fontSize: 176,
-          lineHeight: 0.96,
-          letterSpacing: -8,
-          color: paper,
-          background: ink,
-          padding: '0px 34px 16px',
-          overflow: 'hidden',
-        }}
-      >
-        <div style={{ translate: '0 ' + (1 - pop) * 85 + '%' }}>WHERE’S</div>
-      </Interactive.Div>
-      <Interactive.Div
-        name="Missing link"
-        style={{
-          fontWeight: 900,
-          fontSize: 183,
-          letterSpacing: -9,
-          lineHeight: 1.04,
-          padding: '0 36px 14px 26px',
-          color: ink,
-          background: cyan,
-          boxShadow: '14px 14px 0 ' + ink,
-          scale: String(p(t, 0.2, 0.52, swift)),
-        }}
-      >
-        THAT LINK?
-      </Interactive.Div>
+    <AbsoluteFill>
+      {turn < 1 && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 395,
+            left: 116,
+            rotate: '-3deg',
+            fontWeight: 820,
+            letterSpacing: -4.8,
+            lineHeight: 1.04,
+            fontSize: 139,
+            translate: -1240 * turn + 'px 0',
+          }}
+        >
+          <Interactive.Div
+            name="Phone"
+            style={{
+              fontSize: 103,
+              letterSpacing: -2.3,
+              translate: (1 - p(t, -0.19, 0.33, swift)) * -187 + 'px 0',
+            }}
+          >
+            YOUR PHONE HAS A
+          </Interactive.Div>
+          <Interactive.Div
+            name="Home screen"
+            style={{
+              color: ink,
+              background: cyan,
+              width: 'fit-content',
+              padding: '0 24px 12px',
+              marginLeft: -23,
+              marginTop: 8,
+              transformOrigin: 'left center',
+              scale: String(p(t, 0.04, 0.48, swift)),
+            }}
+          >
+            HOME SCREEN.
+          </Interactive.Div>
+        </div>
+      )}
+      {enter > 0 && (
+        <AbsoluteFill
+          style={{
+            justifyContent: 'center',
+            alignItems: 'center',
+            rotate: -4 + 8 * (1 - enter) + 'deg',
+            scale: String((0.78 + 0.22 * enter + 0.03 * (t - 2.7)) * (1 - finish)),
+            opacity: enter,
+            fontWeight: 830,
+            letterSpacing: -5,
+            fontSize: 127,
+            lineHeight: 1.08,
+          }}
+        >
+          <Interactive.Div name="Question" style={{ background: ink, padding: '0 29px 11px' }}>
+            WHY SHOULDN’T
+          </Interactive.Div>
+          <Interactive.Div
+            name="Browser"
+            style={{
+              background: cyan,
+              color: ink,
+              padding: '0 29px 11px',
+              scale: String(p(t, 2.34, 2.83, swift)),
+            }}
+          >
+            YOUR BROWSER?
+          </Interactive.Div>
+        </AbsoluteFill>
+      )}
     </AbsoluteFill>
   );
 }

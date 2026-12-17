@@ -1,3 +1,4 @@
+import { handset, pose, phoneIcons, slotPosition, type PhoneIcon } from './Phone';
 import { sticker } from './Stickers';
 import { useLayoutEffect, useRef } from 'react';
 import { cancelRender, continueRender, delayRender, random, staticFile } from 'remotion';
@@ -5,12 +6,17 @@ import * as T from 'three';
 import { Box, heroY, mix, progress as p, swift, useTime } from './motion';
 
 const tau = 2 * Math.PI;
+const flight = (x: number) => 1 - (1 - x) ** 2 * (1 + 1.6 * x);
+// Clockwise slots around the question. Daily exits high, Play exits low.
+// The add buttons have no position in the orbit.
+const slots = [10, 9, 8, 7, 6, 5, 4, 3, 2, -1, 11, 12, 13, 14, 1, 0, 23, -1, 15, 16, 17, 18, 19, 20, 21, 22];
 function rig(
   canvas: HTMLCanvasElement,
   img: HTMLImageElement,
   layout: Box[],
   finish: boolean,
   saved: boolean,
+  icons: Map<string, PhoneIcon>,
 ) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(1920, 1080, false);
@@ -19,23 +25,36 @@ function rig(
   const camera = new T.PerspectiveCamera((2 * Math.atan(540 / focal) * 180) / Math.PI, 16 / 9, 1, 7000);
   camera.position.z = focal;
   const cards = layout.filter((b) => b.w < 130 && b.y < 900);
+  const phone = finish || saved ? null : handset();
+  if (phone) scene.add(phone);
   const fleet = cards.map((box, i) => {
     const extra = box.id === 'bookmark-card';
-    const g = sticker(img, box);
+    const icon = icons.get(box.id);
+    const g = sticker(img, box, icon);
     scene.add(g);
     // Each lane moves at a different depth around the title.
     const lane = i % 3,
       order = Math.floor(i / 3);
     const seed = random('tile' + i);
-    return { box, g, i, lane, seed, order, extra };
+    // Lift diagonally across the grid. Freeze the take-off transform so
+    // detached stickers no longer follow the rotating handset.
+    const slot = icon?.slot ?? i % 16;
+    const launch = icon ? 1.95 + (slot % 4) * 0.085 + Math.floor(slot / 4) * 0.099 : 2.56 + seed * 0.22;
+    const start = slotPosition(slot);
+    const rotation = new T.Quaternion();
+    if (phone) {
+      pose(phone, launch);
+      start.applyMatrix4(phone.matrixWorld);
+      rotation.copy(phone.quaternion);
+    }
+    return { box, g, i, lane, seed, order, extra, icon, slot, launch, start, rotation };
   });
   function draw(t: number) {
-    const pull = p(t, 2.1, 2.97);
-    const dive = p(t, 3.33, 4.2);
-    for (const { box, g, i, lane, order, seed, extra } of fleet) {
-      const arrival = 4.19 + box.x * 0.00035 + box.y * 0.00025;
-      const settle = finish ? 0 : p(t, 3.39 + seed * 0.2, arrival);
-      const flatten = finish ? 0 : p(t, arrival - 0.23, arrival);
+    if (phone) pose(phone, t);
+    for (const { box, g, i, lane, order, seed, extra, icon, slot, launch, start, rotation } of fleet) {
+      const arrival = 4.65 + box.x * 0.00035 + box.y * 0.00025;
+      const settle = p(t, 3.9 + seed * 0.22, arrival);
+      const flatten = p(t, arrival - 0.26, arrival);
       const uniforms = g.material.uniforms;
       // Follow the saved bookmark back onto the design row, in dashboard coordinates.
       if (saved) {
@@ -60,7 +79,7 @@ function rig(
       }
       uniforms.phase.value = seed * 6 + t * 3.1;
       uniforms.axis.value = seed * 6.28 + 0.32 * Math.sin(i + t * 2);
-      uniforms.amount.value = (1 - flatten) * (0.89 + 0.11 * Math.cos(i + t * 3));
+      uniforms.amount.value = (finish ? 1 : 1 - flatten) * (0.89 + 0.11 * Math.cos(i + t * 3));
       uniforms.opacityK.value = 1;
       const theta = (order * tau) / 9 + lane * 0.25 + seed * 0.18;
       const endX = box.x + box.w / 2 - 720,
@@ -79,22 +98,46 @@ function rig(
         g.rotation.set(Math.sin(i + t * 2) * 0.85, Math.cos(angle + t) * 0.94, 0.37 * Math.sin(i) + t * 0.5);
         g.scale.setScalar((89 + seed * 122) * burst);
         g.visible = t < 2.1;
-      } else {
-        const angle = theta + 0.24 * t + pull * 0.94 + dive * 1.26;
-        const radius =
-          (0.8 + lane * 0.18 + seed * 0.18 + 0.1 * Math.sin(t * 1.65 + i)) * (1 + 0.38 * pull - 0.43 * dive);
-        const z = 751 - lane * 475 + seed * 180 - 480 * pull + 150 * dive;
-        const k = 1 - z / focal;
-        const x = radius * Math.cos(angle) * 940 * k;
-        const y = radius * Math.sin(angle) * 530 * k;
+      } else if (phone) {
+        // Translucent additions must not punch a hole through icons still on the phone.
+        g.visible = !!icon || t > launch;
+        g.material.depthWrite = !!icon || t >= launch + 0.32;
+        g.renderOrder = g.material.depthWrite ? 0 : 1;
+        if (!g.visible) continue;
+        if (t < launch) {
+          uniforms.web.value = 0;
+          uniforms.amount.value = 0;
+          g.position.copy(slotPosition(slot)).applyMatrix4(phone.matrixWorld);
+          g.quaternion.copy(phone.quaternion);
+          g.scale.setScalar(100 * phone.scale.x);
+          continue;
+        }
+        const lift = p(t, launch, launch + 0.32);
+        const travel = p(t, launch, launch + 0.84 + seed * 0.23, flight);
+        const arc = Math.sin(travel * Math.PI);
+        const morph = icon ? p(t, launch + 0.17, launch + 0.79) : 1;
+        uniforms.web.value = morph;
+        uniforms.amount.value *= lift;
+        uniforms.opacityK.value = icon ? 1 : lift;
+        const angle = ((slots[i] ?? i) * tau) / 24 + 0.26 * (t - 3.42) + 0.45 * p(t, 3.85, 4.76);
+        const radius = 0.933 + lane * 0.055 + seed * 0.054;
+        const depth = 535 - lane * 230 + seed * 150;
+        const k = 1 - depth / focal;
+        const px = radius * Math.cos(angle) * 869 * k,
+          py = radius * Math.sin(angle) * 438 * k;
+        const x = mix(start.x, px, travel) - arc * (115 + seed * 92);
+        const y = mix(start.y, py, travel) + arc * (slot < 8 ? 1 : -1) * 103;
+        const z = mix(start.z, depth, travel) + arc * 175 + Math.sin(lift * Math.PI) * 88;
         g.position.set(mix(x, endX, settle), mix(y, endY, settle), mix(z, 0, settle));
-        g.rotation.set(
-          (Math.sin(t * 1.55 + i) * 0.67 + pull * tau) * (1 - settle),
-          (Math.cos(t * 1.36 + i) * 0.71 + dive * 1.7) * (1 - settle),
-          (Math.sin(t + seed * 9) * 0.54 + pull * 1.2) * (1 - settle),
+        const orientation = new T.Quaternion().setFromEuler(
+          new T.Euler(
+            (0.52 * Math.sin(i + t * 2) + arc * 0.58) * (1 - settle),
+            (0.58 * Math.cos(i + t * 1.3) - arc * 0.85) * (1 - settle),
+            (0.39 * Math.sin(seed * 9 + t) + 0.46 * arc) * (1 - settle),
+          ),
         );
-        g.scale.setScalar(mix(130 + seed * 28, box.w, settle));
-        g.visible = true;
+        g.quaternion.copy(rotation).slerp(orientation, travel);
+        g.scale.setScalar(mix(mix(103, 117 + seed * 34, travel), box.w, settle));
       }
     }
     renderer.render(scene, camera);
@@ -111,6 +154,7 @@ function rig(
           m.dispose();
         }
       });
+      for (const { texture } of icons.values()) texture.dispose();
       renderer.dispose();
     },
   };
@@ -129,11 +173,12 @@ export function Orbit({ finish = false, saved = false }: { finish?: boolean; sav
     let live = true;
     Promise.all([
       img.decode(),
+      saved || finish ? new Map<string, PhoneIcon>() : phoneIcons(staticFile('phone.json')),
       fetch(staticFile(saved ? 'orbit-card.json' : 'layout.json')).then((r) => r.json()),
     ])
-      .then(([, boxes]) => {
+      .then(([, icons, boxes]) => {
         if (!live) return;
-        stage.current = rig(canvas.current!, img, boxes, finish, saved);
+        stage.current = rig(canvas.current!, img, boxes, finish, saved, icons);
         stage.current.draw(latest.current);
         continueRender(wait);
       })

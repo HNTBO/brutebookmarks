@@ -17,7 +17,7 @@ const style = {
 export const Film = () => (
   <AbsoluteFill style={style}>
     <Track name="BruteBookmarks">
-      <Sequence name="Where’s that link?" durationInFrames={465}>
+      <Sequence name="From phone to browser" durationInFrames={465}>
         <Opening />
       </Sequence>
       <Sequence name="Drag, drop and group" from={465} durationInFrames={495}>
@@ -89,10 +89,10 @@ export const Poster = () => (
         position: 'absolute',
         left: 91,
         top: 209,
-        fontSize: 146,
+        fontSize: 110,
         lineHeight: 0.94,
-        fontWeight: 900,
-        letterSpacing: -7,
+        fontWeight: 810,
+        letterSpacing: -3,
       }}
     >
       <div
@@ -108,14 +108,14 @@ export const Poster = () => (
         <Img src={staticFile('brand.svg')} width={84} height={84} />
         BruteBookmarks
       </div>
-      YOUR
+      YOUR HOME
       <br />
-      LINKS.
+      SCREEN
       <br />
       <span style={{ color: cyan }}>
-        YOUR
+        FOR THE
         <br />
-        WAY.
+        WEB.
       </span>
     </div>
     <Cursor x={1340} y={690} time={1} />
