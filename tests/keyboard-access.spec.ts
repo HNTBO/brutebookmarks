@@ -122,7 +122,9 @@ test('arrow keys used by the slider or a handle do not also switch the visible t
   const before = await activeTab();
 
   await page.getByRole('slider', { name: 'Card size and page width' }).focus();
+  // Check after each press: two switches would otherwise cancel out.
   await page.keyboard.press('ArrowRight');
+  expect(await activeTab()).toBe(before);
   await page.keyboard.press('ArrowLeft');
   expect(await activeTab()).toBe(before);
 
