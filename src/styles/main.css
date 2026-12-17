@@ -1765,6 +1765,19 @@ html.scrollbar-autohide:not(.scrollbar-revealed)::-webkit-scrollbar-thumb {
     background: transparent;
 }
 
+/* Chromium repaints the page scrollbar only when <html>'s own style changes,
+   not when just its ::-webkit-scrollbar-thumb rule does. This flag gives each
+   reveal/hide a real style change on <html> so the thumb updates right away. */
+@property --scrollbar-revealed {
+    syntax: '<integer>';
+    inherits: false;
+    initial-value: 0;
+}
+
+html.scrollbar-revealed {
+    --scrollbar-revealed: 1;
+}
+
 @supports not selector(::-webkit-scrollbar) {
     html.scrollbar-autohide:not(.scrollbar-revealed) {
         scrollbar-color: transparent var(--scrollbar-track);
