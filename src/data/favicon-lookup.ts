@@ -1,6 +1,6 @@
 import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../../convex/_generated/api';
-import { isPrivateHost } from '../../convex/ssrf_guard';
+import { isPrivateHost } from '../../convex/ssrf_hosts';
 
 interface Candidate {
   iconUrl: string | null;
