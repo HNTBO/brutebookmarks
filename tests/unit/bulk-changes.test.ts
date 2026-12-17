@@ -169,5 +169,44 @@ describe('bulk local changes (#59)', () => {
     expect(stored[0].url).toBe('https://moved.example/');
     expect(stored[0].title).toBe('Mine');
     expect(stored[1].title).toBe('Title 1 - Site');
+
+    // The replay skipped an edit, so it is not kept for redo.
+    const afterUndo = storage.getItem('speedDialData');
+    await undo.redo();
+    expect(storage.getItem('speedDialData')).toBe(afterUndo);
+  });
+
+  it('stops before writing a pending change when another tab saved meanwhile', async () => {
+    const { store, storage } = await setup();
+    await store.reorderCategory('c1', 5); // leaves a deferred local save pending
+    otherTab(storage, (cats) => { cats[0].bookmarks[0].title = 'Theirs'; });
+    const fromOtherTab = storage.getItem('speedDialData');
+    const run = vi.fn();
+    await expect(store.runBulkChanges(async () => run())).rejects.toBeInstanceOf(store.BulkStoppedError);
+    expect(run).not.toHaveBeenCalled();
+    expect(storage.getItem('speedDialData')).toBe(fromOtherTab);
+  });
+
+  it('writes a pending change first when no other tab saved', async () => {
+    const { store, storage } = await setup();
+    await store.reorderCategory('c1', 5);
+    await store.runBulkChanges(async () => {
+      await store.updateBookmark('b0', 'Mine', 'https://site0.example/', null);
+    });
+    const stored = JSON.parse(storage.getItem('speedDialData')!)[0];
+    expect(stored.order).toBe(5);
+    expect(stored.bookmarks[0].title).toBe('Mine');
+  });
+
+  it('saves nothing when the stored library has become unreadable', async () => {
+    const { store, undo, storage } = await setup();
+    await expect(store.runBulkChanges(async () => {
+      await store.updateBookmark('b0', 'Mine', 'https://site0.example/', null);
+      storage.setItem('speedDialData', '{broken');
+    })).rejects.toBeInstanceOf(store.BulkStoppedError);
+    expect(storage.getItem('speedDialData')).toBe('{broken');
+    expect(store.getCategories()[0].bookmarks[0].title).toBe('Title 0 - Site');
+    await undo.undo();
+    expect(storage.getItem('speedDialData')).toBe('{broken');
   });
 });

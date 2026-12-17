@@ -16,6 +16,7 @@ const redoStack: StackItem[] = [];
 const MAX_STACK = 50;
 
 let _isUndoing = false;
+let _forgetReplay = false;
 let _groupEntries: UndoEntry[] | null = null;
 let _groupWrap: UndoGroup['wrap'];
 let _afterUndoRedo: (() => void) | null = null;
@@ -45,6 +46,16 @@ export function endGroup(): void {
   }
   _groupEntries = null;
   _groupWrap = undefined;
+}
+
+/**
+ * Called during an undo or redo whose replay could not apply every change
+ * (another tab changed some bookmarks). The step is then dropped instead of
+ * moving to the other stack, and redo history is cleared, so it can never be
+ * replayed over the other tab's work.
+ */
+export function forgetCurrentReplay(): void {
+  if (_isUndoing) _forgetReplay = true;
 }
 
 /** Forget the entries collected so far in the open group (its changes were dropped). */
@@ -97,9 +108,11 @@ export async function undo(): Promise<void> {
   const item = undoStack.pop();
   if (!item) return;
   _isUndoing = true;
+  _forgetReplay = false;
   try {
     await executeItem(item, 'undo');
-    redoStack.push(item);
+    if (_forgetReplay) redoStack.length = 0;
+    else redoStack.push(item);
   } catch (err) {
     // Restore item so it's not lost
     undoStack.push(item);
@@ -114,9 +127,11 @@ export async function redo(): Promise<void> {
   const item = redoStack.pop();
   if (!item) return;
   _isUndoing = true;
+  _forgetReplay = false;
   try {
     await executeItem(item, 'redo');
-    undoStack.push(item);
+    if (_forgetReplay) redoStack.length = 0;
+    else undoStack.push(item);
   } catch (err) {
     // Restore item so it's not lost
     redoStack.push(item);

@@ -1,4 +1,4 @@
-import { getCategories, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon, runBulkChanges } from '../../data/store';
+import { getCategories, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon, runBulkChanges, BulkStoppedError } from '../../data/store';
 import { getConvexClient } from '../../data/convex-client';
 import { api } from '../../../convex/_generated/api';
 import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
@@ -421,7 +421,7 @@ async function fetchAllFavicons(): Promise<void> {
     }
     await Promise.all(Array.from({ length: Math.min(6, urls.size) }, validateImages));
     // One save, one re-render and one undo step for the whole run (#59).
-    const skipped = await runBulkChanges(async () => {
+    const result = await runBulk(async () => {
       for (const [index, bk] of allBookmarks.entries()) {
         if (isConvexMode() !== synced) break;
         const icon = candidates.get(bk.id);
@@ -437,7 +437,9 @@ async function fetchAllFavicons(): Promise<void> {
     settingsBusy = false;
     btn.textContent = 'Fetch Favicons';
     closeSettingsModal();
-    await styledAlert(bulkSummary(`Updated favicons for ${updated - skipped} bookmark${updated - skipped !== 1 ? 's' : ''}.`, skipped), 'Favicons');
+    await styledAlert(typeof result === 'string'
+      ? result
+      : bulkSummary(`Updated favicons for ${updated - result} bookmark${updated - result !== 1 ? 's' : ''}.`, result), 'Favicons');
   } catch (e) {
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';
@@ -482,6 +484,16 @@ function computeSmartName(title: string): string {
 }
 
 /** Add how many edits were left out because another tab changed those bookmarks. */
+/** Run a bulk change: the number of edits left out, or why it stopped. */
+async function runBulk(fn: () => Promise<void>): Promise<number | string> {
+  try {
+    return await runBulkChanges(fn);
+  } catch (err) {
+    if (err instanceof BulkStoppedError) return err.message;
+    throw err;
+  }
+}
+
 function bulkSummary(done: string, skipped: number): string {
   if (skipped === 0) return done;
   const them = skipped === 1 ? '1 bookmark' : `${skipped} bookmarks`;
@@ -501,7 +513,7 @@ async function smartNameAll(): Promise<void> {
     let updated = 0;
 
     // One save, one re-render and one undo step for the whole run (#59).
-    const skipped = await runBulkChanges(async () => {
+    const result = await runBulk(async () => {
       for (const cat of categories) {
         for (const bk of cat.bookmarks) {
           const smart = computeSmartName(bk.title);
@@ -518,7 +530,9 @@ async function smartNameAll(): Promise<void> {
     settingsBusy = false;
     btn.textContent = 'Smart Name';
     closeSettingsModal();
-    await styledAlert(bulkSummary(`Renamed ${updated - skipped} bookmark${updated - skipped !== 1 ? 's' : ''}.`, skipped), 'Smart Name');
+    await styledAlert(typeof result === 'string'
+      ? result
+      : bulkSummary(`Renamed ${updated - result} bookmark${updated - result !== 1 ? 's' : ''}.`, result), 'Smart Name');
   } catch (e) {
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';

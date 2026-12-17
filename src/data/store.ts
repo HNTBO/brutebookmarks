@@ -10,7 +10,7 @@ import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { DEFAULT_LAYOUT } from './defaults';
 import { styledConfirm, styledAlert } from '../components/modals/confirm-modal';
 import { getAppMode } from './local-storage';
-import { pushUndo, isUndoing, runInUndoGroup, discardGroupEntries } from '../features/undo';
+import { pushUndo, isUndoing, runInUndoGroup, discardGroupEntries, forgetCurrentReplay } from '../features/undo';
 import { buildSnapshotDigest } from '../utils/snapshot-watermark';
 import type { SnapshotCacheMeta, StartupWatermark } from '../utils/snapshot-watermark';
 
@@ -501,14 +501,36 @@ function applyPatch(patch: BulkPatch): boolean {
   return true;
 }
 
-/** Replace memory with the stored library, dropping unsaved in-memory edits. */
-function reloadStoredLibrary(): void {
+/** A bulk run stopped before saving anything; the message says why. */
+export class BulkStoppedError extends Error {}
+
+const PENDING_CONFLICT_MESSAGE = 'Your bookmarks changed in another tab while this tab still had a change to save, so nothing was done. Reload this tab, then try again.';
+const UNREADABLE_LIBRARY_MESSAGE = 'The saved library could not be read, so nothing was saved.';
+
+/** The stored library, or null when it is there but unreadable. */
+function readStoredCategories(): Category[] | null {
   const saved = localStorage.getItem(SPEED_DIAL_DATA_KEY);
-  lastLibrarySnapshot = saved;
+  if (saved === null) return [];
   try {
-    const parsed = saved ? JSON.parse(saved) : [];
-    if (Array.isArray(parsed)) _categories = parsed;
-  } catch { /* keep memory if the stored copy is unreadable */ }
+    const parsed = JSON.parse(saved);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Put memory back as it was before the batch's edits, newest first. */
+function revertPatches(patches: BulkPatch[]): void {
+  for (const patch of [...patches].reverse()) {
+    applyPatch({ id: patch.id, before: patch.after, after: patch.before });
+  }
+  rebuildLocalLayout();
+}
+
+/** Replace memory with the stored library, dropping unsaved in-memory edits. */
+function reloadStoredLibrary(categories: Category[]): void {
+  lastLibrarySnapshot = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+  _categories = categories;
   try {
     const groups = JSON.parse(localStorage.getItem(SPEED_DIAL_GROUPS_KEY) ?? '[]');
     if (Array.isArray(groups)) _localTabGroups = groups;
@@ -528,9 +550,14 @@ async function commitLocalChange(patch?: BulkPatch): Promise<void> {
 }
 
 async function batched(fn: () => Promise<void>): Promise<void> {
-  // A pending local save belongs to this tab; write it before the batch
-  // starts so the stored library includes it.
-  if (_bulkDepth === 0 && !_convexActive) flushDeferredLocalPersistence();
+  if (_bulkDepth === 0 && !_convexActive && _deferredLocalSaveTimer) {
+    // This tab has a change still waiting to be saved. Writing it is safe
+    // only if no other tab saved since: otherwise it would overwrite them.
+    if (localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot) {
+      throw new BulkStoppedError(PENDING_CONFLICT_MESSAGE);
+    }
+    flushDeferredLocalPersistence();
+  }
   _bulkDepth++;
   try {
     await fn();
@@ -545,11 +572,23 @@ async function batched(fn: () => Promise<void>): Promise<void> {
       } else {
         // Start again from what is stored (another tab may have saved) and
         // apply only the edits whose bookmark is still as they found it.
-        reloadStoredLibrary();
+        const stored = readStoredCategories();
+        if (!stored) {
+          revertPatches(patches);
+          discardGroupEntries();
+          rerender();
+          // eslint-disable-next-line no-unsafe-finally
+          throw new BulkStoppedError(UNREADABLE_LIBRARY_MESSAGE);
+        }
+        reloadStoredLibrary(stored);
         const skipped = patches.filter((patch) => !applyPatch(patch)).length;
         _bulkSkipped += skipped;
-        // Undo would replay edits that were not applied: keep no undo step.
-        if (skipped > 0) discardGroupEntries();
+        if (skipped > 0) {
+          // Undo would replay edits that were not applied: keep no undo step,
+          // and a replay that skipped edits is not kept for redo either.
+          discardGroupEntries();
+          forgetCurrentReplay();
+        }
         persistLibrary(_categories);
         rebuildLocalLayout();
         rerender();
