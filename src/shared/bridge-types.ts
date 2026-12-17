@@ -1,10 +1,11 @@
 /**
- * Shared message types for the extension bridge protocol.
+ * Message types for the extension bridge protocol, as the app sends and reads
+ * them (src/utils/extension-bridge.ts, src/auth/clerk.ts, src/main.ts).
  *
- * Used by:
- * - Main app (src/utils/extension-bridge.ts, src/auth/clerk.ts)
- * - Extension content script (extension/src/entrypoints/content.ts)
- * - Extension background worker (extension/src/entrypoints/background.ts)
+ * The extensions do not import this file: quicksave/ and newtab/ build on their
+ * own, and their content scripts (src/entrypoints/content.ts) and background
+ * workers (src/entrypoints/background.ts) restate the same message shapes.
+ * Keep them in step when a message changes.
  */
 
 export const BRIDGE_VERSION = 1;
@@ -41,10 +42,10 @@ export interface BridgeMsgBookmarksResult {
   error?: string;
 }
 
-/** Page → Content script: request fresh token */
+/** Content script → Page: ask the app for a fresh token (sent without `v`) */
 export interface BridgeMsgRequestToken {
   type: 'BB_EXT_REQUEST_TOKEN';
-  v: typeof BRIDGE_VERSION;
+  v?: typeof BRIDGE_VERSION;
 }
 
 /** Page → Content script: disconnect (sign out) */
