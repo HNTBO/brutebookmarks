@@ -63,6 +63,16 @@ export function discardGroupEntries(): void {
   if (_groupEntries) _groupEntries.length = 0;
 }
 
+/**
+ * Forget all undo and redo steps. Used when the library changes hands
+ * (sign-out, account switch, moving to or from local mode): replaying an
+ * older step could bring one owner's bookmarks into the other's library.
+ */
+export function clearUndoHistory(): void {
+  undoStack.length = 0;
+  redoStack.length = 0;
+}
+
 export function isUndoing(): boolean {
   return _isUndoing;
 }
