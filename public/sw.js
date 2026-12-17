@@ -46,11 +46,34 @@ function shellAssets(html) {
 async function buildAssets() {
   try {
     const response = await fetch('/sw-assets.json', { cache: 'no-store' });
-    if (!response.ok) return [];
+    if (!response.ok) return null;
     const list = await response.json();
-    return Array.isArray(list) ? list.filter((url) => typeof url === 'string' && url.startsWith('/assets/')) : [];
+    if (!Array.isArray(list)) return null;
+    return list.filter((url) => typeof url === 'string' && url.startsWith('/assets/'));
   } catch {
-    return [];
+    return null; // Unknown: keep what is cached.
+  }
+}
+
+/** Cache a response without letting a storage failure break the request. */
+async function tryPut(cache, key, response) {
+  try {
+    await cache.put(key, response);
+  } catch {
+    // Storage full or unavailable: the page still gets its response.
+  }
+}
+
+/** True when the URL is cached, or was fetched and cached now. */
+async function ensureCached(cache, url) {
+  if (await cache.match(url)) return true;
+  try {
+    const response = await fetch(url, { cache: 'reload' });
+    if (!response.ok) return false;
+    await cache.put(url, response);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -58,18 +81,25 @@ async function buildAssets() {
 async function cacheShell(response) {
   const cache = await caches.open(CACHE);
   const html = await response.clone().text();
-  const assets = [...new Set([...shellAssets(html), ...await buildAssets()])];
+  const required = shellAssets(html);
+  const listed = await buildAssets();
+
+  // The new page replaces the cached one only once every script and
+  // stylesheet it loads is cached; otherwise the last working shell stays.
+  const results = await Promise.all(required.map((url) => ensureCached(cache, url)));
+  if (results.includes(false)) return false;
   await cache.put(SHELL_URL, response.clone());
-  await Promise.all(assets.map(async (url) => {
-    if (await cache.match(url)) return;
-    const asset = await fetch(url, { cache: 'reload' });
-    if (asset.ok) await cache.put(url, asset);
-  }));
-  const keep = new Set(assets);
-  for (const request of await cache.keys()) {
-    const path = new URL(request.url).pathname;
-    if (path.startsWith('/assets/') && !keep.has(path)) await cache.delete(request);
+
+  // Lazy chunks are best effort. Prune only against a list we could read.
+  if (listed) {
+    await Promise.all(listed.map((url) => ensureCached(cache, url)));
+    const keep = new Set([...required, ...listed]);
+    for (const request of await cache.keys()) {
+      const path = new URL(request.url).pathname;
+      if (path.startsWith('/assets/') && !keep.has(path)) await cache.delete(request);
+    }
   }
+  return true;
 }
 
 self.addEventListener('install', (event) => {
@@ -118,20 +148,14 @@ async function handleAsset(request) {
   const cached = await caches.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) {
-    const cache = await caches.open(CACHE);
-    await cache.put(request, response.clone());
-  }
+  if (response.ok) await tryPut(await caches.open(CACHE), request, response.clone());
   return response;
 }
 
 async function handleStatic(event) {
   const cached = await caches.match(event.request);
   const refresh = fetch(event.request).then(async (response) => {
-    if (response.ok) {
-      const cache = await caches.open(CACHE);
-      await cache.put(event.request, response.clone());
-    }
+    if (response.ok) await tryPut(await caches.open(CACHE), event.request, response.clone());
     return response;
   });
   if (cached) {

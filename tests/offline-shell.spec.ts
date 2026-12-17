@@ -24,8 +24,13 @@ test.beforeAll(async () => {
   test.setTimeout(120_000);
   const build = spawnSync('npx', ['--no-install', 'vite', 'build', '--outDir', OUT_DIR, '--emptyOutDir'], { env, shell: true, encoding: 'utf8' });
   if (build.status !== 0) throw new Error(`vite build failed:\n${build.stdout}\n${build.stderr}`);
-  server = spawn('npx', ['--no-install', 'vite', 'preview', '--outDir', OUT_DIR, '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { env, shell: true });
+  // Own process group on Unix, so the whole tree can be stopped afterwards.
+  server = spawn('npx', ['--no-install', 'vite', 'preview', '--outDir', OUT_DIR, '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], {
+    env, shell: true, detached: process.platform !== 'win32',
+  });
   for (let i = 0; i < 100; i++) {
+    // --strictPort exits when the port is taken: never test a stale server.
+    if (server.exitCode !== null) throw new Error(`vite preview exited (${server.exitCode}); is port ${PORT} in use?`);
     try {
       if ((await fetch(ORIGIN)).ok) return;
     } catch { /* not up yet */ }
@@ -38,7 +43,7 @@ test.afterAll(() => {
   if (!server?.pid) return;
   // `shell: true` starts a shell; stop the whole tree.
   if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F']);
-  else server.kill('SIGTERM');
+  else process.kill(-server.pid, 'SIGTERM');
 });
 
 test('the installed app opens offline and shows the local library', async ({ page, context }) => {
