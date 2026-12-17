@@ -11,7 +11,9 @@ export const MAX_ICON_PATH_LENGTH = 50000;
 /** Per-user caps, checked where a mutation already reads the siblings. */
 export const MAX_CATEGORIES_PER_USER = 500;
 export const MAX_TAB_GROUPS_PER_USER = 200;
-export const MAX_BOOKMARKS_PER_CATEGORY = 1000;
+// Matches the import limit (5000 bookmarks), so every state an import can
+// create stays editable and a deleted category can be restored by undo.
+export const MAX_BOOKMARKS_PER_CATEGORY = 5000;
 
 export const THEMES = ['dark', 'light', 'auto'] as const;
 
