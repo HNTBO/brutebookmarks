@@ -130,6 +130,14 @@ export function initScrollbarReveal(): void {
     root.classList.remove('page-scrollbar-dragging');
     setRevealed(revealFor(event));
   };
+  /** Abandon a drag whose release may never arrive (app switch, lost mouseup). */
+  const cancelDrag = (): void => {
+    if (!drag) return;
+    const { pointerId } = drag;
+    drag = null;
+    root.classList.remove('page-scrollbar-dragging');
+    if (thumb.hasPointerCapture(pointerId)) thumb.releasePointerCapture(pointerId);
+  };
   thumb.addEventListener('pointerup', endDrag);
   thumb.addEventListener('pointercancel', endDrag);
   thumb.addEventListener('lostpointercapture', endDrag);
@@ -143,6 +151,8 @@ export function initScrollbarReveal(): void {
   });
 
   document.addEventListener('mousemove', (event) => {
+    // A move with no button held means the drag's release never reached the page.
+    if (drag && (event.buttons & 1) === 0) cancelDrag();
     if (drag) return;
     setRevealed(revealFor(event));
   }, { passive: true });
@@ -152,13 +162,17 @@ export function initScrollbarReveal(): void {
     if (!event.relatedTarget && !drag) setRevealed(false);
   });
   window.addEventListener('blur', () => {
-    // Switching to another app: nothing to flicker, so hide straight away.
-    if (!drag) hideNow();
+    // Switching to another app ends any drag; nothing to flicker, so hide straight away.
+    cancelDrag();
+    hideNow();
   });
 
   const syncAutohide = (): void => {
     root.classList.toggle(AUTOHIDE_CLASS, finePointer.matches);
-    if (!finePointer.matches) hideNow();
+    if (!finePointer.matches) {
+      cancelDrag();
+      hideNow();
+    }
     layout();
   };
 
