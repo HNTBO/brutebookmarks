@@ -5,6 +5,8 @@ interface UndoEntry {
 
 interface UndoGroup {
   entries: UndoEntry[];
+  /** Runs the whole replay inside a wrapper, such as one batched save. */
+  wrap?: (run: () => Promise<void>) => Promise<void>;
 }
 
 type StackItem = UndoEntry | UndoGroup;
@@ -15,6 +17,7 @@ const MAX_STACK = 50;
 
 let _isUndoing = false;
 let _groupEntries: UndoEntry[] | null = null;
+let _groupWrap: UndoGroup['wrap'];
 let _afterUndoRedo: (() => void) | null = null;
 
 export function pushUndo(entry: UndoEntry): void {
@@ -28,18 +31,20 @@ export function pushUndo(entry: UndoEntry): void {
   redoStack.length = 0;
 }
 
-export function beginGroup(): void {
+export function beginGroup(wrap?: UndoGroup['wrap']): void {
   _groupEntries = [];
+  _groupWrap = wrap;
 }
 
 export function endGroup(): void {
   if (!_groupEntries) return;
   if (_groupEntries.length > 0) {
-    undoStack.push({ entries: _groupEntries });
+    undoStack.push(_groupWrap ? { entries: _groupEntries, wrap: _groupWrap } : { entries: _groupEntries });
     if (undoStack.length > MAX_STACK) undoStack.shift();
     redoStack.length = 0;
   }
   _groupEntries = null;
+  _groupWrap = undefined;
 }
 
 export function isUndoing(): boolean {
@@ -52,9 +57,12 @@ export function isUndoing(): boolean {
  * Safe against exceptions (endGroup is always called via finally).
  * Nested calls are flattened — inner runInUndoGroup adds to the outer group.
  */
-export async function runInUndoGroup(fn: () => Promise<void> | void): Promise<void> {
+export async function runInUndoGroup(
+  fn: () => Promise<void> | void,
+  wrap?: UndoGroup['wrap'],
+): Promise<void> {
   const isNested = _groupEntries !== null;
-  if (!isNested) beginGroup();
+  if (!isNested) beginGroup(wrap);
   try {
     await fn();
   } finally {
@@ -69,9 +77,12 @@ export function setAfterUndoRedoCallback(cb: () => void): void {
 async function executeItem(item: StackItem, direction: 'undo' | 'redo'): Promise<void> {
   if ('entries' in item) {
     const items = direction === 'undo' ? [...item.entries].reverse() : item.entries;
-    for (const entry of items) {
-      await (direction === 'undo' ? entry.undo() : entry.redo());
-    }
+    const run = async () => {
+      for (const entry of items) {
+        await (direction === 'undo' ? entry.undo() : entry.redo());
+      }
+    };
+    await (item.wrap ? item.wrap(run) : run());
   } else {
     await (direction === 'undo' ? item.undo() : item.redo());
   }

@@ -1,4 +1,4 @@
-import { getCardSize, getPageWidth, updateCardSize, updatePageWidth } from '../features/preferences';
+import { getCardSize, getPageWidth, updateCardSize, updatePageWidth, previewCardSize, previewPageWidth } from '../features/preferences';
 import { pushUndo, isUndoing } from '../features/undo';
 
 export function initSizeController(): void {
@@ -8,6 +8,10 @@ export function initSizeController(): void {
   let pointerId: number | null = null;
   let dragStartCardSize: number | undefined;
   let dragStartPageWidth: number | undefined;
+  // During a drag, the latest pointer position, applied at most once per
+  // frame instead of on every pointermove (#59).
+  let pendingPointer: { x: number; y: number } | null = null;
+  let frame: number | null = null;
 
   function updateHandlePosition(): void {
     const rect = controller.getBoundingClientRect();
@@ -71,7 +75,7 @@ export function initSizeController(): void {
     }
   });
 
-  function applyFromPointer(clientX: number, clientY: number): { pageWidth: number; cardSize: number } {
+  function applyFromPointer(clientX: number, clientY: number, save = true): { pageWidth: number; cardSize: number } {
     const rect = controller.getBoundingClientRect();
     const handleRadius = 8;
     const innerWidth = rect.width - handleRadius * 2;
@@ -85,10 +89,24 @@ export function initSizeController(): void {
     const newPageWidth = Math.round(50 + (xPercent / 100) * 50);
     const newCardSize = Math.round(60 + (yPercent / 100) * 60);
 
-    updateCardSize(newCardSize);
-    updatePageWidth(newPageWidth);
+    if (save) {
+      updateCardSize(newCardSize);
+      updatePageWidth(newPageWidth);
+    } else {
+      previewCardSize(newCardSize);
+      previewPageWidth(newPageWidth);
+    }
     updateHandlePosition();
     return { pageWidth: newPageWidth, cardSize: newCardSize };
+  }
+
+  function applyPendingPointer(): void {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    if (!pendingPointer) return;
+    const { x, y } = pendingPointer;
+    pendingPointer = null;
+    applyFromPointer(x, y, false);
   }
 
   // --- Pointer-based drag (handles mouse, touch, and pen) ---
@@ -96,7 +114,8 @@ export function initSizeController(): void {
   function onPointerMove(e: PointerEvent): void {
     if (!isDragging || !e.isPrimary) return;
     e.preventDefault();
-    applyFromPointer(e.clientX, e.clientY);
+    pendingPointer = { x: e.clientX, y: e.clientY };
+    if (frame === null) frame = requestAnimationFrame(applyPendingPointer);
   }
 
   function onPointerUp(e: PointerEvent): void {
@@ -109,10 +128,14 @@ export function initSizeController(): void {
   }
 
   function finishDrag(): void {
+    if (isDragging) applyPendingPointer();
     if (isDragging && dragStartCardSize !== undefined && dragStartPageWidth !== undefined) {
       const endCS = getCardSize();
       const endPW = getPageWidth();
       if (endCS !== dragStartCardSize || endPW !== dragStartPageWidth) {
+        // The drag only previewed sizes; save the final ones once.
+        updateCardSize(endCS);
+        updatePageWidth(endPW);
         const oldCS = dragStartCardSize;
         const oldPW = dragStartPageWidth;
         pushUndo({

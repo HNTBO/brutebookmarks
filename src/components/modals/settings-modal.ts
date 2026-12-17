@@ -1,4 +1,4 @@
-import { getCategories, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon } from '../../data/store';
+import { getCategories, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon, runBulkChanges } from '../../data/store';
 import { getConvexClient } from '../../data/convex-client';
 import { api } from '../../../convex/_generated/api';
 import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
@@ -420,14 +420,17 @@ async function fetchAllFavicons(): Promise<void> {
       }
     }
     await Promise.all(Array.from({ length: Math.min(6, urls.size) }, validateImages));
-    for (const [index, bk] of allBookmarks.entries()) {
-      if (isConvexMode() !== synced) break;
-      const icon = candidates.get(bk.id);
-      if (icon && icon !== bk.iconPath && loaded.has(icon)) {
-        if (await replaceBookmarkIcon(bk, icon)) updated++;
+    // One save, one re-render and one undo step for the whole run (#59).
+    await runBulkChanges(async () => {
+      for (const [index, bk] of allBookmarks.entries()) {
+        if (isConvexMode() !== synced) break;
+        const icon = candidates.get(bk.id);
+        if (icon && icon !== bk.iconPath && loaded.has(icon)) {
+          if (await replaceBookmarkIcon(bk, icon)) updated++;
+        }
+        btn.textContent = `Updating favicons... (${index + 1}/${allBookmarks.length})`;
       }
-      btn.textContent = `Updating favicons... (${index + 1}/${allBookmarks.length})`;
-    }
+    });
 
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';
@@ -490,15 +493,18 @@ async function smartNameAll(): Promise<void> {
     const categories = getCategories();
     let updated = 0;
 
-    for (const cat of categories) {
-      for (const bk of cat.bookmarks) {
-        const smart = computeSmartName(bk.title);
-        if (smart !== bk.title) {
-          await updateBookmark(bk.id, smart, bk.url, bk.iconPath);
-          updated++;
+    // One save, one re-render and one undo step for the whole run (#59).
+    await runBulkChanges(async () => {
+      for (const cat of categories) {
+        for (const bk of cat.bookmarks) {
+          const smart = computeSmartName(bk.title);
+          if (smart !== bk.title) {
+            await updateBookmark(bk.id, smart, bk.url, bk.iconPath);
+            updated++;
+          }
         }
       }
-    }
+    });
 
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';

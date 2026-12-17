@@ -10,7 +10,7 @@ import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { DEFAULT_LAYOUT } from './defaults';
 import { styledConfirm, styledAlert } from '../components/modals/confirm-modal';
 import { getAppMode } from './local-storage';
-import { pushUndo, isUndoing } from '../features/undo';
+import { pushUndo, isUndoing, runInUndoGroup } from '../features/undo';
 import { buildSnapshotDigest } from '../utils/snapshot-watermark';
 import type { SnapshotCacheMeta, StartupWatermark } from '../utils/snapshot-watermark';
 
@@ -440,6 +440,44 @@ export async function saveData(): Promise<void> {
   if (_convexActive) return; // Convex handles persistence
   writeSnapshotCache();
   rebuildLocalLayout();
+}
+
+// --- Bulk local changes (#59) ---
+// Each local save serialises the whole library and each re-render rebuilds
+// every card, so a bulk action over hundreds of bookmarks froze the tab.
+// Inside runBulkChanges, single-bookmark edits only change memory; the batch
+// saves and re-renders once at the end and records one undo step.
+let _bulkDepth = 0;
+let _bulkDirty = false;
+
+async function commitLocalChange(): Promise<void> {
+  if (_bulkDepth > 0) {
+    _bulkDirty = true;
+    return;
+  }
+  const saved = saveData();
+  rerender();
+  await saved;
+}
+
+async function batched(fn: () => Promise<void>): Promise<void> {
+  _bulkDepth++;
+  try {
+    await fn();
+  } finally {
+    _bulkDepth--;
+    if (_bulkDepth === 0 && _bulkDirty) {
+      _bulkDirty = false;
+      const saved = saveData();
+      rerender();
+      await saved;
+    }
+  }
+}
+
+/** Run many bookmark edits as one save, one re-render and one undo step. */
+export function runBulkChanges(fn: () => Promise<void>): Promise<void> {
+  return runInUndoGroup(() => batched(fn), batched);
 }
 
 // --- Preferences callback ---
@@ -1108,8 +1146,7 @@ export async function updateBookmark(
         if (targetCat) targetCat.bookmarks.push(bookmark);
       }
     }
-    saveData();
-    rerender();
+    await commitLocalChange();
   }
   if (!isUndoing() && oldTitle !== undefined) {
     const ot = oldTitle, ou = oldUrl!, oi = oldIconPath, oc = oldCategoryId;
@@ -1140,8 +1177,7 @@ export async function replaceBookmarkIcon(
     if (localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot) return false;
     current.iconPath = iconPath;
     current.importedFavicon = importedFavicon;
-    await saveData();
-    rerender();
+    await commitLocalChange();
   }
   if (!isUndoing()) {
     const previous = { id, ...expected };
