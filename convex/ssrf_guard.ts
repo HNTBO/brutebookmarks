@@ -18,7 +18,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import type { LookupAddress } from "node:dns";
 import * as http from "node:http";
 import * as https from "node:https";
-import { Readable } from "node:stream";
+import { pipeline, Readable, type Transform } from "node:stream";
 import * as zlib from "node:zlib";
 import { assertPublicUrl, isPrivateAddress } from "./ssrf_hosts";
 
@@ -87,12 +87,24 @@ export type Transport = (url: URL, options: { method: string; headers: Headers; 
 
 const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
 
+function createDecoder(encoding: string): Transform | null {
+  if (encoding === "gzip" || encoding === "x-gzip") return zlib.createGunzip();
+  if (encoding === "deflate") return zlib.createInflate();
+  if (encoding === "br") return zlib.createBrotliDecompress();
+  return null;
+}
+
+/**
+ * Decode the response body. pipeline() forwards a failure or early close on
+ * either side to the other, so a connection reset mid-body rejects the reader
+ * and cancelling the reader closes the socket.
+ */
 function decodeBody(res: http.IncomingMessage): Readable {
   const encoding = String(res.headers["content-encoding"] || "").trim().toLowerCase();
-  if (encoding === "gzip" || encoding === "x-gzip") return res.pipe(zlib.createGunzip());
-  if (encoding === "deflate") return res.pipe(zlib.createInflate());
-  if (encoding === "br") return res.pipe(zlib.createBrotliDecompress());
-  return res;
+  const decoder = createDecoder(encoding);
+  if (!decoder) return res;
+  pipeline(res, decoder, () => {});
+  return decoder;
 }
 
 /** Real transport: node http/https with the pinned DNS check. */
@@ -138,11 +150,6 @@ export const nodeTransport: Transport = (url, { method, headers, timeout }) =>
       let body: ReadableStream<Uint8Array> | null = null;
       if (hasBody) {
         const stream = decodeBody(res);
-        // Cancelling or failing the decoded stream must also close the socket.
-        if (stream !== res) {
-          stream.on("error", () => res.destroy());
-          stream.on("close", () => res.destroy());
-        }
         body = Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>;
       } else {
         res.resume();

@@ -236,3 +236,25 @@ describe('nodeTransport', () => {
     }
   });
 });
+
+it('rejects the body reader promptly when a compressed response is cut off mid-body', async () => {
+  const body = gzipSync('<html>' + 'x'.repeat(200_000) + '</html>');
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip' });
+    res.write(body.subarray(0, 64));
+    setTimeout(() => res.socket?.destroy(), 20);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  try {
+    const response = await nodeTransport(new URL(`http://127.0.0.1:${port}/`), {
+      method: 'GET', headers: new Headers(), timeout: 2000,
+    });
+    const started = Date.now();
+    await expect(response.text()).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(1000);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
