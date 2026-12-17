@@ -268,3 +268,41 @@ test('extension messages do nothing for a sync user', async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem('appMode'))).toBe('sync');
   expect(await storedUrls(page)).toEqual(['https://existing.example/']);
 });
+
+test('links that differ only by fragment are distinct Quick Saves', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify([{
+      id: 'c1', name: 'Reading', order: 1,
+      bookmarks: [{ id: 'b1', title: 'Inbox', url: 'https://mail.example/#/inbox', iconPath: null, order: 1 }],
+    }]));
+  });
+  await fakeExtension(page, [save({ id: 'lqs-settings', title: 'Settings', url: 'https://mail.example/#/settings' })]);
+  await page.goto('/');
+  await page.waitForSelector('.category');
+  await expect.poll(() => storedUrls(page)).toEqual(['https://mail.example/#/inbox', 'https://mail.example/#/settings']);
+});
+
+test('only web links from the extension snapshot are imported', async ({ page }) => {
+  await seed(page, 'local');
+  await page.addInitScript(() => {
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || event.data?.type !== 'BB_EXT_LOCAL_DATA_REQUEST') return;
+      window.postMessage({
+        type: 'BB_EXT_LOCAL_DATA_RESULT', requestId: event.data.requestId, success: true, pending: [],
+        snapshot: { categories: [{ id: 'c1', name: 'Reading', bookmarks: [
+          { id: 'snap-ok', title: 'Snapshot web', url: 'https://snapshot.example/' },
+          { id: 'snap-bad', title: 'Snapshot script', url: 'javascript:alert(1)' },
+          { id: 'snap-data', title: 'Snapshot data', url: 'data:text/html,hi' },
+        ] }] },
+      }, location.origin);
+    });
+  });
+  await page.goto('/');
+  await page.waitForSelector('.category');
+  await expect.poll(() => storedUrls(page)).toEqual(['https://existing.example/', 'https://snapshot.example/']);
+  await page.waitForTimeout(300);
+  expect(await storedUrls(page)).toEqual(['https://existing.example/', 'https://snapshot.example/']);
+});

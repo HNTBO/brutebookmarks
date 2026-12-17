@@ -548,13 +548,14 @@ async function importExtensionLocalSnapshot(snapshot: BridgeLocalSnapshot | null
 const importedQuickSaveIds = new Set<string>();
 
 /**
- * Compare links the way servers do: scheme and host are case-insensitive,
- * the path and query are not. Trailing slashes are ignored.
+ * Compare links the way browsers do: scheme and host are case-insensitive,
+ * the path, query and fragment are not (hash-routed apps and anchors are
+ * distinct pages). Trailing slashes on the path are ignored.
  */
 function normalizeQuickSaveUrl(url: string): string {
   try {
     const parsed = new URL(url);
-    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}`;
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}${parsed.hash}`;
   } catch {
     return url.replace(/\/+$/, '');
   }
