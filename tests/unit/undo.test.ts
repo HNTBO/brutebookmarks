@@ -259,4 +259,16 @@ describe('undo system', () => {
     await pending;
     await expect(redo()).resolves.toBe(false);
   });
+
+  it('a grouped undo runs every member even when one fails', async () => {
+    const { pushUndo, runInUndoGroup, undo } = await freshImport();
+    const done: string[] = [];
+    await runInUndoGroup(() => {
+      pushUndo({ undo: () => { done.push('a'); }, redo: vi.fn() });
+      pushUndo({ undo: () => { throw new Error('Bookmark not found'); }, redo: vi.fn() });
+      pushUndo({ undo: () => { done.push('c'); }, redo: vi.fn() });
+    });
+    await expect(undo()).rejects.toThrow('1 of 3 changes could not be undone');
+    expect(done).toEqual(['c', 'a']);
+  });
 });

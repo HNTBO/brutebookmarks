@@ -68,9 +68,22 @@ export function setAfterUndoRedoCallback(cb: () => void): void {
 
 async function executeItem(item: StackItem, direction: 'undo' | 'redo'): Promise<void> {
   if ('entries' in item) {
+    // Run every member even if one fails (its bookmark was deleted on another
+    // device, say), so one gone item doesn't leave the rest half-undone.
     const items = direction === 'undo' ? [...item.entries].reverse() : item.entries;
+    let failed = 0;
+    let firstError: unknown;
     for (const entry of items) {
-      await (direction === 'undo' ? entry.undo() : entry.redo());
+      try {
+        await (direction === 'undo' ? entry.undo() : entry.redo());
+      } catch (err) {
+        failed++;
+        firstError ??= err;
+      }
+    }
+    if (failed) {
+      const reason = firstError instanceof Error ? firstError.message : String(firstError);
+      throw new Error(`${failed} of ${items.length} changes could not be ${direction === 'undo' ? 'undone' : 'redone'} (${reason})`);
     }
   } else {
     await (direction === 'undo' ? item.undo() : item.redo());
