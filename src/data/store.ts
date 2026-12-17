@@ -388,12 +388,17 @@ function dedupeLocalTabGroups(): boolean {
 export async function initializeData(): Promise<void> {
   const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
   lastLibrarySnapshot = savedData;
+  // Whether both stored entries were readable; the automatic repair below
+  // must never overwrite an entry it couldn't read.
+  let storedEntriesReadable = true;
   if (savedData) {
     try {
       const parsed = JSON.parse(savedData);
       _categories = Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) storedEntriesReadable = false;
     } catch {
       _categories = [];
+      storedEntriesReadable = false;
     }
   } else {
     _categories = [];
@@ -403,8 +408,10 @@ export async function initializeData(): Promise<void> {
     try {
       const parsed = JSON.parse(savedGroups);
       _localTabGroups = Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) storedEntriesReadable = false;
     } catch {
       _localTabGroups = [];
+      storedEntriesReadable = false;
     }
   } else {
     _localTabGroups = [];
@@ -414,7 +421,7 @@ export async function initializeData(): Promise<void> {
   // uses server IDs, so only local mode is touched.
   if (getAppMode() === 'local') {
     const groupsChanged = dedupeLocalTabGroups();
-    if (repairDuplicateLocalIds(_categories) || groupsChanged) {
+    if ((repairDuplicateLocalIds(_categories) || groupsChanged) && storedEntriesReadable) {
       try {
         writeSnapshotCache();
       } catch (err) {

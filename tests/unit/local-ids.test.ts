@@ -73,6 +73,32 @@ describe('local IDs', () => {
     expect(new Set(restored).size).toBe(6);
   });
 
+  it('categories and tab groups created in the same millisecond get unique IDs', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    const { store } = await loadStore();
+    await store.initializeData();
+    const ids = [];
+    for (let i = 0; i < 4; i++) ids.push(await store.createCategory(`Cat ${i}`));
+    expect(new Set(ids).size).toBe(4);
+    await store.createTabGroup('First', [ids[0], ids[1]]);
+    await store.createTabGroup('Second', [ids[2], ids[3]]);
+    const groups = store.getTabGroups();
+    expect(groups.map((group) => group.name).sort()).toEqual(['First', 'Second']);
+    expect(new Set(groups.map((group) => group.id)).size).toBe(2);
+    expect(groups.map((group) => group.categories.map((category) => category.name)).sort()).toEqual([['Cat 0', 'Cat 1'], ['Cat 2', 'Cat 3']]);
+  });
+
+  it('does not overwrite an unreadable stored entry while repairing the other', async () => {
+    localStorage.setItem('speedDialData', '{not json');
+    localStorage.setItem('speedDialTabGroups', JSON.stringify([
+      { id: 'g1', name: 'First', order: 1 },
+      { id: 'g1', name: 'Repeat', order: 2 },
+    ]));
+    const { store } = await loadStore();
+    await store.initializeData();
+    expect(localStorage.getItem('speedDialData')).toBe('{not json');
+  });
+
   it('repairs duplicate IDs already saved in a local library', async () => {
     localStorage.setItem('speedDialData', JSON.stringify([
       { id: 'c1', name: 'Music', order: 1, bookmarks: [{ id: 'b-1', title: 'Spotify', url: 'https://spotify.com/', iconPath: null }] },
