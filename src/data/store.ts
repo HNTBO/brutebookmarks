@@ -479,6 +479,61 @@ export function moveLocalCategoryToLayout(categoryId: string, targetIndex: numbe
 }
 
 // --- Initialize from localStorage cache (instant render before Convex arrives) ---
+/**
+ * A new ID for local-mode data. Date.now() IDs collided when several items were
+ * created in the same millisecond (seeding, undo, imports), and edits then hit
+ * the wrong item.
+ */
+export function newLocalId(prefix: 'b' | 'c' | 'g'): string {
+  return prefix + crypto.randomUUID();
+}
+
+/**
+ * Re-ID local categories and bookmarks whose IDs repeat (older seeds and bulk
+ * creates saved duplicates). The first item keeps its ID. Returns true when
+ * anything changed.
+ */
+export function repairDuplicateLocalIds(categories: Category[]): boolean {
+  let changed = false;
+  const categoryIds = new Set<string>();
+  const bookmarkIds = new Set<string>();
+  for (const category of categories) {
+    if (!category || typeof category !== 'object') continue;
+    if (typeof category.id !== 'string' || !category.id || categoryIds.has(category.id)) {
+      category.id = newLocalId('c');
+      changed = true;
+    }
+    categoryIds.add(category.id);
+    if (!Array.isArray(category.bookmarks)) continue;
+    for (const bookmark of category.bookmarks) {
+      if (!bookmark || typeof bookmark !== 'object') continue;
+      if (typeof bookmark.id !== 'string' || !bookmark.id || bookmarkIds.has(bookmark.id)) {
+        bookmark.id = newLocalId('b');
+        changed = true;
+      }
+      bookmarkIds.add(bookmark.id);
+    }
+  }
+  return changed;
+}
+
+/**
+ * Drop repeated tab group records (same ID). Categories point at a group by ID
+ * only, so the first record keeps the ID and its categories; a repeat can't
+ * be told apart and is removed. Returns true when anything changed.
+ */
+function dedupeLocalTabGroups(): boolean {
+  const seen = new Set<string>();
+  const unique = _localTabGroups.filter((group) => {
+    if (!group || typeof group.id !== 'string' || seen.has(group.id)) return false;
+    seen.add(group.id);
+    return true;
+  });
+  const changed = unique.length !== _localTabGroups.length;
+  _localTabGroups = unique;
+  return changed;
+}
+
 export async function initializeData(): Promise<void> {
   _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
   if (getAppMode() === 'sync') {
@@ -497,12 +552,17 @@ export async function initializeData(): Promise<void> {
 function loadStoredLibrary(): void {
   const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
   lastLibrarySnapshot = savedData;
+  // Whether both stored entries were readable; the automatic repair below
+  // must never overwrite an entry it couldn't read.
+  let storedEntriesReadable = true;
   if (savedData) {
     try {
       const parsed = JSON.parse(savedData);
       _categories = Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) storedEntriesReadable = false;
     } catch {
       _categories = [];
+      storedEntriesReadable = false;
     }
   } else {
     _categories = [];
@@ -512,11 +572,27 @@ function loadStoredLibrary(): void {
     try {
       const parsed = JSON.parse(savedGroups);
       _localTabGroups = Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) storedEntriesReadable = false;
     } catch {
       _localTabGroups = [];
+      storedEntriesReadable = false;
     }
   } else {
     _localTabGroups = [];
+  }
+  // One-time repair for local libraries saved with duplicate IDs. Synced data
+  // uses server IDs, so only local mode is touched.
+  if (getAppMode() === 'local') {
+    const groupsChanged = dedupeLocalTabGroups();
+    if ((repairDuplicateLocalIds(_categories) || groupsChanged) && storedEntriesReadable) {
+      try {
+        writeSnapshotCache();
+      } catch (err) {
+        // A full storage quota must not stop the library from loading. The
+        // repaired IDs stay in memory and the repair runs again next load.
+        console.warn('[Store] Could not save repaired local IDs:', err);
+      }
+    }
   }
   rebuildLocalLayout();
 }
@@ -949,19 +1025,18 @@ export function seedLocalDefaults(): void {
   for (const item of DEFAULT_LAYOUT) {
     let groupId: string | undefined;
     if (item.type === 'group') {
-      groupId = 'g' + Date.now() + '-' + item.order;
+      groupId = newLocalId('g');
       tabGroups.push({ id: groupId, name: item.name, order: item.order });
     }
 
     for (const cat of item.categories) {
-      const ts = Date.now();
       categories.push({
-        id: 'c' + ts + '-' + catOrder,
+        id: newLocalId('c'),
         name: cat.name,
         order: catOrder++,
         groupId,
-        bookmarks: cat.bookmarks.map((b, i) => ({
-          id: 'b' + ts + '-' + i,
+        bookmarks: cat.bookmarks.map((b) => ({
+          id: newLocalId('b'),
           title: b.title,
           url: b.url,
           iconPath: null,
@@ -994,7 +1069,7 @@ export async function createCategory(name: string, groupId?: string): Promise<st
       throw err;
     }
   } else {
-    newId = 'c' + Date.now();
+    newId = newLocalId('c');
     const category: Category = { id: newId, name, bookmarks: [] };
     if (groupId) {
       const inGroup = _categories.filter((c) => c.groupId === groupId);
@@ -1111,7 +1186,7 @@ export async function createBookmark(
     // Undo and redo restore bookmarks that were already stored, which older
     // local data may hold with other schemes. New bookmarks must be web links.
     if (!isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
-    newId = 'b' + Date.now();
+    newId = newLocalId('b');
     const cat = _categories.find((c) => c.id === categoryId);
     if (cat) {
       cat.bookmarks.push({ id: newId, title, url, iconPath, importedFavicon });
@@ -1345,7 +1420,7 @@ export async function createTabGroup(name: string, categoryIds: string[], order?
       throw err;
     }
   } else {
-    const groupId = 'g' + Date.now();
+    const groupId = newLocalId('g');
     // Use the minimum order of grouped categories (same ?? 0 fallback as rebuildLocalLayout sort)
     const catOrders = categoryIds
       .map((id) => _categories.find((c) => c.id === id))
