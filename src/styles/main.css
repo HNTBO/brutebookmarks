@@ -1809,6 +1809,20 @@ html.page-scrollbar-dragging {
     user-select: none;
 }
 
+/* High-contrast mode would repaint the thumb in the page's own color, making it
+   invisible; use system colors so it always stands out. */
+@media (forced-colors: active) {
+    .page-scrollbar-thumb {
+        forced-color-adjust: none;
+        background: CanvasText;
+    }
+
+    .page-scrollbar-thumb:hover,
+    html.page-scrollbar-dragging .page-scrollbar-thumb {
+        background: Highlight;
+    }
+}
+
 /* Selection color */
 ::selection {
     background: var(--accent);
