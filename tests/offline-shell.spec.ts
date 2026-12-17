@@ -1,4 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { test, expect } from './fixtures/browser';
 
 // The service worker only registers in production builds, so this spec builds
@@ -28,11 +29,14 @@ test.beforeAll(async () => {
   server = spawn('npx', ['--no-install', 'vite', 'preview', '--outDir', OUT_DIR, '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], {
     env, shell: true, detached: process.platform !== 'win32',
   });
+  // This build's asset list identifies it, so a stale server can't pass.
+  const ownBuild = readFileSync(`${OUT_DIR}/sw-assets.json`, 'utf8');
   for (let i = 0; i < 100; i++) {
     // --strictPort exits when the port is taken: never test a stale server.
     if (server.exitCode !== null) throw new Error(`vite preview exited (${server.exitCode}); is port ${PORT} in use?`);
     try {
-      if ((await fetch(ORIGIN)).ok) return;
+      const response = await fetch(`${ORIGIN}/sw-assets.json`);
+      if (response.ok && (await response.text()) === ownBuild) return;
     } catch { /* not up yet */ }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }

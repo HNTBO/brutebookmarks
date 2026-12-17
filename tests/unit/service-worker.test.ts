@@ -95,3 +95,26 @@ describe('service worker shell updates', () => {
     expect(await response.text()).toBe('code');
   });
 });
+
+describe('overlapping refreshes', () => {
+  it('serializes shell refreshes so a slow older refresh cannot prune the newer shell\'s assets', async () => {
+    let releaseLazy!: () => void;
+    const lazyGate = new Promise<void>((resolve) => { releaseLazy = resolve; });
+    let lists = 0;
+    const { worker, cache } = loadWorker({
+      '/assets/a.js': ok(), '/assets/a.css': ok(),
+      '/assets/lazy-a.js': async () => { await lazyGate; return new Response('lazy'); },
+      '/assets/b.js': ok(), '/assets/b.css': ok(),
+      '/sw-assets.json': () => Response.json(lists++ === 0
+        ? ['/assets/a.js', '/assets/a.css', '/assets/lazy-a.js']
+        : ['/assets/b.js', '/assets/b.css']),
+    });
+    const first = worker.cacheShell(html('a'));
+    const second = worker.cacheShell(html('b'));
+    releaseLazy();
+    await Promise.all([first, second]);
+    // The shell is build B and every file it loads is still cached.
+    expect(await (await cache.match('/'))!.text()).toContain('/assets/b.js');
+    expect(cache.paths()).toEqual(expect.arrayContaining(['/assets/b.js', '/assets/b.css']));
+  });
+});

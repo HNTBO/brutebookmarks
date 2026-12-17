@@ -77,8 +77,19 @@ async function ensureCached(cache, url) {
   }
 }
 
+// Shell refreshes run one at a time (every tab shares this worker), so one
+// refresh can never prune the assets another just cached for its shell.
+let shellQueue = Promise.resolve();
+
+/** Queue a shell refresh; resolves to whether the new shell was stored. */
+function cacheShell(response) {
+  const run = shellQueue.then(() => storeShell(response));
+  shellQueue = run.catch(() => false);
+  return run;
+}
+
 /** Store a fresh shell and everything it needs; drop assets it no longer uses. */
-async function cacheShell(response) {
+async function storeShell(response) {
   const cache = await caches.open(CACHE);
   const html = await response.clone().text();
   const required = shellAssets(html);
@@ -113,8 +124,10 @@ self.addEventListener('install', (event) => {
         // A missing icon must not block installing the shell.
       }
     }));
+    // Without a usable shell, fail the install: the browser retries on a
+    // later visit instead of activating a worker that can't open offline.
     const shell = await fetch(SHELL_URL, { cache: 'reload' });
-    if (shell.ok) await cacheShell(shell);
+    if (!shell.ok || !(await cacheShell(shell))) throw new Error('App shell could not be cached');
     await self.skipWaiting();
   })());
 });
