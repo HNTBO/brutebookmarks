@@ -85,4 +85,52 @@ describe('bulk local changes (#59)', () => {
     expect(storage.writes).toBe(1);
     expect(render).toHaveBeenCalledTimes(1);
   });
+  it('batches favicon replacements, and undoes and redoes them in one step', async () => {
+    const { store, undo, storage, render } = await setup();
+    const icon = (i: number) => `https://icons.example/${i}.png`;
+
+    await store.runBulkChanges(async () => {
+      for (const bk of store.getCategories()[0].bookmarks.slice(0, 10)) {
+        expect(await store.replaceBookmarkIcon(bk, icon(Number(bk.id.slice(1))))).toBe(true);
+      }
+    });
+    expect(storage.writes).toBe(1);
+    expect(render).toHaveBeenCalledTimes(1);
+    const stored = () => JSON.parse(storage.getItem('speedDialData')!)[0].bookmarks;
+    expect(stored()[9].iconPath).toBe(icon(9));
+    expect(stored()[10].iconPath).toBeNull();
+
+    storage.writes = 0;
+    await undo.undo();
+    expect(stored()[0].iconPath).toBeNull();
+    expect(stored()[9].iconPath).toBeNull();
+    expect(storage.writes).toBe(1);
+
+    await undo.redo();
+    expect(stored()[9].iconPath).toBe(icon(9));
+  });
+
+  it('never overwrites a library another tab saved during the batch', async () => {
+    const { store, undo, storage } = await setup();
+    const fromOtherTab = JSON.stringify([{ id: 'c1', name: 'Reading', order: 1, bookmarks: [
+      ...bookmarks, { id: 'new', title: 'Added elsewhere', url: 'https://new.example/', iconPath: null },
+    ] }]);
+
+    await expect(store.runBulkChanges(async () => {
+      const [first, second] = store.getCategories()[0].bookmarks;
+      expect(await store.replaceBookmarkIcon(first, 'https://icons.example/a.png')).toBe(true);
+      storage.setItem('speedDialData', fromOtherTab);
+      // Later replacements see the newer save and stop.
+      expect(await store.replaceBookmarkIcon(second, 'https://icons.example/b.png')).toBe(false);
+    })).rejects.toThrow(store.STALE_BULK_MESSAGE);
+
+    expect(storage.getItem('speedDialData')).toBe(fromOtherTab);
+    const titles = store.getCategories()[0].bookmarks.map((b) => b.title);
+    expect(titles).toContain('Added elsewhere');
+    expect(store.getCategories()[0].bookmarks[0].iconPath).toBeNull();
+
+    // The dropped batch left nothing to undo.
+    await undo.undo();
+    expect(storage.getItem('speedDialData')).toBe(fromOtherTab);
+  });
 });

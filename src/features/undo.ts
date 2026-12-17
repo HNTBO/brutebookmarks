@@ -47,6 +47,11 @@ export function endGroup(): void {
   _groupWrap = undefined;
 }
 
+/** Forget the entries collected so far in the open group (its changes were dropped). */
+export function discardGroupEntries(): void {
+  if (_groupEntries) _groupEntries.length = 0;
+}
+
 export function isUndoing(): boolean {
   return _isUndoing;
 }

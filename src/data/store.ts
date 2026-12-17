@@ -10,7 +10,7 @@ import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { DEFAULT_LAYOUT } from './defaults';
 import { styledConfirm, styledAlert } from '../components/modals/confirm-modal';
 import { getAppMode } from './local-storage';
-import { pushUndo, isUndoing, runInUndoGroup } from '../features/undo';
+import { pushUndo, isUndoing, runInUndoGroup, discardGroupEntries } from '../features/undo';
 import { buildSnapshotDigest } from '../utils/snapshot-watermark';
 import type { SnapshotCacheMeta, StartupWatermark } from '../utils/snapshot-watermark';
 
@@ -450,6 +450,23 @@ export async function saveData(): Promise<void> {
 let _bulkDepth = 0;
 let _bulkDirty = false;
 
+export const STALE_BULK_MESSAGE = 'Your bookmarks changed in another tab while this ran, so nothing was saved. Try again.';
+
+/** Replace memory with the stored library, dropping unsaved in-memory edits. */
+function reloadStoredLibrary(): void {
+  const saved = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+  lastLibrarySnapshot = saved;
+  try {
+    const parsed = saved ? JSON.parse(saved) : [];
+    if (Array.isArray(parsed)) _categories = parsed;
+  } catch { /* keep memory if the stored copy is unreadable */ }
+  try {
+    const groups = JSON.parse(localStorage.getItem(SPEED_DIAL_GROUPS_KEY) ?? '[]');
+    if (Array.isArray(groups)) _localTabGroups = groups;
+  } catch { /* keep memory */ }
+  rebuildLocalLayout();
+}
+
 async function commitLocalChange(): Promise<void> {
   if (_bulkDepth > 0) {
     _bulkDirty = true;
@@ -468,6 +485,15 @@ async function batched(fn: () => Promise<void>): Promise<void> {
     _bulkDepth--;
     if (_bulkDepth === 0 && _bulkDirty) {
       _bulkDirty = false;
+      // Saving writes the whole library. If another tab saved since this tab
+      // last did, writing now would erase its changes: drop this batch instead.
+      if (!_convexActive && localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot) {
+        reloadStoredLibrary();
+        discardGroupEntries();
+        rerender();
+        // eslint-disable-next-line no-unsafe-finally
+        throw new Error(STALE_BULK_MESSAGE);
+      }
       const saved = saveData();
       rerender();
       await saved;
@@ -475,7 +501,11 @@ async function batched(fn: () => Promise<void>): Promise<void> {
   }
 }
 
-/** Run many bookmark edits as one save, one re-render and one undo step. */
+/**
+ * Run many bookmark edits as one save, one re-render and one undo step.
+ * Throws STALE_BULK_MESSAGE, with nothing saved, if another tab saved the
+ * library meanwhile.
+ */
 export function runBulkChanges(fn: () => Promise<void>): Promise<void> {
   return runInUndoGroup(() => batched(fn), batched);
 }
