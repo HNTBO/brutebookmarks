@@ -63,6 +63,11 @@ function isFreshCacheEntry(cached: { fetchedAt: number; source: string }): boole
   return Date.now() - cached.fetchedAt < ttl;
 }
 
+/** Release a response body that won't be read, closing its connection. */
+async function discard(resp: Response): Promise<void> {
+  await resp.body?.cancel().catch(() => {});
+}
+
 async function readResponsePrefix(resp: Response, limit = 4096): Promise<Uint8Array> {
   const reader = resp.body?.getReader();
   if (!reader) return new Uint8Array();
@@ -138,9 +143,12 @@ async function isValidIcon(url: string, { rejectIconHorseFallback = false } = {}
         Range: "bytes=0-4095",
       },
     });
-    if (!resp.ok) return false;
+    if (!resp.ok) {
+      await discard(resp);
+      return false;
+    }
     if (rejectIconHorseFallback && resp.headers.get("x-icon-fallback") === "true") {
-      await resp.body?.cancel();
+      await discard(resp);
       return false;
     }
 
@@ -254,7 +262,10 @@ async function searchSvglIcon(domain: string): Promise<FaviconResult | null> {
       `${SVGL_API_URL}?search=${encodeURIComponent(query)}`,
       { headers: { Accept: "application/json" } },
     );
-    if (!resp.ok) return null;
+    if (!resp.ok) {
+      await discard(resp);
+      return null;
+    }
 
     const icons = await resp.json() as SvglIcon[];
     if (!Array.isArray(icons)) return null;
@@ -290,8 +301,10 @@ async function resolveForDomain(domain: string): Promise<FaviconResult | null> {
           if (done) break;
           html += decoder.decode(value, { stream: true });
         }
-        reader.cancel();
+        await reader.cancel().catch(() => {});
       }
+    } else {
+      await discard(resp);
     }
   } catch {
     // Page fetch failed — continue to fallback tiers
@@ -352,6 +365,7 @@ async function resolveForDomain(domain: string): Promise<FaviconResult | null> {
         const manifestUrl = new URL(manifestMatch[1], pageUrl).href;
         if (!isPublicHttpUrl(manifestUrl)) throw new Error("Blocked: manifest URL");
         const mResp = await fetchWithTimeout(manifestUrl);
+        if (!mResp.ok) await discard(mResp);
         if (mResp.ok) {
           const mText = await mResp.text();
           const mIcons = parseManifestIcons(mText, manifestUrl);

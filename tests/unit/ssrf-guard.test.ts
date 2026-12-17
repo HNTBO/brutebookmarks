@@ -182,9 +182,13 @@ describe('safeFetch (real transport)', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const { port } = server.address() as AddressInfo;
     try {
-      // Port 80 is required by the URL check, so point a public-looking name
-      // at the loopback test server through DNS instead.
+      // A public-looking name that resolves to the listening loopback server:
+      // the transport's lookup must refuse it before connecting.
       dnsLookup.mockResolvedValue([{ address: '127.0.0.1', family: 4 }]);
+      await expect(nodeTransport(new URL(`http://rebind.example:${port}/`), {
+        method: 'GET', headers: new Headers(), timeout: 2000,
+      })).rejects.toThrow(/private address/);
+      expect(dnsLookup).toHaveBeenCalledWith('rebind.example', { all: true, verbatim: true });
       await expect(safeFetch('http://rebind.example/')).rejects.toThrow(/private address/);
       await expect(safeFetch(`http://127.0.0.1:${port}/`)).rejects.toThrow(/Blocked/);
       expect(hits).toBe(0);
@@ -200,6 +204,8 @@ describe('nodeTransport', () => {
       if (req.url === '/gzip') {
         res.writeHead(200, { 'content-type': 'text/html', 'content-encoding': 'gzip', 'x-icon-fallback': 'true' });
         res.end(gzipSync('<title>Hello</title>'));
+      } else if (req.url === '/echo') {
+        res.end(String(req.headers['accept-encoding']));
       } else if (req.url === '/empty') {
         res.writeHead(204);
         res.end();
@@ -222,6 +228,12 @@ describe('nodeTransport', () => {
       const head = await nodeTransport(new URL(`${base}/img`), opts('HEAD'));
       expect(head.headers.get('content-length')).toBe('4');
       expect(head.body).toBeNull();
+
+      const ranged = await nodeTransport(new URL(`${base}/echo`), {
+        ...opts('GET'), headers: new Headers({ Range: 'bytes=0-4095' }),
+      });
+      expect(await ranged.text()).toBe('identity');
+      expect(await (await nodeTransport(new URL(`${base}/echo`), opts('GET'))).text()).toBe('gzip, deflate, br');
 
       const empty = await nodeTransport(new URL(`${base}/empty`), opts('GET'));
       expect(empty.status).toBe(204);

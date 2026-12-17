@@ -54,6 +54,7 @@ export const fetchPageTitle = action({
       });
 
       if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) {
+        await response.body?.cancel().catch(() => {});
         return { title: domainFallback(url) };
       }
 

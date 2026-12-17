@@ -115,7 +115,11 @@ export const nodeTransport: Transport = (url, { method, headers, timeout }) =>
     headers.forEach((value, key) => {
       outgoing[key] = value;
     });
-    if (!("accept-encoding" in outgoing)) outgoing["accept-encoding"] = "gzip, deflate, br";
+    if (!("accept-encoding" in outgoing)) {
+      // A byte range of a compressed body can't be decoded, so ranged
+      // requests ask for the identity encoding (as fetch does).
+      outgoing["accept-encoding"] = "range" in outgoing ? "identity" : "gzip, deflate, br";
+    }
 
     const req = client.request(url, {
       method,
