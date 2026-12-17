@@ -16,6 +16,8 @@ import type { SnapshotCacheMeta, StartupWatermark } from '../utils/snapshot-wate
 const SPEED_DIAL_DATA_KEY = 'speedDialData';
 const SPEED_DIAL_GROUPS_KEY = 'speedDialTabGroups';
 const SPEED_DIAL_SNAPSHOT_META_KEY = 'speedDialSnapshotMeta';
+/** A local-mode library set aside while this device uses an account. */
+const LOCAL_LIBRARY_KEY = 'speedDialLocalLibrary';
 
 // --- State ---
 let _categories: Category[] = [];
@@ -29,6 +31,8 @@ let _unsubscribes: (() => void)[] = [];
 let _convexHydrated = false;
 let _snapshotMeta: SnapshotCacheMeta | null = null;
 let _currentWatermark: { revision: number; updatedAt: number } | null = null;
+/** Signed-in account whose data the sync cache holds. */
+let _cacheOwnerId: string | null = null;
 
 /** Get Convex client or throw if not initialized. Use in mutation helpers. */
 function requireConvexClient() {
@@ -179,6 +183,9 @@ function parseSnapshotMeta(raw: string | null): SnapshotCacheMeta | null {
       if (typeof parsed.watermarkUpdatedAt === 'number') {
         meta.watermarkUpdatedAt = parsed.watermarkUpdatedAt;
       }
+      if (typeof parsed.ownerId === 'string' && parsed.ownerId) {
+        meta.ownerId = parsed.ownerId;
+      }
       return meta;
     }
     return null;
@@ -206,8 +213,135 @@ function writeSnapshotCache(): void {
     meta.watermarkRevision = _currentWatermark.revision;
     meta.watermarkUpdatedAt = _currentWatermark.updatedAt;
   }
+  if (_convexActive && _cacheOwnerId) {
+    meta.ownerId = _cacheOwnerId;
+  }
   localStorage.setItem(SPEED_DIAL_SNAPSHOT_META_KEY, JSON.stringify(meta));
   _snapshotMeta = meta;
+}
+
+// --- Account data vs device data ---
+//
+// speedDialData holds either the local-mode library (device data) or, in sync
+// mode, a cache of the signed-in account's library (account data). Account
+// data is tagged with its owner and removed on sign-out. A local library is
+// set aside under its own key while the device uses an account, so the cache
+// never overwrites it and is never mistaken for it.
+
+interface SetAsideLocalLibrary {
+  version: 1;
+  categories: Category[];
+  tabGroups: { id: string; name: string; order: number }[];
+  savedAt: number;
+  /** The user chose to keep these bookmarks out of their account. */
+  keptSeparate?: boolean;
+}
+
+function readSetAsideLocalLibrary(): SetAsideLocalLibrary | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LOCAL_LIBRARY_KEY) || 'null') as Partial<SetAsideLocalLibrary> | null;
+    if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.categories)) return null;
+    return {
+      version: 1,
+      categories: parsed.categories,
+      tabGroups: Array.isArray(parsed.tabGroups) ? parsed.tabGroups : [],
+      savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : 0,
+      keptSeparate: parsed.keptSeparate === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeSetAsideLocalLibrary(library: SetAsideLocalLibrary): void {
+  localStorage.setItem(LOCAL_LIBRARY_KEY, JSON.stringify(library));
+}
+
+function readStoredArray<T>(key: string): T[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function countBookmarks(categories: Category[]): number {
+  return categories.reduce((sum, category) => sum + (Array.isArray(category.bookmarks) ? category.bookmarks.length : 0), 0);
+}
+
+/**
+ * Before a local-mode user signs in, keep their local library under its own
+ * key. The account's cache will take over speedDialData.
+ */
+export function setAsideLocalLibrary(): void {
+  if (getAppMode() !== 'local') return;
+  const categories = readStoredArray<Category>(SPEED_DIAL_DATA_KEY);
+  if (categories.length === 0) return;
+  writeSetAsideLocalLibrary({
+    version: 1,
+    categories,
+    tabGroups: readStoredArray(SPEED_DIAL_GROUPS_KEY),
+    savedAt: Date.now(),
+  });
+}
+
+/**
+ * Entering local mode: bring back the local library that was set aside, or,
+ * when the stored data belongs to an account, start from an empty library
+ * rather than adopting that account's bookmarks.
+ */
+export function restoreLocalLibrary(): void {
+  const aside = readSetAsideLocalLibrary();
+  if (aside) {
+    persistLibrary(aside.categories);
+    localStorage.setItem(SPEED_DIAL_GROUPS_KEY, JSON.stringify(aside.tabGroups));
+    localStorage.removeItem(SPEED_DIAL_SNAPSHOT_META_KEY);
+    localStorage.removeItem(LOCAL_LIBRARY_KEY);
+    _categories = aside.categories;
+    _localTabGroups = aside.tabGroups;
+    _snapshotMeta = null;
+    rebuildLocalLayout();
+    rerender();
+    return;
+  }
+  if (_snapshotMeta?.ownerId) clearSyncCache();
+}
+
+/**
+ * Remove the cached account library from this browser (sign-out, or a
+ * different account signing in). The set-aside local library is device data
+ * and stays.
+ */
+export function clearSyncCache(): void {
+  if (_localStorageTimer) {
+    clearTimeout(_localStorageTimer);
+    _localStorageTimer = null;
+  }
+  localStorage.removeItem(SPEED_DIAL_DATA_KEY);
+  localStorage.removeItem(SPEED_DIAL_GROUPS_KEY);
+  localStorage.removeItem(SPEED_DIAL_SNAPSHOT_META_KEY);
+  lastLibrarySnapshot = null;
+  _snapshotMeta = null;
+  _categories = [];
+  _localTabGroups = [];
+  rebuildLocalLayout();
+  rerender();
+}
+
+/** Owner of the cached account library, if it records one. */
+export function getSyncCacheOwner(): string | null {
+  return _snapshotMeta?.ownerId ?? null;
+}
+
+/**
+ * Record which account the sync cache belongs to. A cache written for a
+ * different account is removed first, so it is never shown or merged.
+ */
+export function setCacheOwner(userId: string): void {
+  const owner = getSyncCacheOwner();
+  if (owner && owner !== userId) clearSyncCache();
+  _cacheOwnerId = userId;
 }
 
 function scheduleDeferredLocalSnapshotWrite(): void {
@@ -686,26 +820,19 @@ function rebuild(): void {
   if (_rawCategories === null || _rawBookmarks === null || _rawTabGroups === null) return;
   _convexHydrated = true;
 
-  // Check migration on first data arrival (only in sync mode)
+  // On first data arrival in sync mode, offer to bring a set-aside local
+  // library into the account. The sync cache is account data and is never
+  // offered: it may belong to someone else or predate an erase.
   if (!_migrationChecked) {
     _migrationChecked = true;
-    if (getAppMode() === 'sync' && _rawCategories.length === 0 && _rawBookmarks.length === 0) {
-      const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
-      if (savedData) {
-        let legacy: Category[];
-        try {
-          const parsed = JSON.parse(savedData);
-          legacy = Array.isArray(parsed) ? parsed : [];
-        } catch {
-          legacy = [];
-        }
-        if (legacy.length > 0) {
-          promptMigration(legacy);
-          return;
-        }
+    if (getAppMode() === 'sync') {
+      const accountEmpty = _rawCategories.length === 0 && _rawBookmarks.length === 0;
+      const aside = readSetAsideLocalLibrary();
+      if (aside && !aside.keptSeparate && aside.categories.length > 0) {
+        void promptMigration(aside, accountEmpty);
+      } else if (accountEmpty) {
+        void promptSeedDefaults();
       }
-      promptSeedDefaults();
-      return;
     }
   }
 
@@ -726,8 +853,16 @@ function rebuild(): void {
 }
 
 // --- Migration prompt ---
-async function promptMigration(legacy: Category[]): Promise<void> {
-  if (!(await styledConfirm('Save your existing bookmarks to the cloud for cross-device sync?', 'Migration'))) {
+async function promptMigration(aside: SetAsideLocalLibrary, accountEmpty: boolean): Promise<void> {
+  const count = countBookmarks(aside.categories);
+  const noun = count === 1 ? 'bookmark' : 'bookmarks';
+  const message = accountEmpty
+    ? `Save your ${count} local ${noun} to your account for cross-device sync?`
+    : `Your account already has bookmarks. Add your ${count} local ${noun} to it as well? If you keep them separate, they stay on this device and come back if you use it locally again.`;
+  const choice = await styledConfirm(message, 'Local bookmarks', accountEmpty ? 'Save' : 'Add to account', 'Keep separate');
+  if (choice === null) return; // Dismissed: ask again next time.
+  if (!choice) {
+    writeSetAsideLocalLibrary({ ...aside, keptSeparate: true });
     return;
   }
 
@@ -735,12 +870,13 @@ async function promptMigration(legacy: Category[]): Promise<void> {
   if (!client) return;
 
   try {
-    await importToSync(client, legacy, false);
+    await importToSync(client, aside.categories, false);
+    localStorage.removeItem(LOCAL_LIBRARY_KEY);
     console.log('[Store] Migration complete');
     // Subscriptions will fire and rebuild automatically
   } catch (error) {
     console.error('[Store] Migration failed:', error);
-    await styledAlert('Migration failed. Your local data is preserved.', 'Migration');
+    await styledAlert('Migration failed. Your local bookmarks are still saved on this device.', 'Migration');
   }
 }
 

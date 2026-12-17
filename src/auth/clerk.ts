@@ -119,7 +119,8 @@ export async function initClerk(): Promise<ClerkInstance | null> {
           _signInResolve = null;
         }
       } else {
-        // User signed out — notify extension to clear auth state
+        // User signed out — notify the extension to clear its auth state and
+        // cached snapshot. main.ts removes the cached library from the page.
         const msg: BridgeMsgDisconnect = { type: 'BB_EXT_DISCONNECT', v: BRIDGE_VERSION };
         window.postMessage(msg, window.location.origin);
       }
@@ -203,6 +204,14 @@ function monitorAvatarImage(container: HTMLElement, mount: HTMLElement): void {
   syncFallback();
 }
 
+// --- Account lifecycle hook (wired by main.ts) ---
+let _localModeChosenHandler: (() => void) | null = null;
+
+/** Called when the user picks "Use locally instead" on the sign-in overlay. */
+export function onLocalModeChosen(handler: () => void): void {
+  _localModeChosenHandler = handler;
+}
+
 // Resolvers for sign-in completion (used by triggerSignIn)
 let _signInResolve: ((signedIn: boolean) => void) | null = null;
 let _escapeKeyHandler: ((e: KeyboardEvent) => void) | null = null;
@@ -211,6 +220,7 @@ function dismissSignInOverlay(): void {
   // Only act if the overlay is actually showing
   if (!document.getElementById('auth-overlay')) return;
   setAppMode('local');
+  _localModeChosenHandler?.();
   removeSignInOverlay();
   if (_signInResolve) {
     _signInResolve(false);

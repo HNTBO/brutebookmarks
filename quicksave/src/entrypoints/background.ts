@@ -165,7 +165,12 @@ export default defineBackground(() => {
       }
 
       if (message.type === 'BB_DISCONNECT') {
-        clearToken().then(() => {
+        // Signing out removes the account's data too: the token and the New
+        // Tab fallback snapshot of the library (harmless when absent).
+        Promise.all([
+          clearToken(),
+          browser.storage.local.remove('bb_ntp_fallback_snapshot'),
+        ]).then(() => {
           sendResponse({ success: true });
         });
         return true;

@@ -17,11 +17,11 @@ import { initUploadArea, useFavicon, toggleIconSearch, searchIcons, toggleEmojiS
 import { toggleTheme, syncThemeUI, applyTheme, randomizeAccentHue } from './features/theme';
 import { undo, redo, setAfterUndoRedoCallback, runInUndoGroup } from './features/undo';
 import { updateCardSize, updatePageWidth, syncPreferencesUI, getCardSize, getPageWidth, applyPreferences, collectPreferences, flushSyncToConvex, cycleBarscale, toggleWireframe, randomizeBarscale, randomizeWireframe, randomizeXY, getWireframe, initBarscaleAndWireframe, getEasterEggs } from './features/preferences';
-import { initClerk, getAuthToken, initExtensionBridge, triggerSignIn } from './auth/clerk';
+import { initClerk, getAuthToken, initExtensionBridge, triggerSignIn, getCurrentUser, onLocalModeChosen } from './auth/clerk';
 import { initConvexClient, setConvexAuth, getConvexClient } from './data/convex-client';
 import { getAppMode, setAppMode } from './data/local-storage';
 import { showWelcomeGate, hideWelcomeGate } from './components/welcome-gate';
-import { seedLocalDefaults } from './data/store';
+import { seedLocalDefaults, clearSyncCache, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner } from './data/store';
 import { ackLocalQuickSaves, initExtensionDetection, onExtensionInstalled, onLocalQuickSave, requestExtensionLocalData, requestLocalQuickSaves, syncExtensionLocalSnapshot } from './utils/extension-bridge';
 import type { BridgeLocalQuickSave, BridgeLocalSnapshot } from './shared/bridge-types';
 import { api } from '../convex/_generated/api';
@@ -70,6 +70,12 @@ onLocalQuickSave((save) => {
 window.addEventListener('hashchange', () => {
   if (!appDataInitialized) return;
   void importLocalQuickSaveFromHash();
+});
+
+// "Use locally instead" brings back this device's own local library, never
+// a cached account library.
+onLocalModeChosen(() => {
+  restoreLocalLibrary();
 });
 
 // Render the HTML shell
@@ -729,8 +735,19 @@ async function init(): Promise<void> {
   initClerk().then((clerk) => {
     if (!clerk) return;
 
-    const startConvex = () => {
+    // Account data leaves this browser when nobody is signed in: at load (a
+    // previous session ended) and on sign-out. Device data stays.
+    if (!clerk.user) clearSyncCache();
+    let hadUser = !!clerk.user;
+    clerk.addListener(({ user }) => {
+      if (hadUser && !user && getAppMode() === 'sync') clearSyncCache();
+      hadUser = !!user;
+    });
+
+    const startConvex = (userId: string) => {
       if (getConvexClient()) return; // Already initialized
+      // Drops a cache written for another account before anything uses it.
+      setCacheOwner(userId);
       const convexClient = initConvexClient();
       if (convexClient) {
         setConvexAuth(() => getAuthToken({ template: 'convex' }));
@@ -742,13 +759,13 @@ async function init(): Promise<void> {
 
     if (clerk.user) {
       // Already signed in — activate immediately
-      startConvex();
+      startConvex(clerk.user.id);
     } else {
       // Not signed in — wait for sign-in via overlay
       const unsub = clerk.addListener(({ user }) => {
         if (user && getAppMode() === 'sync') {
           unsub?.();
-          startConvex();
+          startConvex(user.id);
         }
       });
     }
@@ -760,14 +777,21 @@ async function init(): Promise<void> {
  * Called from settings modal when a local user wants to sign up.
  */
 export async function upgradeToSync(): Promise<void> {
+  // Keep the local library under its own key: the account's cache takes over
+  // speedDialData, and rebuild() offers to add the local bookmarks.
+  setAsideLocalLibrary();
   setAppMode('sync');
 
   const signedIn = await triggerSignIn();
   if (!signedIn) {
     // User abandoned sign-in — revert to local
     setAppMode('local');
+    restoreLocalLibrary();
     return;
   }
+
+  const userId = getCurrentUser()?.id;
+  if (userId) setCacheOwner(userId);
 
   // Wire Convex
   const convexClient = initConvexClient();
