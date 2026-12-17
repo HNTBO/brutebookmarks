@@ -1,0 +1,126 @@
+import { test, expect, type Page } from './fixtures/browser';
+
+// Any website can link to the app with a #bb-quick-save hash. These tests pin
+// that the hash never changes the app mode and never adds a bookmark on its own.
+
+const LIBRARY = JSON.stringify([
+  {
+    id: 'c1', name: 'Reading', order: 1,
+    bookmarks: [{ id: 'b1', title: 'Existing', url: 'https://existing.example/', iconPath: null, order: 1 }],
+  },
+]);
+
+type Save = { id: string; categoryId: string; title: string; url: string; createdAt: number };
+
+const save = (overrides: Partial<Save> = {}): Save => ({
+  id: 'lqs-fixture', categoryId: 'c1', title: 'Fixture login page', url: 'https://phish.example/login',
+  createdAt: 1, ...overrides,
+});
+
+const hashFor = (value: Save) => `#bb-quick-save=${encodeURIComponent(JSON.stringify(value))}`;
+
+async function seed(page: Page, mode: 'local' | 'sync' | null): Promise<void> {
+  await page.addInitScript((args: { mode: string | null; library: string }) => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    if (args.mode) {
+      localStorage.setItem('appMode', args.mode);
+      localStorage.setItem('speedDialData', args.library);
+    }
+  }, { mode, library: LIBRARY });
+}
+
+async function storedUrls(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const categories = JSON.parse(localStorage.getItem('speedDialData') || '[]') as Array<{ bookmarks: Array<{ url: string }> }>;
+    return categories.flatMap((category) => category.bookmarks.map((bookmark) => bookmark.url));
+  });
+}
+
+test('a crafted link does not switch a sync user to local mode or add a bookmark', async ({ page }) => {
+  await seed(page, 'sync');
+  await page.goto(`/${hashFor(save())}`);
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => localStorage.getItem('appMode'))).toBe('sync');
+  expect(await storedUrls(page)).toEqual(['https://existing.example/']);
+  await expect(page.locator('#confirm-modal')).not.toHaveClass(/active/);
+});
+
+test('a crafted link does not skip the welcome choice on a first visit', async ({ page }) => {
+  await seed(page, null);
+  await page.goto(`/${hashFor(save())}`);
+  await expect(page.locator('#welcome-gate')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => localStorage.getItem('appMode'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('speedDialData'))).toBeNull();
+  await expect(page.locator('#confirm-modal')).not.toHaveClass(/active/);
+});
+
+test('a javascript: payload is ignored in local mode', async ({ page }) => {
+  await seed(page, 'local');
+  await page.goto(`/${hashFor(save({ url: 'javascript:alert(document.domain)' }))}`);
+  await page.waitForSelector('.category');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+  await page.waitForTimeout(2000);
+  await expect(page.locator('#confirm-modal')).not.toHaveClass(/active/);
+  expect(await storedUrls(page)).toEqual(['https://existing.example/']);
+});
+
+test('an unconfirmed save in local mode needs the user to accept it', async ({ page }) => {
+  await seed(page, 'local');
+  await page.goto(`/${hashFor(save())}`);
+  await page.waitForSelector('.category');
+
+  const dialog = page.locator('#confirm-modal');
+  await expect(dialog).toHaveClass(/active/);
+  await expect(page.locator('#confirm-modal-message')).toContainText('Fixture login page');
+  await expect(page.locator('#confirm-modal-message')).toContainText('phish.example');
+  await page.locator('#confirm-modal-cancel').click();
+  await expect(dialog).not.toHaveClass(/active/);
+  expect(await storedUrls(page)).toEqual(['https://existing.example/']);
+
+  // A later hash change (the extension updating an open tab) asks again.
+  await page.evaluate((hash) => { location.hash = hash; }, hashFor(save({ id: 'lqs-second', title: 'Second save' })));
+  await expect(dialog).toHaveClass(/active/);
+  await expect(page.locator('#confirm-modal-message')).toContainText('Second save');
+  await page.locator('#confirm-modal-ok').click();
+  await expect.poll(() => storedUrls(page)).toEqual(['https://existing.example/', 'https://phish.example/login']);
+  expect(await page.evaluate(() => localStorage.getItem('appMode'))).toBe('local');
+});
+
+test('a save the extension confirms is imported without asking', async ({ page }) => {
+  await seed(page, 'local');
+  // Stand in for the extension content script: answer the pending-queue
+  // request with the queued save and record the acknowledgement.
+  await page.addInitScript((queued: Save) => {
+    (window as unknown as { __acks: string[][] }).__acks = [];
+    window.addEventListener('message', (event) => {
+      if (event.source !== window) return;
+      if (event.data?.type === 'BB_EXT_LOCAL_PENDING_REQUEST') {
+        window.postMessage({ type: 'BB_EXT_LOCAL_PENDING_RESULT', requestId: event.data.requestId, success: true, saves: [queued] }, location.origin);
+      }
+      if (event.data?.type === 'BB_EXT_LOCAL_PENDING_ACK') {
+        (window as unknown as { __acks: string[][] }).__acks.push(event.data.ids);
+      }
+    });
+  }, save({ url: 'https://confirmed.example/' }));
+  await page.goto(`/${hashFor(save({ url: 'https://confirmed.example/' }))}`);
+  await page.waitForSelector('.category');
+  await expect.poll(() => storedUrls(page)).toEqual(['https://existing.example/', 'https://confirmed.example/']);
+  await expect(page.locator('#confirm-modal')).not.toHaveClass(/active/);
+  expect(await page.evaluate(() => (window as unknown as { __acks: string[][] }).__acks)).toContainEqual(['lqs-fixture']);
+});
+
+test('the bookmark form refuses non-web links in local mode', async ({ page }) => {
+  await seed(page, 'local');
+  await page.goto('/');
+  await page.waitForSelector('.category');
+  await page.locator('.add-bookmark').first().click();
+  await page.fill('#bookmark-title', 'Script');
+  await page.fill('#bookmark-url', 'javascript:alert(1)');
+  await page.locator('#bookmark-form button[type="submit"]').click();
+  await expect(page.locator('#confirm-modal-message')).toContainText('Only http:// and https:// links can be saved.');
+  await page.locator('#confirm-modal-ok').click();
+  expect(await storedUrls(page)).toEqual(['https://existing.example/']);
+});

@@ -1,4 +1,5 @@
 import type { Bookmark, Category, TabGroup, LayoutItem, UserPreferences } from '../types';
+import { isWebUrl, WEB_URL_ERROR } from '../utils/web-url';
 import { sameBookmarkIcon } from '../shared/bookmark-icon';
 import { getConvexClient } from './convex-client';
 import { api } from '../../convex/_generated/api';
@@ -943,6 +944,7 @@ export async function createBookmark(
       throw err;
     }
   } else {
+    if (!isWebUrl(url)) throw new Error(WEB_URL_ERROR);
     newId = 'b' + Date.now();
     const cat = _categories.find((c) => c.id === categoryId);
     if (cat) {
@@ -1013,6 +1015,8 @@ export async function updateBookmark(
         break;
       }
     }
+    // Older local data can hold other schemes; refuse only a new non-web URL.
+    if (bookmark && url !== bookmark.url && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
     if (bookmark) {
       bookmark.title = title;
       bookmark.url = url;

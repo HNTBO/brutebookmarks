@@ -1,4 +1,5 @@
 import { getCategories, createBookmark, updateBookmark, replaceBookmarkIcon, deleteBookmarkById, isConvexMode } from '../../data/store';
+import { isWebUrl, WEB_URL_ERROR } from '../../utils/web-url';
 import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
 import { registerModal } from '../../utils/modal-manager';
 import { cachedFavicons, discoveredIcon, loadFavicon } from '../../data/favicon-lookup';
@@ -6,7 +7,7 @@ import { getConvexClient } from '../../data/convex-client';
 import { api } from '../../../convex/_generated/api';
 import { getIconUrl } from '../../utils/icons';
 import { cancelPendingIconChoice, initLucideOption, resetIconPicker, setSelectedIconPath, getSelectedImportedFavicon, handleUrlChange, detectIconType, iconTypeLabel, setActiveIconButton } from '../icon-picker';
-import { styledConfirm } from './confirm-modal';
+import { styledAlert, styledConfirm } from './confirm-modal';
 import { getAutofillUrl } from '../../features/preferences';
 import { escapeHtml } from '../../utils/escape-html';
 
@@ -146,6 +147,11 @@ async function saveBookmark(event: Event): Promise<void> {
   const originalCategoryId = (document.getElementById('bookmark-category-id') as HTMLInputElement).value;
   const selectedCategoryId = (document.getElementById('bookmark-category-select') as HTMLSelectElement).value;
   const iconPath = (document.getElementById('bookmark-icon-path') as HTMLInputElement).value || null;
+
+  if (!isWebUrl(url)) {
+    await styledAlert(WEB_URL_ERROR, 'Unsupported link');
+    return;
+  }
 
   if (editingBookmarkId) {
     const movedCategory = selectedCategoryId !== originalCategoryId ? selectedCategoryId : undefined;
