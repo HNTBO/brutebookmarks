@@ -51,6 +51,9 @@ async function thumbBrightness(page: Page): Promise<number> {
   }, { b64: data, x: 92 + Math.floor(width / 2) });
 }
 
+const revealFlag = (page: Page) => page.evaluate(() =>
+  getComputedStyle(document.documentElement).getPropertyValue('--scrollbar-revealed').trim());
+
 test('page scrollbar appears only while hovering the right edge', async ({ page }) => {
   await setup(page);
   const widths = () => page.evaluate(() => ({
@@ -70,11 +73,14 @@ test('page scrollbar appears only while hovering the right edge', async ({ page 
   await page.mouse.move(1280 - 3, 250);
   await expect(html).toHaveClass(/scrollbar-revealed/);
   await expect.poll(() => thumbBrightness(page)).toBeGreaterThan(hidden + 30);
+  // A real style change on <html> is what makes Chromium repaint the thumb.
+  expect(await revealFlag(page)).toBe('1');
   expect((await widths()).scrollbar).toBe(before.scrollbar);
 
   await page.mouse.move(640, 250);
   await expect(html).not.toHaveClass(/scrollbar-revealed/);
   await expect.poll(() => thumbBrightness(page)).toBe(hidden);
+  expect(await revealFlag(page)).toBe('0');
 });
 
 /** Left edge of the page scrollbar, in CSS pixels. */
