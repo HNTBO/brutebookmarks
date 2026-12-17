@@ -17,7 +17,7 @@ import { initUploadArea, useFavicon, toggleIconSearch, searchIcons, toggleEmojiS
 import { toggleTheme, syncThemeUI, applyTheme, randomizeAccentHue } from './features/theme';
 import { undo, redo, setAfterUndoRedoCallback, runInUndoGroup } from './features/undo';
 import { updateCardSize, updatePageWidth, syncPreferencesUI, getCardSize, getPageWidth, applyPreferences, collectPreferences, flushSyncToConvex, cycleBarscale, toggleWireframe, randomizeBarscale, randomizeWireframe, randomizeXY, getWireframe, initBarscaleAndWireframe, getEasterEggs } from './features/preferences';
-import { initClerk, getAuthToken, initExtensionBridge, triggerSignIn, getCurrentUser, onLocalModeChosen } from './auth/clerk';
+import { initClerk, getAuthToken, initExtensionBridge, triggerSignIn, getClerkInstance, onLocalModeChosen } from './auth/clerk';
 import { initConvexClient, setConvexAuth, getConvexClient } from './data/convex-client';
 import { getAppMode, setAppMode } from './data/local-storage';
 import { showWelcomeGate, hideWelcomeGate } from './components/welcome-gate';
@@ -735,19 +735,15 @@ async function init(): Promise<void> {
   initClerk().then((clerk) => {
     if (!clerk) return;
 
-    // Account data leaves this browser when nobody is signed in: at load (a
-    // previous session ended) and on sign-out. Device data stays.
+    // Account data leaves this browser when nobody is signed in at load (a
+    // previous session ended). Later sign-outs and switches: watchAccount.
     if (!clerk.user) clearSyncCache();
-    let hadUser = !!clerk.user;
-    clerk.addListener(({ user }) => {
-      if (hadUser && !user && getAppMode() === 'sync') clearSyncCache();
-      hadUser = !!user;
-    });
+    watchAccount(clerk);
 
     const startConvex = (userId: string) => {
-      if (getConvexClient()) return; // Already initialized
       // Drops a cache written for another account before anything uses it.
       setCacheOwner(userId);
+      if (getConvexClient()) return; // Already initialized
       const convexClient = initConvexClient();
       if (convexClient) {
         setConvexAuth(() => getAuthToken({ template: 'convex' }));
@@ -772,6 +768,30 @@ async function init(): Promise<void> {
   });
 }
 
+type ClerkLike = NonNullable<ReturnType<typeof getClerkInstance>>;
+let accountWatchInstalled = false;
+
+/**
+ * Keep the cached account library tied to the signed-in account for the life
+ * of the page. Signing out removes it at once; switching to another account
+ * removes it and reloads, so nothing of the previous account stays on screen
+ * or in Convex subscriptions.
+ */
+function watchAccount(clerk: ClerkLike): void {
+  if (accountWatchInstalled) return;
+  accountWatchInstalled = true;
+  let currentUserId: string | null = clerk.user?.id ?? null;
+  clerk.addListener(({ user }) => {
+    const nextUserId = user?.id ?? null;
+    if (nextUserId === currentUserId) return;
+    const previousUserId = currentUserId;
+    currentUserId = nextUserId;
+    if (getAppMode() !== 'sync' || !previousUserId) return;
+    clearSyncCache();
+    if (nextUserId) window.location.reload();
+  });
+}
+
 /**
  * Upgrade from local mode to sync mode.
  * Called from settings modal when a local user wants to sign up.
@@ -790,8 +810,9 @@ export async function upgradeToSync(): Promise<void> {
     return;
   }
 
-  const userId = getCurrentUser()?.id;
-  if (userId) setCacheOwner(userId);
+  const clerk = getClerkInstance();
+  if (clerk?.user) setCacheOwner(clerk.user.id);
+  if (clerk) watchAccount(clerk);
 
   // Wire Convex
   const convexClient = initConvexClient();

@@ -278,10 +278,22 @@ export async function triggerSignIn(): Promise<boolean> {
   // Already signed in
   if (clerk?.user) return true;
 
-  // Clerk not loaded yet — init it first
+  // Clerk not loaded yet — init it first. When nobody is signed in, initClerk
+  // shows the sign-in overlay; wait for a sign-in or "Use locally instead"
+  // instead of reporting the open overlay as an abandoned sign-in.
   if (!clerk) {
     const result = await initClerk();
-    return !!result?.user;
+    if (!result) return false;
+    if (result.user) return true;
+    return new Promise<boolean>((resolve) => {
+      _signInResolve = resolve;
+      const unsubscribe = result.addListener(({ user }) => {
+        if (!user || _signInResolve !== resolve) return;
+        _signInResolve = null;
+        unsubscribe?.();
+        resolve(true);
+      });
+    });
   }
 
   // Clerk loaded but user not signed in — show overlay and wait
