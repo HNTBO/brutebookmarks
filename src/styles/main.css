@@ -2533,3 +2533,19 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
         margin-bottom: 36px;
     }
 }
+
+/* Reduced motion (#66): no slides, pulses, smooth scrolling or hover tilts. */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

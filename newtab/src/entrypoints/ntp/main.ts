@@ -487,10 +487,17 @@ function renderBookmarks(): void {
     const card = document.createElement('a');
     card.className = 'bookmark-card';
     card.href = bookmark.url;
-    card.innerHTML = `
-      <img class="bookmark-icon" src="${escapeHtml(getIconUrl(bookmark))}" alt="" draggable="false">
-      <span class="bookmark-title">${escapeHtml(bookmark.title)}</span>
-    `;
+    // Built with DOM properties, not HTML strings (#63): escapeHtml doesn't
+    // escape quotes, so an icon path could break out of the src attribute.
+    const icon = document.createElement('img');
+    icon.className = 'bookmark-icon';
+    icon.src = getIconUrl(bookmark);
+    icon.alt = '';
+    icon.draggable = false;
+    const title = document.createElement('span');
+    title.className = 'bookmark-title';
+    title.textContent = bookmark.title;
+    card.append(icon, title);
     bookmarkGrid.appendChild(card);
   }
 }
@@ -550,7 +557,8 @@ function hideStatus(): void {
 
 async function openApp(): Promise<void> {
   const url = await getAppUrl();
-  await browser.storage.local.set({ [LAST_SUCCESS_KEY]: Date.now() });
+  // No success mark here (#63): clicking doesn't prove the app is reachable,
+  // and a false mark would skip the offline fallback for five minutes.
   window.location.replace(url);
 }
 
