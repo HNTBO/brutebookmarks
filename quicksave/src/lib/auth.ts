@@ -17,6 +17,9 @@ export async function getStoredToken(): Promise<string | null> {
 
 export async function storeToken(token: string): Promise<void> {
   await browser.storage.local.set({ [TOKEN_KEY]: token });
+  // Signed in (relayed by the website or refreshed by Chromium): the old
+  // local-mode snapshot is stale and must not drive a Quick Save fallback (#50).
+  await browser.storage.local.remove('bb_local_quick_save_snapshot');
 }
 
 export async function clearToken(): Promise<void> {
@@ -58,7 +61,9 @@ function expectedIssuer(): string | null {
  * issuer, was issued by it. Used to vet tokens relayed by the website.
  */
 export function isAcceptableAppToken(token: unknown): token is string {
-  if (typeof token !== 'string' || token.length > 16384 || !isConnected(token)) return false;
+  if (typeof token !== 'string' || token.length > 16384) return false;
+  // Three non-empty base64url segments: header, payload, signature.
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token) || !isConnected(token)) return false;
   const issuer = expectedIssuer();
   if (!issuer) return true;
   try {

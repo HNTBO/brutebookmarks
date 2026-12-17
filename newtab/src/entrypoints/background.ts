@@ -167,10 +167,7 @@ export default defineBackground(() => {
           sendResponse({ success: false, error: 'Rejected token' });
           return false;
         }
-        storeToken(message.token).then(async () => {
-          // A signed-in token makes the old local-mode snapshot stale: the
-          // Quick Save popup must not fall back to it (#50).
-          await browser.storage.local.remove('bb_local_quick_save_snapshot');
+        storeToken(message.token).then(() => {
           sendResponse({ success: true });
         });
         return true; // async response

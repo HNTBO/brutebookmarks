@@ -25,6 +25,7 @@ describe('isAcceptableAppToken (#49)', () => {
     ['an expired token', jwt({ iss: 'https://clerk.brutebookmarks.com', exp: 1 })],
     ['no expiry', jwt({ iss: 'https://clerk.brutebookmarks.com' })],
     ['not a JWT', 'planted-token'],
+    ['empty header and signature', `.${Buffer.from(JSON.stringify({ iss: 'https://clerk.brutebookmarks.com', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.`],
     ['a non-string', 42],
   ])('refuses %s', async (_label, token) => {
     vi.stubEnv('VITE_CLERK_FRONTEND_API', 'https://clerk.brutebookmarks.com');
