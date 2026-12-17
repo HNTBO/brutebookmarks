@@ -22,7 +22,7 @@ import { initConvexClient, setConvexAuth, getConvexClient } from './data/convex-
 import { getAppMode, setAppMode } from './data/local-storage';
 import { isWebUrl } from './utils/web-url';
 import { showWelcomeGate, hideWelcomeGate } from './components/welcome-gate';
-import { seedLocalDefaults } from './data/store';
+import { seedLocalDefaults, LOCAL_LIBRARY_STORAGE_KEYS, reloadLocalLibraryFromStorage } from './data/store';
 import { ackLocalQuickSaves, initExtensionDetection, onExtensionInstalled, onLocalQuickSave, requestExtensionLocalData, requestLocalQuickSaves, syncExtensionLocalSnapshot } from './utils/extension-bridge';
 import type { BridgeLocalQuickSave, BridgeLocalSnapshot } from './shared/bridge-types';
 import { api } from '../convex/_generated/api';
@@ -69,6 +69,14 @@ onLocalQuickSave(() => {
 window.addEventListener('hashchange', () => {
   if (!appDataInitialized) return;
   void handleLocalQuickSaveHash();
+});
+
+// Local mode with the app open in two tabs: follow the other tab's saves
+// (#54). The storage event only fires in the tabs that didn't write.
+window.addEventListener('storage', (event) => {
+  if (getAppMode() !== 'local') return;
+  if (event.key !== null && !LOCAL_LIBRARY_STORAGE_KEYS.includes(event.key)) return;
+  reloadLocalLibraryFromStorage();
 });
 
 // Render the HTML shell

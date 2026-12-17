@@ -386,6 +386,40 @@ function dedupeLocalTabGroups(): boolean {
   return changed;
 }
 
+/** Storage keys of the local library, for cross-tab change detection. */
+export const LOCAL_LIBRARY_STORAGE_KEYS: readonly string[] = [SPEED_DIAL_DATA_KEY, SPEED_DIAL_GROUPS_KEY];
+
+/**
+ * Another tab saved the local library (#54). Each tab keeps a full copy in
+ * memory and saves the whole library, so without this the next save here
+ * would silently drop the other tab's changes. Load what was saved instead,
+ * and drop this tab's own pending deferred write, which is now older.
+ */
+export function reloadLocalLibraryFromStorage(): void {
+  if (_convexActive) return;
+  if (_deferredLocalSaveTimer) {
+    clearTimeout(_deferredLocalSaveTimer);
+    _deferredLocalSaveTimer = null;
+  }
+  const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+  try {
+    const parsed = savedData ? JSON.parse(savedData) : [];
+    if (Array.isArray(parsed)) _categories = parsed;
+  } catch {
+    return; // A half-written value: wait for the next event.
+  }
+  lastLibrarySnapshot = savedData;
+  try {
+    const groups = JSON.parse(localStorage.getItem(SPEED_DIAL_GROUPS_KEY) || '[]');
+    if (Array.isArray(groups)) _localTabGroups = groups;
+  } catch {
+    // Keep the groups in memory.
+  }
+  _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
+  rebuildLocalLayout();
+  rerender();
+}
+
 export async function initializeData(): Promise<void> {
   const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
   lastLibrarySnapshot = savedData;
