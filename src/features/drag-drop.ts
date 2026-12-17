@@ -904,68 +904,7 @@ class DragController {
       targetIndex = idx === -1 ? items.length : idx + 1;
     }
 
-    const sourceIndex = items.findIndex((item) => {
-      const id = item.type === 'category' ? item.category.id : item.group.id;
-      return id === layoutData.id;
-    });
-
-    // Category nested inside a tab group — ungroup with positioned order
-    if (sourceIndex === -1 && layoutData.kind === 'category') {
-      if (!isConvexMode()) {
-        moveLocalCategoryToLayout(layoutData.id, targetIndex);
-        return;
-      }
-
-      const orderList = items.map((item) =>
-        item.type === 'category' ? (item.category.order ?? 0) : item.group.order
-      );
-      const prev = targetIndex > 0 ? orderList[targetIndex - 1] : 0;
-      const next = targetIndex < orderList.length ? orderList[targetIndex] : prev + 2;
-      const newOrder = (prev + next) / 2;
-      safeMutation(setCategoryGroup(layoutData.id, null, newOrder));
-      return;
-    }
-    if (sourceIndex === -1) return;
-
-    const adjustedTarget = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex;
-    if (sourceIndex === adjustedTarget) return;
-
-    if (!isConvexMode()) {
-      reorderLocalLayoutItem(layoutData.kind, layoutData.id, adjustedTarget);
-      if (!isUndoing()) {
-        const itemId = layoutData.id;
-        const itemType = layoutData.kind;
-        pushUndo({
-          undo: () => reorderLocalLayoutItem(itemType, itemId, sourceIndex),
-          redo: () => reorderLocalLayoutItem(itemType, itemId, adjustedTarget),
-        });
-      }
-      return;
-    }
-
-    const orderList = items.map((item) =>
-      item.type === 'category' ? (item.category.order ?? 0) : item.group.order
-    );
-
-    const withoutDragged = orderList.filter((_, i) => i !== sourceIndex);
-    const prev = adjustedTarget > 0 ? withoutDragged[adjustedTarget - 1] : 0;
-    const next = adjustedTarget < withoutDragged.length ? withoutDragged[adjustedTarget] : prev + 2;
-    const newOrder = (prev + next) / 2;
-
-    const oldOrder = orderList[sourceIndex];
-    if (layoutData.kind === 'category') {
-      safeMutation(reorderCategory(layoutData.id, newOrder));
-    } else {
-      safeMutation(reorderTabGroup(layoutData.id, newOrder));
-    }
-    if (!isUndoing()) {
-      const itemId = layoutData.id;
-      const itemType = layoutData.kind;
-      pushUndo({
-        undo: () => { if (itemType === 'category') reorderCategory(itemId, oldOrder); else reorderTabGroup(itemId, oldOrder); },
-        redo: () => { if (itemType === 'category') reorderCategory(itemId, newOrder); else reorderTabGroup(itemId, newOrder); },
-      });
-    }
+    applyLayoutReorder(layoutData, targetIndex);
   }
 
   // -------------------------------------------------------------------
@@ -1193,6 +1132,110 @@ function performBookmarkDrop(
       }
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Layout reorder (shared by pointer drops and keyboard moves)
+// ---------------------------------------------------------------------------
+
+/**
+ * Move a category or tab group to `targetIndex` in the top-level layout (an
+ * insertion index counted before removing the item), with undo, in both
+ * local and sync mode.
+ */
+function applyLayoutReorder(layoutData: LayoutDragData, targetIndex: number): void {
+  const items = getLayoutItems();
+  const sourceIndex = items.findIndex((item) => {
+    const id = item.type === 'category' ? item.category.id : item.group.id;
+    return id === layoutData.id;
+  });
+
+  // Category nested inside a tab group — ungroup with positioned order
+  if (sourceIndex === -1 && layoutData.kind === 'category') {
+    if (!isConvexMode()) {
+      moveLocalCategoryToLayout(layoutData.id, targetIndex);
+      return;
+    }
+
+    const orderList = items.map((item) =>
+      item.type === 'category' ? (item.category.order ?? 0) : item.group.order
+    );
+    const prev = targetIndex > 0 ? orderList[targetIndex - 1] : 0;
+    const next = targetIndex < orderList.length ? orderList[targetIndex] : prev + 2;
+    const newOrder = (prev + next) / 2;
+    safeMutation(setCategoryGroup(layoutData.id, null, newOrder));
+    return;
+  }
+  if (sourceIndex === -1) return;
+
+  const adjustedTarget = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex;
+  if (sourceIndex === adjustedTarget) return;
+
+  if (!isConvexMode()) {
+    reorderLocalLayoutItem(layoutData.kind, layoutData.id, adjustedTarget);
+    if (!isUndoing()) {
+      const itemId = layoutData.id;
+      const itemType = layoutData.kind;
+      pushUndo({
+        undo: () => reorderLocalLayoutItem(itemType, itemId, sourceIndex),
+        redo: () => reorderLocalLayoutItem(itemType, itemId, adjustedTarget),
+      });
+    }
+    return;
+  }
+
+  const orderList = items.map((item) =>
+    item.type === 'category' ? (item.category.order ?? 0) : item.group.order
+  );
+
+  const withoutDragged = orderList.filter((_, i) => i !== sourceIndex);
+  const prev = adjustedTarget > 0 ? withoutDragged[adjustedTarget - 1] : 0;
+  const next = adjustedTarget < withoutDragged.length ? withoutDragged[adjustedTarget] : prev + 2;
+  const newOrder = (prev + next) / 2;
+
+  const oldOrder = orderList[sourceIndex];
+  if (layoutData.kind === 'category') {
+    safeMutation(reorderCategory(layoutData.id, newOrder));
+  } else {
+    safeMutation(reorderTabGroup(layoutData.id, newOrder));
+  }
+  if (!isUndoing()) {
+    const itemId = layoutData.id;
+    const itemType = layoutData.kind;
+    pushUndo({
+      undo: () => { if (itemType === 'category') reorderCategory(itemId, oldOrder); else reorderTabGroup(itemId, oldOrder); },
+      redo: () => { if (itemType === 'category') reorderCategory(itemId, newOrder); else reorderTabGroup(itemId, newOrder); },
+    });
+  }
+}
+
+/**
+ * Keyboard reorder for a top-level category or tab group: one place earlier
+ * (delta -1) or later (delta 1). Returns false when it can't move.
+ */
+export function moveLayoutItemByKeyboard(kind: 'category' | 'tabGroup', id: string, delta: -1 | 1): boolean {
+  const items = getLayoutItems();
+  const sourceIndex = items.findIndex((item) => (item.type === 'category' ? item.category.id : item.group.id) === id);
+  if (sourceIndex === -1) return false;
+  const destination = sourceIndex + delta;
+  if (destination < 0 || destination >= items.length) return false;
+  // Insertion index before removal: after the next item when moving later.
+  applyLayoutReorder({ kind, id } as LayoutDragData, delta < 0 ? destination : destination + 1);
+  return true;
+}
+
+/**
+ * Keyboard reorder for a bookmark within its category: one place earlier or
+ * later. Uses the same drop logic (sync order, local splice, undo) as a drag.
+ */
+export function moveBookmarkByKeyboard(categoryId: string, bookmarkId: string, delta: -1 | 1, renderCallback: () => void): boolean {
+  const category = getCategories().find((c) => c.id === categoryId);
+  if (!category) return false;
+  const index = category.bookmarks.findIndex((b) => b.id === bookmarkId);
+  const neighbor = category.bookmarks[index + delta];
+  if (index === -1 || !neighbor) return false;
+  performBookmarkDrop({ categoryId, bookmarkId, index }, categoryId, neighbor.id, delta < 0, renderCallback);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
