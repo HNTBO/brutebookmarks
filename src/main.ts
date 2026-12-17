@@ -12,7 +12,7 @@ import { initCategoryModal, openAddCategoryModal, openEditCategoryModal } from '
 import { initSettingsModal, openSettingsModal } from './components/modals/settings-modal';
 import { dismissTopModal } from './utils/modal-manager';
 import { initScrollbarReveal } from './features/scrollbar-reveal';
-import { initConfirmModal } from './components/modals/confirm-modal';
+import { initConfirmModal, styledConfirm } from './components/modals/confirm-modal';
 import { initUploadArea, useFavicon, toggleIconSearch, searchIcons, toggleEmojiSearch, searchEmojis, activateCustomUploadMode } from './components/icon-picker';
 import { toggleTheme, syncThemeUI, applyTheme, randomizeAccentHue } from './features/theme';
 import { undo, redo, setAfterUndoRedoCallback, runInUndoGroup } from './features/undo';
@@ -20,6 +20,7 @@ import { updateCardSize, updatePageWidth, syncPreferencesUI, getCardSize, getPag
 import { initClerk, getAuthToken, initExtensionBridge, triggerSignIn } from './auth/clerk';
 import { initConvexClient, setConvexAuth, getConvexClient } from './data/convex-client';
 import { getAppMode, setAppMode } from './data/local-storage';
+import { isWebUrl } from './utils/web-url';
 import { showWelcomeGate, hideWelcomeGate } from './components/welcome-gate';
 import { seedLocalDefaults } from './data/store';
 import { ackLocalQuickSaves, initExtensionDetection, onExtensionInstalled, onLocalQuickSave, requestExtensionLocalData, requestLocalQuickSaves, syncExtensionLocalSnapshot } from './utils/extension-bridge';
@@ -59,17 +60,15 @@ onExtensionInstalled(() => {
   if (!appDataInitialized) return;
   void syncLocalQuickSaveStateFromExtension();
 });
-onLocalQuickSave((save) => {
+// A "save now" message is only a hint: the save itself is read back from the
+// extension's pending queue, never taken from the message.
+onLocalQuickSave(() => {
   if (!appDataInitialized) return;
-  if (save) {
-    void importLocalQuickSaves([save], { forceLocalFallback: true });
-    return;
-  }
   void importPendingLocalQuickSaves();
 });
 window.addEventListener('hashchange', () => {
   if (!appDataInitialized) return;
-  void importLocalQuickSaveFromHash();
+  void handleLocalQuickSaveHash();
 });
 
 // Render the HTML shell
@@ -154,16 +153,6 @@ document.getElementById('use-emoji-btn')!.addEventListener('click', toggleEmojiS
 document.getElementById('upload-custom-btn')!.addEventListener('click', activateCustomUploadMode);
 document.getElementById('icon-search-btn')!.addEventListener('click', searchIcons);
 document.getElementById('emoji-search-query')!.addEventListener('input', searchEmojis);
-// Wikimedia and emoji results are role="button" divs: Enter and Space pick them.
-for (const id of ['icon-results', 'emoji-results']) {
-  document.getElementById(id)!.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    const result = (e.target as HTMLElement).closest<HTMLElement>('.icon-result');
-    if (!result || result !== e.target) return;
-    e.preventDefault();
-    result.click();
-  });
-}
 
 // Delegate click events from dynamically rendered content
 document.getElementById('categories-container')!.addEventListener('click', (e) => {
@@ -213,15 +202,6 @@ document.getElementById('categories-container')!.addEventListener('click', (e) =
     }
     return;
   }
-});
-
-// The "+ Add" card is a div with role="button"; give it the keys a button has.
-document.getElementById('categories-container')!.addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter' && e.key !== ' ') return;
-  const addCard = (e.target as HTMLElement).closest('[data-action="add-bookmark"]') as HTMLElement | null;
-  if (!addCard || addCard !== e.target) return;
-  e.preventDefault();
-  openAddBookmarkModal(addCard.dataset.categoryId!);
 });
 
 function syncControlAddMode(active: boolean): void {
@@ -423,23 +403,10 @@ function wireAvatarSignIn(): void {
     const el = document.getElementById(id);
     if (!el) continue;
     el.style.cursor = 'pointer';
-    // In local mode the avatar is a sign-in button; make it one for keyboards.
-    el.tabIndex = 0;
-    el.setAttribute('role', 'button');
-    el.setAttribute('aria-label', 'Sign in to sync across devices');
-    const start = () => {
+    el.addEventListener('click', () => {
       if (getAppMode() !== 'local') return;
       if (document.getElementById('auth-overlay')) return;
       upgradeToSync();
-    };
-    el.addEventListener('click', start);
-    el.addEventListener('keydown', (e) => {
-      // Only the wrapper itself: once Clerk's own button is mounted inside it
-      // (after signing in), its key presses must reach that button.
-      if (e.target !== el || getAppMode() !== 'local') return;
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      e.preventDefault();
-      start();
     });
   }
 }
@@ -502,7 +469,17 @@ function publishLocalSnapshotToExtension(): void {
   syncExtensionLocalSnapshot(getCategories());
 }
 
-let localQuickSaveImportInFlight = false;
+// Applying saves to the library runs one batch at a time. Requests to the
+// extension stay outside this queue, so a slow or missing extension never
+// holds up a save the user just accepted.
+let localQuickSaveQueue: Promise<void> = Promise.resolve();
+
+function runQuickSaveTask(task: () => Promise<void>): Promise<void> {
+  const run = localQuickSaveQueue.then(task, task);
+  localQuickSaveQueue = run.catch(() => {});
+  return run;
+}
+const QUICK_SAVE_CONFIRM_TIMEOUT_MS = 1500;
 
 function readLocalQuickSaveFromHash(): BridgeLocalQuickSave | null {
   const marker = '#bb-quick-save=';
@@ -537,22 +514,24 @@ function clearLocalQuickSaveHash(): void {
   history.replaceState(null, document.title, `${window.location.pathname}${window.location.search}`);
 }
 
-function ensureLocalQuickSaveMode(options: { forceLocalFallback?: boolean } = {}): boolean {
-  if (getAppMode() === 'local') return true;
-  if (isConvexMode()) return false;
-  if (!options.forceLocalFallback) return false;
-  setAppMode('local');
-  return true;
+/**
+ * Quick Saves from the extension only ever land in an existing local library.
+ * Nothing on this path may change the app mode: any website can link to the
+ * app with a #bb-quick-save hash.
+ */
+function isLocalQuickSaveMode(): boolean {
+  return getAppMode() === 'local' && !isConvexMode();
 }
 
 async function importExtensionLocalSnapshot(snapshot: BridgeLocalSnapshot | null): Promise<void> {
-  if (!ensureLocalQuickSaveMode() || !snapshot) return;
+  if (!isLocalQuickSaveMode() || !snapshot) return;
 
   for (const snapshotCategory of snapshot.categories) {
     const category = getCategories().find((item) => item.id === snapshotCategory.id);
     if (!category) continue;
 
     for (const snapshotBookmark of snapshotCategory.bookmarks) {
+      if (!isWebUrl(snapshotBookmark.url)) continue;
       const normalizedUrl = snapshotBookmark.url.replace(/\/+$/, '').toLowerCase();
       const alreadySaved = category.bookmarks.some((bookmark) => (
         bookmark.id === snapshotBookmark.id
@@ -565,15 +544,44 @@ async function importExtensionLocalSnapshot(snapshot: BridgeLocalSnapshot | null
   }
 }
 
-async function importLocalQuickSaves(
-  saves: BridgeLocalQuickSave[],
-  options: { forceLocalFallback?: boolean } = {},
-): Promise<void> {
-  if (!ensureLocalQuickSaveMode(options) || saves.length === 0 || localQuickSaveImportInFlight) return;
-  localQuickSaveImportInFlight = true;
+/** Quick Save IDs applied in this page session. */
+const importedQuickSaveIds = new Set<string>();
+
+/**
+ * Compare links the way browsers do: scheme and host are case-insensitive,
+ * the path, query and fragment are not (hash-routed apps and anchors are
+ * distinct pages). Trailing slashes on the path are ignored.
+ */
+function normalizeQuickSaveUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}${parsed.hash}`;
+  } catch {
+    return url.replace(/\/+$/, '');
+  }
+}
+
+function isUrlInLibrary(url: string): boolean {
+  const normalized = normalizeQuickSaveUrl(url);
+  return getCategories().some((category) => category.bookmarks.some((bookmark) => (
+    normalizeQuickSaveUrl(bookmark.url) === normalized
+  )));
+}
+
+function importLocalQuickSaves(saves: BridgeLocalQuickSave[]): Promise<void> {
+  return runQuickSaveTask(() => applyLocalQuickSaves(saves));
+}
+
+async function applyLocalQuickSaves(saves: BridgeLocalQuickSave[]): Promise<void> {
+  if (!isLocalQuickSaveMode() || saves.length === 0) return;
   try {
     const appliedIds: string[] = [];
     for (const save of saves) {
+      if (!isWebUrl(save.url)) {
+        // Drop it from the extension queue too, so it isn't offered again.
+        appliedIds.push(save.id);
+        continue;
+      }
       const categories = getCategories();
       const category = categories.find((item) => item.id === save.categoryId)
         ?? categories.find((item) => save.categoryName && item.name === save.categoryName)
@@ -582,34 +590,61 @@ async function importLocalQuickSaves(
         console.warn('[Local Quick Save] No local category available for save', save);
         continue;
       }
-      const normalizedUrl = save.url.replace(/\/+$/, '').toLowerCase();
+      const normalizedUrl = normalizeQuickSaveUrl(save.url);
       const alreadySaved = category.bookmarks.some((bookmark) => (
-        bookmark.url.replace(/\/+$/, '').toLowerCase() === normalizedUrl
+        normalizeQuickSaveUrl(bookmark.url) === normalizedUrl
       ));
       if (!alreadySaved) {
         await createStoreBookmark(category.id, save.title, save.url, null);
       }
       appliedIds.push(save.id);
+      importedQuickSaveIds.add(save.id);
     }
 
     ackLocalQuickSaves(appliedIds);
     publishLocalSnapshotToExtension();
   } catch {
     // The extension may not be installed, or may have been reloaded.
-  } finally {
-    localQuickSaveImportInFlight = false;
   }
 }
 
-async function importLocalQuickSaveFromHash(): Promise<void> {
+/**
+ * The Quick Save popup opens or updates an app tab with #bb-quick-save=<save>
+ * after queueing the save in the extension. The hash is untrusted (any site
+ * can link here), so it only prompts the app to read the extension's queue.
+ * A save the extension doesn't confirm needs the user's explicit OK.
+ */
+async function handleLocalQuickSaveHash(): Promise<void> {
   const save = readLocalQuickSaveFromHash();
-  if (!save) return;
-  await importLocalQuickSaves([save], { forceLocalFallback: true });
   clearLocalQuickSaveHash();
+  if (!save || !isLocalQuickSaveMode() || !isWebUrl(save.url)) return;
+
+  // The extension answers within milliseconds when it is there. Without it,
+  // fall back to asking the user instead of waiting for the bridge timeout.
+  const confirmed = await withTimeout(requestLocalQuickSaves(), QUICK_SAVE_CONFIRM_TIMEOUT_MS) ?? [];
+  // Whatever the extension has queued is genuine, whether or not it matches.
+  if (confirmed.length > 0) await importLocalQuickSaves(confirmed);
+
+  // The extension's "save now" message usually imports and acknowledges the
+  // save before the hash arrives, so an empty queue is normal. Only ask about
+  // a save that hasn't already landed.
+  if (importedQuickSaveIds.has(save.id) || isUrlInLibrary(save.url)) return;
+
+  const host = new URL(save.url).host;
+  const title = save.title.trim().slice(0, 200) || host;
+  const accepted = await styledConfirm(
+    `Add "${title}" (${host}) to your bookmarks?`,
+    'Add Quick Save',
+    'Add',
+    'Ignore',
+  );
+  if (accepted && isLocalQuickSaveMode()) {
+    await importLocalQuickSaves([save]);
+  }
 }
 
 async function importPendingLocalQuickSaves(): Promise<void> {
-  if (!ensureLocalQuickSaveMode() || localQuickSaveImportInFlight) return;
+  if (!isLocalQuickSaveMode()) return;
   try {
     const saves = await requestLocalQuickSaves();
     await importLocalQuickSaves(saves);
@@ -619,16 +654,15 @@ async function importPendingLocalQuickSaves(): Promise<void> {
 }
 
 async function syncLocalQuickSaveStateFromExtension(): Promise<void> {
-  if (!ensureLocalQuickSaveMode() || localQuickSaveImportInFlight) return;
-  localQuickSaveImportInFlight = true;
+  if (!isLocalQuickSaveMode()) return;
   try {
     const { snapshot, pending } = await requestExtensionLocalData();
-    await importExtensionLocalSnapshot(snapshot);
-    localQuickSaveImportInFlight = false;
-    await importLocalQuickSaves(pending);
+    await runQuickSaveTask(async () => {
+      await importExtensionLocalSnapshot(snapshot);
+      await applyLocalQuickSaves(pending);
+    });
     publishLocalSnapshotToExtension();
   } catch {
-    localQuickSaveImportInFlight = false;
     publishLocalSnapshotToExtension();
   }
 }
@@ -695,7 +729,7 @@ async function init(): Promise<void> {
   // Load bookmarks first — don't wait for auth
   await initializeData();
   appDataInitialized = true;
-  void importLocalQuickSaveFromHash();
+  void handleLocalQuickSaveHash();
 
   // Register post-undo/redo UI sync
   setAfterUndoRedoCallback(() => {
@@ -791,18 +825,6 @@ async function init(): Promise<void> {
  * Upgrade from local mode to sync mode.
  * Called from settings modal when a local user wants to sign up.
  */
-/** After signing in, the avatar wrappers stop being local sign-in buttons. */
-function unwireAvatarSignIn(): void {
-  for (const id of ['clerk-user-button', 'mobile-avatar-btn']) {
-    const el = document.getElementById(id);
-    if (!el) continue;
-    el.removeAttribute('tabindex');
-    el.removeAttribute('role');
-    el.removeAttribute('aria-label');
-    el.style.cursor = '';
-  }
-}
-
 export async function upgradeToSync(): Promise<void> {
   setAppMode('sync');
 
@@ -812,8 +834,6 @@ export async function upgradeToSync(): Promise<void> {
     setAppMode('local');
     return;
   }
-
-  unwireAvatarSignIn();
 
   // Wire Convex
   const convexClient = initConvexClient();
