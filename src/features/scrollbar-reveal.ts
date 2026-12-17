@@ -7,6 +7,9 @@
  * thumb could stay visible after the pointer left. An element we draw
  * ourselves shows and hides immediately.
  *
+ * After the pointer leaves, the bar stays for SCROLLBAR_HIDE_DELAY_MS so it
+ * doesn't flicker when the cursor moves around the edge of the reveal zone.
+ *
  * Touch devices keep their native auto-hiding scrollbars. Without this script
  * the native scrollbar stays visible.
  */
@@ -16,6 +19,9 @@ export const SCROLLBAR_WIDTH = 8;
 
 /** Extra hover width, in CSS pixels, left of the scrollbar that also reveals it. */
 export const SCROLLBAR_REVEAL_MARGIN = 12;
+
+/** How long the bar stays after the pointer leaves the reveal zone. */
+export const SCROLLBAR_HIDE_DELAY_MS = 2000;
 
 /** Smallest thumb height, so very long pages keep a grabbable thumb. */
 export const MIN_THUMB_SIZE = 24;
@@ -65,8 +71,27 @@ export function initScrollbarReveal(): void {
   let geometry: ThumbGeometry | null = null;
   let drag: { pointerId: number; startY: number; startScroll: number } | null = null;
 
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const cancelHide = (): void => {
+    clearTimeout(hideTimer);
+    hideTimer = undefined;
+  };
+
+  const hideNow = (): void => {
+    cancelHide();
+    root.classList.remove(REVEALED_CLASS);
+  };
+
+  /** Show at once; hide only after the delay, and cancel the hide if the pointer comes back. */
   const setRevealed = (revealed: boolean): void => {
-    root.classList.toggle(REVEALED_CLASS, revealed);
+    if (revealed) {
+      cancelHide();
+      root.classList.add(REVEALED_CLASS);
+    } else if (hideTimer === undefined && root.classList.contains(REVEALED_CLASS)) {
+      // Not restarted by later moves, so the bar still hides while the pointer roams the page.
+      hideTimer = setTimeout(hideNow, SCROLLBAR_HIDE_DELAY_MS);
+    }
   };
 
   /** Reveal state for a pointer at this position; anything outside the window hides it. */
@@ -127,12 +152,13 @@ export function initScrollbarReveal(): void {
     if (!event.relatedTarget && !drag) setRevealed(false);
   });
   window.addEventListener('blur', () => {
-    if (!drag) setRevealed(false);
+    // Switching to another app: nothing to flicker, so hide straight away.
+    if (!drag) hideNow();
   });
 
   const syncAutohide = (): void => {
     root.classList.toggle(AUTOHIDE_CLASS, finePointer.matches);
-    if (!finePointer.matches) setRevealed(false);
+    if (!finePointer.matches) hideNow();
     layout();
   };
 

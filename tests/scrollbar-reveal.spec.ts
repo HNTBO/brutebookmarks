@@ -1,4 +1,5 @@
 import { test, expect, Page } from './fixtures/browser';
+import { SCROLLBAR_HIDE_DELAY_MS } from '../src/features/scrollbar-reveal';
 
 /** Enough bookmarks that the page scrolls at the test viewport height. */
 const SEED = JSON.stringify(Array.from({ length: 6 }, (_, c) => ({
@@ -60,7 +61,10 @@ const thumbCenterY = (page: Page) => page.locator('.page-scrollbar-thumb').evalu
   return Math.round(r.top + r.height / 2);
 });
 
-test('the scrollbar shows only while hovering the right edge and hides at once', async ({ page }) => {
+/** Long enough for any pending hide to have run. */
+const AFTER_DELAY = { timeout: SCROLLBAR_HIDE_DELAY_MS + 2000 };
+
+test('the scrollbar shows at once on the right edge and hides after the delay', async ({ page }) => {
   await setup(page);
   const html = page.locator('html');
   await expect(html).toHaveClass(/scrollbar-autohide/);
@@ -80,11 +84,44 @@ test('the scrollbar shows only while hovering the right edge and hides at once',
   await nextFrame(page);
   expect(await pixel(page, BAR_X, y)).toBeGreaterThan(background + 30);
 
-  // No retries: the thumb must be gone on the very next frame.
+  // Leaving starts the delay: still shown halfway through, gone once it ends.
   await page.mouse.move(PAGE_POINT.x, PAGE_POINT.y);
+  const left = Date.now();
+  await page.waitForTimeout(SCROLLBAR_HIDE_DELAY_MS / 2);
+  await nextFrame(page);
+  expect(await pixel(page, BAR_X, y)).toBeGreaterThan(background + 30);
+  await expect(html).not.toHaveClass(/scrollbar-revealed/, AFTER_DELAY);
+  expect(Date.now() - left).toBeGreaterThanOrEqual(SCROLLBAR_HIDE_DELAY_MS - 50);
   await nextFrame(page);
   expect(await pixel(page, BAR_X, y)).toBe(background);
-  await expect(html).not.toHaveClass(/scrollbar-revealed/);
+});
+
+test('coming back to the edge during the delay keeps the scrollbar shown', async ({ page }) => {
+  await setup(page);
+  const html = page.locator('html');
+
+  await page.mouse.move(BAR_X, PAGE_POINT.y);
+  await expect(html).toHaveClass(/scrollbar-revealed/);
+  await page.mouse.move(PAGE_POINT.x, PAGE_POINT.y);
+  await page.waitForTimeout(SCROLLBAR_HIDE_DELAY_MS * 0.75);
+  await page.mouse.move(BAR_X, PAGE_POINT.y);
+  // Past the end of the first delay: the return cancelled it.
+  await page.waitForTimeout(SCROLLBAR_HIDE_DELAY_MS * 0.5);
+  await expect(html).toHaveClass(/scrollbar-revealed/);
+});
+
+test('moving around the page does not keep postponing the hide', async ({ page }) => {
+  await setup(page);
+  const html = page.locator('html');
+
+  await page.mouse.move(BAR_X, PAGE_POINT.y);
+  await expect(html).toHaveClass(/scrollbar-revealed/);
+  const left = Date.now();
+  while (Date.now() - left < SCROLLBAR_HIDE_DELAY_MS + 500) {
+    await page.mouse.move(PAGE_POINT.x + Math.round(Math.random() * 200), PAGE_POINT.y);
+    await page.waitForTimeout(100);
+  }
+  await expect(html).not.toHaveClass(/scrollbar-revealed/, { timeout: 100 });
 });
 
 test('the margin beside the scrollbar reveals it, and a press there does not hold it open (#32)', async ({ page }) => {
@@ -95,7 +132,7 @@ test('the margin beside the scrollbar reveals it, and a press there does not hol
   await expect(html).toHaveClass(/scrollbar-revealed/);
   await page.mouse.down();
   await page.mouse.move(PAGE_POINT.x, PAGE_POINT.y, { steps: 4 });
-  await expect(html).not.toHaveClass(/scrollbar-revealed/);
+  await expect(html).not.toHaveClass(/scrollbar-revealed/, AFTER_DELAY);
   await page.mouse.up();
 });
 
@@ -112,7 +149,7 @@ test('dragging the thumb scrolls the page and keeps it visible until release (#3
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
 
   await page.mouse.up();
-  await expect(html).not.toHaveClass(/scrollbar-revealed/);
+  await expect(html).not.toHaveClass(/scrollbar-revealed/, AFTER_DELAY);
 });
 
 test('a click on the track pages down', async ({ page }) => {
@@ -125,13 +162,13 @@ test('a click on the track pages down', async ({ page }) => {
   expect(await thumbCenterY(page)).toBeGreaterThan(y);
 });
 
-test('losing window focus hides the scrollbar (#35)', async ({ page }) => {
+test('losing window focus hides the scrollbar at once (#35)', async ({ page }) => {
   await setup(page);
   const html = page.locator('html');
   await page.mouse.move(BAR_X, PAGE_POINT.y);
   await expect(html).toHaveClass(/scrollbar-revealed/);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await expect(html).not.toHaveClass(/scrollbar-revealed/);
+  await expect(html).not.toHaveClass(/scrollbar-revealed/, { timeout: 200 });
   await page.mouse.move(PAGE_POINT.x, PAGE_POINT.y);
   await page.mouse.move(BAR_X, PAGE_POINT.y);
   await expect(html).toHaveClass(/scrollbar-revealed/);
