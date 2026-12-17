@@ -251,8 +251,16 @@ function svglDomainMatches(icon: SvglIcon, domain: string): boolean {
   return hostnames.some((hostname) => getRegistrableDomain(hostname) === targetDomain);
 }
 
+function isSharedHostTenant(domain: string): boolean {
+  const parts = normalizeHostname(domain).split(".").filter(Boolean);
+  return parts.length > 2 && SHARED_HOST_SUFFIXES.includes(parts.slice(-2).join("."));
+}
+
 function svglTitleMatches(icon: SvglIcon, domain: string): boolean {
   if (!icon.title) return false;
+  // stripe.vercel.app is someone's project, not Stripe: only a matching
+  // brand URL may give a shared-host tenant a logo.
+  if (isSharedHostTenant(domain)) return false;
   const domainLabel = getDomainLabel(domain);
   if (!domainLabel || domainLabel.length < 3) return false;
   return normalizeBrandToken(icon.title) === domainLabel;

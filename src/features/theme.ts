@@ -92,7 +92,7 @@ export function toggleTheme(): void {
 /** Apply theme from Convex subscription — updates state + DOM + localStorage, no save back. */
 /** Only hex colours become --accent, as theme-init.js already requires (#65). */
 function validAccent(color: string | null): string | null {
-  return color && /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : null;
+  return color && /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(color) ? color : null;
 }
 
 export function applyTheme(theme: ThemeMode, accentDarkInput: string | null, accentLightInput: string | null): void {

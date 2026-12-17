@@ -39,3 +39,19 @@ describe('fetchPageTitle fallback (#64)', () => {
     expect(await run(fetchPageTitle, ctx, { url: 'http://[::1]/' })).toEqual({ title: '[::1]' });
   });
 });
+
+describe('cachedFavicons batching (#64)', () => {
+  it('asks the cache in batches of 200 distinct domains', async () => {
+    vi.resetModules();
+    const query = vi.fn(async (_ref: unknown, args: { domains: string[] }) => args.domains.map((domain) => ({ domain, iconUrl: `https://${domain}/i.png`, source: 'html-favicon' })));
+    vi.doMock('convex/browser', () => ({ ConvexHttpClient: class { query = query; } }));
+    vi.stubEnv('VITE_CONVEX_URL', 'https://fixture.convex.cloud');
+    const { cachedFavicons } = await import('../../src/data/favicon-lookup');
+    const domains = Array.from({ length: 450 }, (_, i) => `site${i}.example`);
+    const icons = await cachedFavicons([...domains, 'site0.example']);
+    expect(query.mock.calls.map(([, args]) => args.domains.length)).toEqual([200, 200, 50]);
+    expect(icons.size).toBe(450);
+    vi.unstubAllEnvs();
+    vi.doUnmock('convex/browser');
+  });
+});

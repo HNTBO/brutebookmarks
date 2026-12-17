@@ -106,7 +106,8 @@ WXT-based cross-browser extension packages (Chrome MV3, Firefox MV2). `quicksave
 ### Icon Picker
 
 The icon picker (`src/components/icon-picker.ts`) works without the old Express `/api/*` endpoints:
-- **Favicon**: sync mode calls the `favicons.resolveFavicon` Convex action; local mode reads the public favicon cache and falls back to Icon Horse.
+- **Favicon button**: sync mode calls the `favicons.resolveFavicon` Convex action; local mode asks Icon Horse directly (`localFavicon` in `src/data/favicon-lookup.ts`).
+- **Automatic favicons** (after adding a bookmark in local mode, and the local "Fetch Favicons" refresh) read the public favicon cache (`faviconCache.lookupCachedFavicons`) first, then fall back to Icon Horse.
 - **Wikimedia**: the browser queries the Wikimedia Commons API directly.
 - **Emoji**: local emoji data with Twemoji SVGs from jsDelivr.
 - **Lucide**: bundled `lucide-static` catalog (`src/components/lucide-picker.ts`).
