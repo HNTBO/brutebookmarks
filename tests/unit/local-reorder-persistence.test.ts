@@ -176,4 +176,25 @@ describe('local save failures (#53)', () => {
     await expect(store.createBookmark('c1', 'Too much', 'https://full.example/', null)).rejects.toThrow('Quota');
     expect(store.getCategories()[0].bookmarks).toEqual([]);
   });
+
+  it.each(['speedDialTabGroups', 'speedDialSnapshotMeta'])('a failure on the later %s write restores the whole previous save', async (failingKey) => {
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify([{ id: 'c1', name: 'Work', order: 1, bookmarks: [] }]));
+    localStorage.setItem('speedDialTabGroups', '[]');
+    const store = await loadStore();
+    await store.initializeData();
+    const before = localStorage.getItem('speedDialData');
+    const realSetItem = localStorage.setItem.bind(localStorage);
+    let failed = false;
+    vi.spyOn(localStorage, 'setItem').mockImplementation((key: string, value: string) => {
+      if (key === failingKey && !failed) {
+        failed = true;
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      }
+      realSetItem(key, value);
+    });
+    await expect(store.createBookmark('c1', 'Too much', 'https://full.example/', null)).rejects.toThrow('Quota');
+    expect(localStorage.getItem('speedDialData')).toBe(before);
+    expect(store.getCategories()[0].bookmarks).toEqual([]);
+  });
 });

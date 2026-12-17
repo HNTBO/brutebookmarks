@@ -247,4 +247,16 @@ describe('undo system', () => {
     await expect(undo()).resolves.toBe(false);
     await expect(redo()).resolves.toBe(false);
   });
+
+  it('a step still running when history is cleared does not come back', async () => {
+    const { pushUndo, undo, redo, clearUndoHistory } = await freshImport();
+    let release!: () => void;
+    pushUndo({ undo: () => new Promise<void>((resolve) => { release = resolve; }), redo: vi.fn() });
+    const pending = undo();
+    await Promise.resolve();
+    clearUndoHistory();
+    release();
+    await pending;
+    await expect(redo()).resolves.toBe(false);
+  });
 });

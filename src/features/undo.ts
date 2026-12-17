@@ -87,13 +87,18 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+// Bumped by clearUndoHistory(): a step still running from before the clear
+// must not put its entry back into the new, empty history.
+let _generation = 0;
+
 async function step(from: StackItem[], to: StackItem[], direction: 'undo' | 'redo'): Promise<boolean> {
   const item = from.pop();
   if (!item) return false;
+  const generation = _generation;
   _isUndoing = true;
   try {
     await executeItem(item, direction);
-    to.push(item);
+    if (generation === _generation) to.push(item);
   } catch (err) {
     // The entry refers to something that no longer exists (deleted on
     // another device, say). Drop it so the rest of the history still works.
@@ -117,6 +122,9 @@ export function redo(): Promise<boolean> {
 
 /** Forget all history (after erasing everything, nothing can be undone). */
 export function clearUndoHistory(): void {
+  _generation++;
   undoStack.length = 0;
   redoStack.length = 0;
+  // An open group (a bulk action still running) ends with nothing to keep.
+  if (_groupEntries) _groupEntries = [];
 }

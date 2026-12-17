@@ -438,22 +438,43 @@ export async function initializeData(): Promise<void> {
 // --- Legacy save (localStorage fallback when Convex is not active) ---
 export function saveData(): void {
   if (_convexActive) return; // Convex handles persistence
+  // The library is three keys written one after another; keep the complete
+  // previous set so a failure on any of them can be undone as a whole.
+  const previous = {
+    data: localStorage.getItem(SPEED_DIAL_DATA_KEY),
+    groups: localStorage.getItem(SPEED_DIAL_GROUPS_KEY),
+    meta: localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY),
+  };
   try {
     writeSnapshotCache();
   } catch (err) {
-    // Storage full: put memory back to what is saved, so the screen never
-    // shows a change that will be gone after a reload (#53).
-    restoreLastSavedLibrary();
+    // Storage full: put storage and memory back to the last complete save,
+    // so the screen never shows a change that won't survive a reload (#53).
+    restoreSavedLibrary(previous);
     throw err;
   }
   rebuildLocalLayout();
 }
 
-function restoreLastSavedLibrary(): void {
+function restoreSavedLibrary(previous: { data: string | null; groups: string | null; meta: string | null }): void {
+  for (const [key, value] of [
+    [SPEED_DIAL_DATA_KEY, previous.data],
+    [SPEED_DIAL_GROUPS_KEY, previous.groups],
+    [SPEED_DIAL_SNAPSHOT_META_KEY, previous.meta],
+  ] as const) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    } catch {
+      // Restoring the smaller previous value normally fits; keep going.
+    }
+  }
+  lastLibrarySnapshot = previous.data;
+  _snapshotMeta = parseSnapshotMeta(previous.meta);
   try {
-    const saved = lastLibrarySnapshot ? JSON.parse(lastLibrarySnapshot) : [];
+    const saved = previous.data ? JSON.parse(previous.data) : [];
     _categories = Array.isArray(saved) ? saved : [];
-    const groups = JSON.parse(localStorage.getItem(SPEED_DIAL_GROUPS_KEY) || '[]');
+    const groups = previous.groups ? JSON.parse(previous.groups) : [];
     _localTabGroups = Array.isArray(groups) ? groups : [];
   } catch {
     // Keep what is in memory if the saved copy can't be read.

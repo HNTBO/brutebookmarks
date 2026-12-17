@@ -444,7 +444,9 @@ async function fetchAllFavicons(): Promise<void> {
     modalContent.style.opacity = '';
     settingsBusy = false;
     btn.textContent = 'Fetch Favicons';
-    throw e;
+    // Changes made before the failure stay (one undo step reverts them).
+    console.error('[Favicons] Fetch failed:', e);
+    await styledAlert(`Fetching favicons stopped: ${errorMessage(e)}. Icons already updated are kept; Ctrl+Z reverts them.`, 'Favicons');
   }
 }
 
@@ -518,7 +520,8 @@ async function smartNameAll(): Promise<void> {
     modalContent.style.opacity = '';
     settingsBusy = false;
     btn.textContent = 'Smart Name';
-    throw e;
+    console.error('[Smart Name] failed:', e);
+    await styledAlert(`Smart Name stopped: ${errorMessage(e)}. Names already changed are kept; Ctrl+Z reverts them.`, 'Smart Name');
   }
 }
 
