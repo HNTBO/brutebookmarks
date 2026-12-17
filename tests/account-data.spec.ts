@@ -226,3 +226,44 @@ test('without a confirmed sign-in, no render path shows the cached library (Cler
   await page.waitForTimeout(200);
   expect(await painted(page)).not.toContain('A private link');
 });
+
+test('an account cache with no recorded owner is never shown to the signed-in account', async ({ page }) => {
+  // Written by an older version: no ownerId. Account B is signed in now.
+  await setup(page, { user: { id: 'user_b' }, cacheOwner: null, live: { categories: [], bookmarks: [] } });
+  await page.addInitScript(() => {
+    const w = window as unknown as { __BB_MOCK_CONVEX_CLIENT__: { onUpdate: unknown } };
+    w.__BB_MOCK_CONVEX_CLIENT__.onUpdate = () => () => {}; // offline: live data never arrives
+  });
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('speedDialData'))).toBeNull();
+  await page.waitForTimeout(300);
+  expect(await painted(page)).not.toContain('A private link');
+});
+
+test('signing out after another tab switched to local mode shows that device library', async ({ page }) => {
+  await setup(page, {
+    user: { id: 'user_a' }, cacheOwner: 'user_a',
+    live: {
+      categories: [{ _id: 'a-cat', name: 'Account A library', order: 1 }],
+      bookmarks: [{ _id: 'a-bk', categoryId: 'a-cat', title: 'A private link', url: 'https://private-a.example/', order: 1 }],
+    },
+  });
+  await page.goto('/');
+  await expect(page.getByAltText('A private link')).toBeVisible();
+
+  // Another tab switches this browser to local mode and restores the device library.
+  const device = [{ id: 'd-cat', name: 'Device', order: 1, bookmarks: [{ id: 'd-bk', title: 'Device link', url: 'https://device.example/', iconPath: null }] }];
+  await page.evaluate((data) => {
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify(data));
+    localStorage.removeItem('speedDialSnapshotMeta');
+  }, device);
+
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.evaluate(() => (window as unknown as { __signOut(): void }).__signOut()),
+  ]);
+  await expect(page.getByAltText('Device link')).toBeVisible();
+  await expect(page.getByAltText('A private link')).toHaveCount(0);
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('speedDialData')))!)).toEqual(device);
+});

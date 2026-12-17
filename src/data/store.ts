@@ -361,7 +361,11 @@ export function setCacheOwner(userId: string): void {
   // loaded: judge ownership on what is stored now.
   _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
   const owner = getSyncCacheOwner();
-  if (owner && owner !== userId) clearSyncCache();
+  // A cache from another account is removed. So is an account cache with no
+  // recorded owner (written by an older version): it could belong to anyone,
+  // so it is never shown; the live data replaces it (#40).
+  const unowned = !owner && getAppMode() === 'sync' && localStorage.getItem(SPEED_DIAL_DATA_KEY) !== null;
+  if ((owner && owner !== userId) || unowned) clearSyncCache();
   // The owner is confirmed: the cached library may now be loaded and shown,
   // unless live data has already replaced it.
   if (_cacheOwnerId !== userId && !_convexHydrated && getAppMode() === 'sync') loadStoredLibrary();

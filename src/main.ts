@@ -897,8 +897,17 @@ function watchAccount(clerk: ClerkLike): void {
     if (previousUserId) {
       // Sign-out or switch: always stop the old subscriptions; drop the
       // cached library only while the stored data is still account data.
-      if (getAppMode() === 'sync') endAccountSession();
-      else deactivateConvex();
+      if (getAppMode() === 'sync') {
+        endAccountSession();
+      } else {
+        // Another tab switched this browser to local mode and restored the
+        // device library. Stop the account session and start again from that
+        // library, so the account's bookmarks are neither shown nor saved
+        // over it (#40).
+        deactivateConvex();
+        window.location.reload();
+        return;
+      }
       sessionEndedInThisPage = true;
     }
     if (getAppMode() !== 'sync') return;
