@@ -11,16 +11,6 @@
   document.documentElement.setAttribute('data-theme', resolvedTheme);
   document.documentElement.setAttribute('data-theme-mode', theme);
 
-  // Contrast palette preview (#58): ?palette=a|b|c|current, kept for the tab.
-  // Temporary, removed once Fred picks a palette.
-  try {
-    var palettes = { a: 1, b: 1, c: 1, current: 1 };
-    var requested = new URLSearchParams(location.search).get('palette');
-    if (requested && palettes[requested]) sessionStorage.setItem('bbPalette', requested);
-    var palette = sessionStorage.getItem('bbPalette') || 'b';
-    if (palettes[palette] && palette !== 'current') document.documentElement.setAttribute('data-palette', palette);
-  } catch (e) { /* storage unavailable: keep the current palette */ }
-
   var accent = localStorage.getItem('accentColor_' + resolvedTheme);
   if (accent && /^#[0-9a-fA-F]{3,8}$/.test(accent)) {
     document.documentElement.style.setProperty('--accent', accent);

@@ -25,8 +25,9 @@ html, body {
     --bg-hover: #1a2631;
 
     --text-primary: #fafafa;
-    --text-secondary: #888;
-    --text-muted: #555;
+    /* Palette B (#58): WCAG AA on every dark background (#000c17-#1a2631). */
+    --text-secondary: #a2a2a2; /* 6.02-7.72 */
+    --text-muted: #8b8b8b;     /* 4.51-5.79 */
 
     /* Accent - Teal */
     --accent: #0AEBFB;
@@ -38,9 +39,9 @@ html, body {
     --danger-dim: #cc2f26;
 
     /* Borders and lines */
-    --border: #2a2a2a;
+    --border: #3d3d3d;         /* decorative edges */
     /* Edges of text fields, which need 3:1 against the page (WCAG 1.4.11). */
-    --border-field: var(--border);
+    --border-field: #6e6e6e;   /* 3.02-3.87 */
     --border-strong: var(--accent);
 
     /* Typography */
@@ -115,15 +116,17 @@ html, body {
     --bg-card: var(--bg-card-light);
     --bg-hover: #eee8d5;      /* Base2 */
 
-    --text-primary: #586e75;  /* Base01 */
-    --text-secondary: #93a1a1; /* Base1 */
-    --text-muted: #93a1a1;    /* Base1 */
+    /* Palette B (#58): WCAG AA on #fdf6e3 and #eee8d5. */
+    --text-primary: #46585e;   /* 6.08-6.91 */
+    --text-secondary: #515d5d; /* 5.58-6.33 */
+    --text-muted: #5d6b6b;     /* 4.53-5.15 */
 
     --accent: #002b36;        /* Deep Blue (Solarized Base03) */
     --accent-dim: color-mix(in srgb, var(--accent), black 20%);
     --accent-glow: color-mix(in srgb, var(--accent), transparent 85%);
 
     --border: #93a1a1;        /* Base1 */
+    --border-field: #778888;   /* 3.03-3.44 */
     --border-strong: var(--accent);
 
     --danger: #dc322f;       /* Solarized Red */
@@ -146,57 +149,6 @@ html, body {
     --scrollbar-track: var(--bg-primary);
     --scrollbar-thumb: color-mix(in srgb, var(--bg-primary) 78%, black 22%);
     --scrollbar-thumb-hover: color-mix(in srgb, var(--bg-primary) 62%, black 38%);
-}
-
-/*
- * Contrast palette proposals (#58), for Fred to compare on the preview.
- * Switch with ?palette=a, b, c or current (remembered for the tab).
- * Once one is picked, its values replace the theme tokens above and this
- * block and the switch in theme-init.js are removed.
- * Ratios are WCAG 2 contrast against every background the text sits on
- * (light: #fdf6e3 and #eee8d5; dark: #000c17, #0a1621, #101c27, #1a2631).
- */
-
-/* A: minimal change, just meets AA 4.5:1 for text and 3:1 for field edges. */
-:root[data-palette="a"]:not([data-theme="light"]) {
-    --text-secondary: #8b8b8b; /* 4.51-5.79 */
-    --text-muted: #8b8b8b;     /* 4.51-5.79 */
-    --border-field: #6e6e6e;   /* 3.02-3.87 */
-}
-:root[data-palette="a"][data-theme="light"] {
-    --text-primary: #576c73;   /* 4.51-5.13 */
-    --text-secondary: #5d6b6b; /* 4.53-5.15 */
-    --text-muted: #5d6b6b;     /* 4.53-5.15 */
-    --border-field: #778888;   /* 3.03-3.44 */
-}
-
-/* B (recommended): AA everywhere, and secondary text stays a step above muted. */
-:root[data-palette="b"]:not([data-theme="light"]) {
-    --text-secondary: #a2a2a2; /* 6.02-7.72 */
-    --text-muted: #8b8b8b;     /* 4.51-5.79 */
-    --border-field: #6e6e6e;   /* 3.02-3.87 */
-    --border: #3d3d3d;         /* decorative edges, a little firmer */
-}
-:root[data-palette="b"][data-theme="light"] {
-    --text-primary: #46585e;   /* 6.08-6.91 */
-    --text-secondary: #515d5d; /* 5.58-6.33 */
-    --text-muted: #5d6b6b;     /* 4.53-5.15 */
-    --border-field: #778888;   /* 3.03-3.44 */
-}
-
-/* C: high contrast, AAA 7:1 for primary and secondary text, 3:1 for every edge. */
-:root[data-palette="c"]:not([data-theme="light"]) {
-    --text-secondary: #afafaf; /* 7.01-8.99 */
-    --text-muted: #9b9b9b;     /* 5.53-7.09 */
-    --border: #6e6e6e;         /* 3.02-3.87, all edges */
-    --border-field: #6e6e6e;
-}
-:root[data-palette="c"][data-theme="light"] {
-    --text-primary: #3f4e53;   /* 7.06-8.02 */
-    --text-secondary: #444e4e; /* 7.01-7.96 */
-    --text-muted: #515d5d;     /* 5.58-6.33 */
-    --border: #778888;         /* 3.03-3.44, all edges */
-    --border-field: #778888;
 }
 
 /* Keep header geometry on whole pixels at smaller scales */
