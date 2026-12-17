@@ -330,6 +330,44 @@ export function moveLocalCategoryToLayout(categoryId: string, targetIndex: numbe
 }
 
 // --- Initialize from localStorage cache (instant render before Convex arrives) ---
+/**
+ * A new ID for local-mode data. Date.now() IDs collided when several items were
+ * created in the same millisecond (seeding, undo, imports), and edits then hit
+ * the wrong item.
+ */
+export function newLocalId(prefix: 'b' | 'c' | 'g'): string {
+  return prefix + crypto.randomUUID();
+}
+
+/**
+ * Re-ID local categories and bookmarks whose IDs repeat (older seeds and bulk
+ * creates saved duplicates). The first item keeps its ID. Returns true when
+ * anything changed.
+ */
+export function repairDuplicateLocalIds(categories: Category[]): boolean {
+  let changed = false;
+  const categoryIds = new Set<string>();
+  const bookmarkIds = new Set<string>();
+  for (const category of categories) {
+    if (!category || typeof category !== 'object') continue;
+    if (typeof category.id !== 'string' || !category.id || categoryIds.has(category.id)) {
+      category.id = newLocalId('c');
+      changed = true;
+    }
+    categoryIds.add(category.id);
+    if (!Array.isArray(category.bookmarks)) continue;
+    for (const bookmark of category.bookmarks) {
+      if (!bookmark || typeof bookmark !== 'object') continue;
+      if (typeof bookmark.id !== 'string' || !bookmark.id || bookmarkIds.has(bookmark.id)) {
+        bookmark.id = newLocalId('b');
+        changed = true;
+      }
+      bookmarkIds.add(bookmark.id);
+    }
+  }
+  return changed;
+}
+
 export async function initializeData(): Promise<void> {
   const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
   lastLibrarySnapshot = savedData;
@@ -355,6 +393,11 @@ export async function initializeData(): Promise<void> {
     _localTabGroups = [];
   }
   _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
+  // One-time repair for local libraries saved with duplicate IDs. Synced data
+  // uses server IDs, so only local mode is touched.
+  if (getAppMode() === 'local' && repairDuplicateLocalIds(_categories)) {
+    writeSnapshotCache();
+  }
   rebuildLocalLayout();
 }
 
@@ -784,19 +827,18 @@ export function seedLocalDefaults(): void {
   for (const item of DEFAULT_LAYOUT) {
     let groupId: string | undefined;
     if (item.type === 'group') {
-      groupId = 'g' + Date.now() + '-' + item.order;
+      groupId = newLocalId('g');
       tabGroups.push({ id: groupId, name: item.name, order: item.order });
     }
 
     for (const cat of item.categories) {
-      const ts = Date.now();
       categories.push({
-        id: 'c' + ts + '-' + catOrder,
+        id: newLocalId('c'),
         name: cat.name,
         order: catOrder++,
         groupId,
-        bookmarks: cat.bookmarks.map((b, i) => ({
-          id: 'b' + ts + '-' + i,
+        bookmarks: cat.bookmarks.map((b) => ({
+          id: newLocalId('b'),
           title: b.title,
           url: b.url,
           iconPath: null,
@@ -829,7 +871,7 @@ export async function createCategory(name: string, groupId?: string): Promise<st
       throw err;
     }
   } else {
-    newId = 'c' + Date.now();
+    newId = newLocalId('c');
     const category: Category = { id: newId, name, bookmarks: [] };
     if (groupId) {
       const inGroup = _categories.filter((c) => c.groupId === groupId);
@@ -943,7 +985,7 @@ export async function createBookmark(
       throw err;
     }
   } else {
-    newId = 'b' + Date.now();
+    newId = newLocalId('b');
     const cat = _categories.find((c) => c.id === categoryId);
     if (cat) {
       cat.bookmarks.push({ id: newId, title, url, iconPath, importedFavicon });
@@ -1174,7 +1216,7 @@ export async function createTabGroup(name: string, categoryIds: string[], order?
       throw err;
     }
   } else {
-    const groupId = 'g' + Date.now();
+    const groupId = newLocalId('g');
     // Use the minimum order of grouped categories (same ?? 0 fallback as rebuildLocalLayout sort)
     const catOrders = categoryIds
       .map((id) => _categories.find((c) => c.id === id))
