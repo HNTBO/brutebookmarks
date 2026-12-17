@@ -8,7 +8,15 @@ const SEED = JSON.stringify(Array.from({ length: 6 }, (_, c) => ({
   })),
 })));
 
-// Headless Chromium hides scrollbars by default; this test needs the real one.
+const WIDTH = 1280;
+const HEIGHT = 500;
+/** A point on the page, well away from the scrollbar. */
+const PAGE_POINT = { x: 640, y: 250 } as const;
+/** x of the middle of the 8px scrollbar at the right edge. */
+const BAR_X = WIDTH - 4;
+
+// Headless Chromium hides native scrollbars by default; keep them so the test
+// can prove the native page scrollbar is replaced, not just hidden by the runner.
 test.use({
   launchOptions: [async ({ launchOptions }, use) => {
     await use({ ...launchOptions, ignoreDefaultArgs: ['--hide-scrollbars'] });
@@ -16,7 +24,7 @@ test.use({
 });
 
 async function setup(page: Page): Promise<void> {
-  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.setViewportSize({ width: WIDTH, height: HEIGHT });
   await page.addInitScript((seed) => {
     localStorage.setItem('appMode', 'local');
     localStorage.setItem('speedDialData', seed);
@@ -25,105 +33,120 @@ async function setup(page: Page): Promise<void> {
   await page.waitForSelector('.bookmark-card');
 }
 
-/** Brightness of the scrollbar column near the top of the viewport, where the thumb sits. */
-async function thumbBrightness(page: Page): Promise<number> {
-  const { left, width } = await page.evaluate(() => ({
-    left: document.documentElement.clientWidth,
-    width: window.innerWidth - document.documentElement.clientWidth,
-  }));
-  // page.screenshot() leaves out the scrollbar; a clipped surface capture keeps it.
-  const cdp = await page.context().newCDPSession(page);
-  const { data } = await cdp.send('Page.captureScreenshot', {
-    format: 'png', fromSurface: true, clip: { x: left - 92, y: 0, width: 92 + width, height: 100, scale: 1 },
-  });
-  await cdp.detach();
-  return page.evaluate(async ({ b64, x }) => {
+/** Wait for the next painted frame. */
+const nextFrame = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => {
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+}));
+
+/** Brightness (r+g+b) of one screen pixel. */
+async function pixel(page: Page, x: number, y: number): Promise<number> {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  return page.evaluate(async (b64) => {
     const img = new Image();
     img.src = `data:image/png;base64,${b64}`;
     await img.decode();
     const canvas = document.createElement('canvas');
-    canvas.width = img.width;
-    canvas.height = img.height;
+    canvas.width = canvas.height = 1;
     const ctx = canvas.getContext('2d')!;
     ctx.drawImage(img, 0, 0);
-    const [r, g, b] = ctx.getImageData(x, 40, 1, 1).data;
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
     return r + g + b;
-  }, { b64: data, x: 92 + Math.floor(width / 2) });
+  }, png.toString('base64'));
 }
 
-test('page scrollbar appears only while hovering the right edge', async ({ page }) => {
-  await setup(page);
-  const widths = () => page.evaluate(() => ({
-    scrollbar: window.innerWidth - document.documentElement.clientWidth,
-    scrolls: document.documentElement.scrollHeight > window.innerHeight,
-  }));
-  const before = await widths();
-  expect(before.scrolls).toBe(true);
-  expect(before.scrollbar).toBeGreaterThan(0);
+/** Middle of the thumb, in viewport coordinates. */
+const thumbCenterY = (page: Page) => page.locator('.page-scrollbar-thumb').evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  return Math.round(r.top + r.height / 2);
+});
 
+test('the scrollbar shows only while hovering the right edge and hides at once', async ({ page }) => {
+  await setup(page);
   const html = page.locator('html');
-  await page.mouse.move(640, 250);
   await expect(html).toHaveClass(/scrollbar-autohide/);
-  await expect(html).not.toHaveClass(/scrollbar-revealed/);
-  const hidden = await thumbBrightness(page);
 
-  await page.mouse.move(1280 - 3, 250);
-  await expect(html).toHaveClass(/scrollbar-revealed/);
-  await expect.poll(() => thumbBrightness(page)).toBeGreaterThan(hidden + 30);
-  expect((await widths()).scrollbar).toBe(before.scrollbar);
+  // The native page scrollbar is gone; the page still scrolls.
+  expect(await page.evaluate(() => ({
+    nativeWidth: window.innerWidth - document.documentElement.clientWidth,
+    scrolls: document.documentElement.scrollHeight > window.innerHeight,
+  }))).toEqual({ nativeWidth: 0, scrolls: true });
 
-  await page.mouse.move(640, 250);
+  await page.mouse.move(PAGE_POINT.x, PAGE_POINT.y);
+  await nextFrame(page);
+  const y = await thumbCenterY(page);
+  const background = await pixel(page, BAR_X, y);
+
+  await page.mouse.move(BAR_X, PAGE_POINT.y);
+  await nextFrame(page);
+  expect(await pixel(page, BAR_X, y)).toBeGreaterThan(background + 30);
+
+  // No retries: the thumb must be gone on the very next frame.
+  await page.mouse.move(PAGE_POINT.x, PAGE_POINT.y);
+  await nextFrame(page);
+  expect(await pixel(page, BAR_X, y)).toBe(background);
   await expect(html).not.toHaveClass(/scrollbar-revealed/);
-  await expect.poll(() => thumbBrightness(page)).toBe(hidden);
 });
 
-/** Left edge of the page scrollbar, in CSS pixels. */
-const scrollbarLeft = (page: Page) => page.evaluate(() => document.documentElement.clientWidth);
-
-test('a press on the page beside the scrollbar does not hold it open (#32)', async ({ page }) => {
+test('the margin beside the scrollbar reveals it, and a press there does not hold it open (#32)', async ({ page }) => {
   await setup(page);
   const html = page.locator('html');
-  const left = await scrollbarLeft(page);
 
-  await page.mouse.move(left - 5, 250);
+  await page.mouse.move(WIDTH - 15, PAGE_POINT.y);
   await expect(html).toHaveClass(/scrollbar-revealed/);
   await page.mouse.down();
-  await page.mouse.move(640, 250, { steps: 4 });
+  await page.mouse.move(PAGE_POINT.x, PAGE_POINT.y, { steps: 4 });
   await expect(html).not.toHaveClass(/scrollbar-revealed/);
   await page.mouse.up();
 });
 
-/** Dispatch a mouse event on the page, as the browser would for input it routes there. */
-async function fire(page: Page, type: string, init: MouseEventInit): Promise<void> {
-  await page.evaluate(([t, i]) => {
-    document.documentElement.dispatchEvent(new MouseEvent(t, { bubbles: true, ...i }));
-  }, [type, init] as const);
-}
-
-test('the scrollbar stays visible while dragged, then hides after a release outside the window (#33)', async ({ page }) => {
+test('dragging the thumb scrolls the page and keeps it visible until release (#33)', async ({ page }) => {
   await setup(page);
   const html = page.locator('html');
-  const thumbX = Math.floor((await scrollbarLeft(page) + 1280) / 2);
+  const y = await thumbCenterY(page);
 
-  await page.mouse.move(thumbX, 30);
+  await page.mouse.move(BAR_X, y);
+  await page.mouse.down();
+  await page.mouse.move(BAR_X, y + 60, { steps: 4 });
+  await page.mouse.move(PAGE_POINT.x, y + 120, { steps: 4 });
   await expect(html).toHaveClass(/scrollbar-revealed/);
-  // Exact sequence for a thumb drag released past the right edge of the window.
-  await fire(page, 'mousedown', { clientX: thumbX, clientY: 30, button: 0, buttons: 1 });
-  await fire(page, 'mouseout', { clientX: 1279, clientY: 120, buttons: 1, relatedTarget: null });
-  await expect(html).toHaveClass(/scrollbar-revealed/);
-  await fire(page, 'mouseup', { clientX: 1500, clientY: 120, button: 0, buttons: 0 });
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+
+  await page.mouse.up();
   await expect(html).not.toHaveClass(/scrollbar-revealed/);
 });
 
-test('a lost mouse release does not freeze the hover reveal (#33)', async ({ page }) => {
+test('a click on the track pages down', async ({ page }) => {
+  await setup(page);
+  const y = await thumbCenterY(page);
+  await page.mouse.move(BAR_X, HEIGHT - 10);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(HEIGHT / 2);
+  expect(await thumbCenterY(page)).toBeGreaterThan(y);
+});
+
+test('losing window focus hides the scrollbar (#35)', async ({ page }) => {
   await setup(page);
   const html = page.locator('html');
-  const thumbX = Math.floor((await scrollbarLeft(page) + 1280) / 2);
-
-  await page.mouse.move(thumbX, 30);
-  await page.mouse.down();
-  // The browser never delivers the mouseup: the next move arrives with no button held.
-  await page.evaluate(() => document.dispatchEvent(new MouseEvent('mousemove', { clientX: 640, clientY: 250, buttons: 0 })));
+  await page.mouse.move(BAR_X, PAGE_POINT.y);
+  await expect(html).toHaveClass(/scrollbar-revealed/);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await expect(html).not.toHaveClass(/scrollbar-revealed/);
-  await page.mouse.up();
+  await page.mouse.move(PAGE_POINT.x, PAGE_POINT.y);
+  await page.mouse.move(BAR_X, PAGE_POINT.y);
+  await expect(html).toHaveClass(/scrollbar-revealed/);
+});
+
+test('touch devices keep the native scrollbar', async ({ browser }) => {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 700 } });
+  const page = await context.newPage();
+  await page.addInitScript((seed) => {
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', seed);
+  }, SEED);
+  await page.goto('/');
+  await page.waitForSelector('.bookmark-card');
+  await expect(page.locator('html')).not.toHaveClass(/scrollbar-autohide/);
+  await expect(page.locator('.page-scrollbar')).toBeHidden();
+  await context.close();
 });

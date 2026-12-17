@@ -1760,15 +1760,53 @@ footer {
     background: var(--scrollbar-thumb-hover);
 }
 
-/* Page scrollbar appears only while hovering the right edge (src/features/scrollbar-reveal.ts) */
-html.scrollbar-autohide:not(.scrollbar-revealed)::-webkit-scrollbar-thumb {
-    background: transparent;
+/* Page scrollbar appears only while hovering the right edge (src/features/scrollbar-reveal.ts).
+   On mouse devices the native page scrollbar is replaced by an overlay drawn
+   by the page, because Chromium doesn't reliably repaint its own page
+   scrollbar when only the scrollbar style changes. */
+html.scrollbar-autohide {
+    scrollbar-width: none;
 }
 
-@supports not selector(::-webkit-scrollbar) {
-    html.scrollbar-autohide:not(.scrollbar-revealed) {
-        scrollbar-color: transparent var(--scrollbar-track);
-    }
+html.scrollbar-autohide::-webkit-scrollbar {
+    display: none;
+}
+
+.page-scrollbar {
+    display: none;
+}
+
+html.scrollbar-autohide .page-scrollbar:not([hidden]) {
+    display: block;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 8px;
+    z-index: var(--z-chrome);
+    visibility: hidden;
+}
+
+html.scrollbar-autohide.scrollbar-revealed .page-scrollbar {
+    visibility: visible;
+}
+
+.page-scrollbar-thumb {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: var(--scrollbar-thumb);
+    touch-action: none;
+}
+
+.page-scrollbar-thumb:hover,
+html.page-scrollbar-dragging .page-scrollbar-thumb {
+    background: var(--scrollbar-thumb-hover);
+}
+
+html.page-scrollbar-dragging {
+    user-select: none;
 }
 
 /* Selection color */
