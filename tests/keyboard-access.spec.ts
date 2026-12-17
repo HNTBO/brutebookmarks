@@ -105,3 +105,41 @@ test('emoji results can be picked with the keyboard', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.locator('#bookmark-icon-path')).toHaveValue(/twemoji/);
 });
+
+test('arrow keys used by the slider or a handle do not also switch the visible tab', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify([
+      { id: 'g-a', name: 'Alpha', order: 1, groupId: 'g1', bookmarks: [{ id: 'ba', title: 'A', url: 'https://a.example/', iconPath: null }] },
+      { id: 'g-b', name: 'Beta', order: 2, groupId: 'g1', bookmarks: [{ id: 'bb', title: 'B', url: 'https://b.example/', iconPath: null }] },
+      { id: 'solo', name: 'Solo', order: 2, bookmarks: [] },
+    ]));
+    localStorage.setItem('speedDialTabGroups', JSON.stringify([{ id: 'g1', name: 'Group', order: 1 }]));
+  });
+  await page.goto('/');
+  await page.waitForSelector('.tab-group');
+  const activeTab = () => page.evaluate(() => (document.querySelector('.tab-active') as HTMLElement | null)?.dataset.tabCategoryId);
+  const before = await activeTab();
+
+  await page.getByRole('slider', { name: 'Card size and page width' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  expect(await activeTab()).toBe(before);
+
+  const handle = page.getByRole('button', { name: /^Move Solo/ });
+  await handle.focus();
+  await page.keyboard.press('ArrowRight');
+  expect(await activeTab()).toBe(before);
+});
+
+test('a reorder handle becomes visible when it has keyboard focus', async ({ page }) => {
+  await localMode(page);
+  const handle = page.getByRole('button', { name: /^Move Reading/ });
+  await page.locator('#add-category-btn').focus();
+  // Reach the handle with the keyboard so :focus-visible applies.
+  for (let i = 0; i < 6 && !(await handle.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(handle).toBeFocused();
+  await expect.poll(() => handle.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+});

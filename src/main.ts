@@ -318,7 +318,9 @@ function hasActiveModal(): boolean {
 }
 
 function shouldHandleTabNavigationShortcut(e: KeyboardEvent): boolean {
-  return !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+  // A focused control (size slider, reorder handle) already used the arrow.
+  return !e.defaultPrevented
+    && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
     && !isEditableShortcutTarget(e.target)
     && !hasActiveModal()
     && !dragController.active;
