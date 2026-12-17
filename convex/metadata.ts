@@ -71,7 +71,7 @@ export const fetchPageTitle = action({
         if (done) break;
         html += decoder.decode(value, { stream: true });
       }
-      reader.cancel();
+      await reader.cancel().catch(() => {});
 
       // Extract <title> via regex
       const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
