@@ -1460,7 +1460,10 @@ export async function importBulk(data: Category[], replace: boolean, tabGroups: 
     // here when appending (#57).
     const plan = planImport(data, tabGroups);
     const { categories: ordered, groupOrders } = assignImportOrders(plan, maxTopLevelOrder(retained, retainedGroups));
-    const groupIds = new Set(retainedGroups.map(g => g.id));
+    // Reserve every group id still in use, including ids that existing
+    // categories point at although their group is gone: reusing one would
+    // pull those categories into the imported group.
+    const groupIds = new Set([...retainedGroups.map(g => g.id), ...retained.flatMap(c => (c.groupId ? [c.groupId] : []))]);
     const newGroupId = new Map(plan.groups.map(g => [g.key, localImportId(g.key, groupIds)]));
     const importedGroups = plan.groups.map(g => ({ id: newGroupId.get(g.key)!, name: g.name, order: groupOrders.get(g.key)! }));
     const categoryIds = new Set(retained.map(cat => cat.id));

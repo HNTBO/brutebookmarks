@@ -112,6 +112,19 @@ describe('local import and new categories (#57)', () => {
     expect(stored.map((g: { name: string }) => g.name)).toEqual(['Old group', 'Media']);
   });
 
+  it('never reuses a group id that an existing ungrouped category still points at', async () => {
+    localStorage.setItem('speedDialData', JSON.stringify([
+      { id: 'orphan', name: 'Orphan', order: 1, groupId: 'g-media', bookmarks: [] },
+    ]));
+    localStorage.setItem('speedDialTabGroups', '[]');
+    const store = await import('../../src/data/store');
+    await store.initializeData();
+    await store.importBulk(library, false, groups);
+    expect(layoutNames(store)).toEqual(['Orphan', 'Work', '[Media: Video, Music]', 'Reading']);
+    const media = JSON.parse(localStorage.getItem('speedDialTabGroups')!)[0];
+    expect(media.id).not.toBe('g-media');
+  });
+
   it('replaces the library and its groups with the backup', async () => {
     const store = await import('../../src/data/store');
     await store.initializeData();

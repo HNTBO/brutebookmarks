@@ -339,3 +339,34 @@ test.describe('Sync startup behavior', () => {
     await expect(page.locator('.startup-shell-group')).toHaveCount(0);
   });
 });
+
+test('moving a local library to sync keeps its tab groups and order', async ({ page }) => {
+  const localData = [
+    { id: 'c-work', name: 'Work', order: 1, bookmarks: [] },
+    { id: 'c-music', name: 'Music', order: 2, groupId: 'g-media', bookmarks: [] },
+    { id: 'c-video', name: 'Video', order: 1, groupId: 'g-media', bookmarks: [] },
+    { id: 'c-reading', name: 'Reading', order: 3, bookmarks: [] },
+  ];
+  await setupSyncStartupScenario(page, {
+    localData: localData as unknown as LocalCategorySeed,
+    localGroups: [{ id: 'g-media', name: 'Media', order: 2 }],
+    localMeta: null, watermarkResponse: null, watermarkDelayMs: 0,
+    emitLiveData: true, liveDelayMs: 0, live: { categories: [], tabGroups: [], bookmarks: [] },
+  });
+  await page.addInitScript(() => {
+    const calls: unknown[] = [];
+    (window as unknown as { migrationCalls: unknown[] }).migrationCalls = calls;
+    const client = (window as unknown as { __BB_MOCK_CONVEX_CLIENT__: { mutation: (ref: unknown, args: unknown) => Promise<null> } }).__BB_MOCK_CONVEX_CLIENT__;
+    client.mutation = async (_ref, args) => {
+      if (args && typeof args === 'object' && 'data' in args) calls.push(args);
+      return null;
+    };
+  });
+  await page.goto('/');
+  await expect(page.locator('#confirm-modal')).toContainText('Save your existing bookmarks to the cloud');
+  await page.click('#confirm-modal-ok');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { migrationCalls: unknown[] }).migrationCalls.length)).toBe(1);
+  const args = await page.evaluate(() => (window as unknown as { migrationCalls: Array<{ data: Array<{ name: string; group?: number }>; tabGroups?: Array<{ name: string }> }> }).migrationCalls[0]);
+  expect(args.tabGroups).toEqual([{ name: 'Media' }]);
+  expect(args.data.map((c) => [c.name, c.group ?? null])).toEqual([['Work', null], ['Video', 0], ['Music', 0], ['Reading', null]]);
+});
