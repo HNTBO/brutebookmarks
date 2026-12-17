@@ -1,4 +1,4 @@
-import { getCategories, createBookmark, updateBookmark, replaceBookmarkIcon, deleteBookmarkById, isConvexMode, MISSING_CATEGORY_ERROR } from '../../data/store';
+import { getCategories, createBookmark, updateBookmark, replaceBookmarkIcon, deleteBookmarkById, isConvexMode, MISSING_CATEGORY_ERROR, MISSING_BOOKMARK_ERROR } from '../../data/store';
 import { isWebUrl, WEB_URL_ERROR } from '../../utils/web-url';
 import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
 import { registerModal } from '../../utils/modal-manager';
@@ -163,6 +163,11 @@ async function saveBookmark(event: Event): Promise<void> {
   } catch (err) {
     // Another tab deleted the chosen category while the form was open (#54):
     // keep the form and its text, and offer the categories that exist now.
+    // The same when the bookmark itself was deleted there.
+    if (err instanceof Error && err.message === MISSING_BOOKMARK_ERROR) {
+      await styledAlert(MISSING_BOOKMARK_ERROR, 'Bookmark deleted');
+      return;
+    }
     if (!(err instanceof Error) || err.message !== MISSING_CATEGORY_ERROR) throw err;
     populateCategorySelect(originalCategoryId);
     await styledAlert(MISSING_CATEGORY_ERROR, 'Category deleted');

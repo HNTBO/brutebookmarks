@@ -194,3 +194,33 @@ test('a bookmark is never lost by moving it to a category deleted in another tab
   expect(await moved).toMatch(/no longer exists/);
   expect(await storedTitles(first)).toEqual(['One']);
 });
+
+test('saving an edit for a bookmark another tab deleted keeps the form and explains', async ({ context }) => {
+  await context.addInitScript(() => {
+    if (localStorage.getItem('appMode')) return;
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify([{ id: 'c1', name: 'Reading', order: 1, bookmarks: [
+      { id: 'b1', title: 'One', url: 'https://one.example/', iconPath: null },
+    ] }]));
+  });
+  const first = await context.newPage();
+  await first.goto('/');
+  await first.waitForSelector('.category');
+  const second = await context.newPage();
+  await second.goto('/');
+  await second.waitForSelector('.category');
+
+  await first.evaluate(async () => (await import('/src/components/modals/bookmark-modal.ts')).openEditBookmarkModal('c1', 'b1'));
+  await expect(first.locator('#bookmark-modal')).toHaveClass(/active/);
+  await first.fill('#bookmark-title', 'Edited title');
+
+  await second.evaluate(async () => (await import('/src/data/store.ts')).deleteBookmarkById('b1'));
+  await expect(first.getByAltText('One')).toHaveCount(0);
+
+  await first.getByRole('button', { name: 'Save Bookmark' }).click();
+  await expect(first.locator('#confirm-modal-message')).toContainText('This bookmark was deleted in another tab');
+  await first.click('#confirm-modal-ok');
+  await expect(first.locator('#bookmark-modal')).toHaveClass(/active/);
+  await expect(first.locator('#bookmark-title')).toHaveValue('Edited title');
+  expect(await storedTitles(first)).toEqual([]);
+});

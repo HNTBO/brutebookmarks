@@ -397,6 +397,7 @@ export const LOCAL_LIBRARY_STORAGE_KEYS: readonly string[] = [SPEED_DIAL_DATA_KE
  * and drop this tab's own pending deferred write, which is now older.
  */
 export const MISSING_CATEGORY_ERROR = 'That category no longer exists. Pick another one.';
+export const MISSING_BOOKMARK_ERROR = 'This bookmark was deleted in another tab, so the changes were not saved. Copy anything you want to keep, then close this form.';
 
 export function reloadLocalLibraryFromStorage(): void {
   if (_convexActive) return;
@@ -1146,6 +1147,9 @@ export async function updateBookmark(
         break;
       }
     }
+    // Another tab may have deleted the bookmark (or its category) while its
+    // form was open: say so instead of dropping the edit (#54).
+    if (!bookmark && !isUndoing()) throw new Error(MISSING_BOOKMARK_ERROR);
     // Older local data can hold other schemes; refuse only a new non-web URL.
     // Undo and redo may put back a stored link of another scheme.
     if (bookmark && url !== bookmark.url && !isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
