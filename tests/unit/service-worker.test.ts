@@ -78,14 +78,24 @@ describe('service worker shell updates', () => {
     }
   });
 
-  it('prunes assets the current build no longer lists', async () => {
+  it('never deletes cached assets while running (another shell may still need them)', async () => {
     const { worker, cache } = loadWorker({
-      '/assets/v1.js': ok(), '/assets/v1.css': ok(), '/assets/old.js': ok(),
+      '/assets/v1.js': ok(), '/assets/v1.css': ok(),
       '/sw-assets.json': () => Response.json(['/assets/v1.js', '/assets/v1.css']),
     });
     await cache.put('/assets/old.js', new Response('old'));
     await worker.cacheShell(html('v1'));
-    expect(cache.paths()).toEqual(['/', '/assets/v1.css', '/assets/v1.js']);
+    expect(cache.paths()).toEqual(['/', '/assets/old.js', '/assets/v1.css', '/assets/v1.js']);
+  });
+
+  it('recovers when Cache Storage itself fails: assets still load from the network', async () => {
+    const { worker } = loadWorker({ '/assets/v1.js': ok('code') });
+    // Rebuild the worker with a caches object whose every call rejects.
+    const broken = { open: async () => { throw new Error('gone'); }, match: async () => { throw new Error('gone'); } };
+    const fetchOnly = async () => new Response('code');
+    const self = { addEventListener: () => {}, location: { origin: ORIGIN }, skipWaiting: async () => {}, clients: { claim: async () => {} } };
+    const isolated = new Function('self', 'caches', 'fetch', `${source}\nreturn { handleAsset };`)(self, broken, fetchOnly) as typeof worker;
+    expect(await (await isolated.handleAsset(new Request(`${ORIGIN}/assets/v1.js`))).text()).toBe('code');
   });
 
   it('still answers an asset request when the cache write fails', async () => {
@@ -97,24 +107,33 @@ describe('service worker shell updates', () => {
 });
 
 describe('overlapping refreshes', () => {
-  it('serializes shell refreshes so a slow older refresh cannot prune the newer shell\'s assets', async () => {
+  it('a slow refresh in one worker and a new shell from another worker sharing the cache both stay usable', async () => {
     let releaseLazy!: () => void;
-    const lazyGate = new Promise<void>((resolve) => { releaseLazy = resolve; });
-    let lists = 0;
-    const { worker, cache } = loadWorker({
+    let lazyStarted!: () => void;
+    const started = new Promise<void>((resolve) => { lazyStarted = resolve; });
+    const gate = new Promise<void>((resolve) => { releaseLazy = resolve; });
+    // Worker 1 (the active worker) refreshes build A and stalls on a lazy chunk.
+    const active = loadWorker({
       '/assets/a.js': ok(), '/assets/a.css': ok(),
-      '/assets/lazy-a.js': async () => { await lazyGate; return new Response('lazy'); },
-      '/assets/b.js': ok(), '/assets/b.css': ok(),
-      '/sw-assets.json': () => Response.json(lists++ === 0
-        ? ['/assets/a.js', '/assets/a.css', '/assets/lazy-a.js']
-        : ['/assets/b.js', '/assets/b.css']),
+      '/assets/lazy-a.js': async () => { lazyStarted(); await gate; return new Response('lazy'); },
+      '/sw-assets.json': () => Response.json(['/assets/a.js', '/assets/a.css', '/assets/lazy-a.js']),
     });
-    const first = worker.cacheShell(html('a'));
-    const second = worker.cacheShell(html('b'));
+    const first = active.worker.cacheShell(html('a'));
+    await started;
+    // Worker 2 (a newly installing worker) stores build B in the same cache meanwhile.
+    const installing = loadWorker({
+      '/assets/b.js': ok(), '/assets/b.css': ok(),
+      '/sw-assets.json': () => Response.json(['/assets/b.js', '/assets/b.css']),
+    });
+    installing.cache.entries = active.cache.entries;
+    expect(await installing.worker.cacheShell(html('b'))).toBe(true);
     releaseLazy();
-    await Promise.all([first, second]);
-    // The shell is build B and every file it loads is still cached.
-    expect(await (await cache.match('/'))!.text()).toContain('/assets/b.js');
-    expect(cache.paths()).toEqual(expect.arrayContaining(['/assets/b.js', '/assets/b.css']));
+    await first;
+    // Whichever HTML is cached, every file it loads is still there.
+    const shell = await (await active.cache.match('/'))!.text();
+    const needed = [...shell.matchAll(/\/assets\/[^"]+/g)].map((m) => m[0]);
+    expect(needed.length).toBeGreaterThan(0);
+    for (const path of needed) expect(active.cache.paths()).toContain(path);
+    expect(active.cache.paths()).toEqual(expect.arrayContaining(['/assets/a.js', '/assets/b.js', '/assets/lazy-a.js']));
   });
 });

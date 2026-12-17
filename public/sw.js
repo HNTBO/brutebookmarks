@@ -8,7 +8,8 @@
  *   load; the last good page is served when the network is unavailable.
  * - Hashed build assets (/assets/*): precached from the build's list
  *   (sw-assets.json) and served cache first. Their names change with their
- *   content, so a cached copy is never stale.
+ *   content, so a cached copy is never stale. Nothing is pruned while the
+ *   worker runs (see storeShell); bump CACHE to clear old builds.
  * - Other same-origin static files (theme script, icons, manifest): served
  *   from the cache and refreshed in the background.
  * - Never cached: anything from another origin (Convex, Clerk, Google, CDNs,
@@ -77,8 +78,8 @@ async function ensureCached(cache, url) {
   }
 }
 
-// Shell refreshes run one at a time (every tab shares this worker), so one
-// refresh can never prune the assets another just cached for its shell.
+// Shell refreshes from this worker run one at a time (every tab shares it),
+// so the newest response is the one left as the shell.
 let shellQueue = Promise.resolve();
 
 /** Queue a shell refresh; resolves to whether the new shell was stored. */
@@ -88,7 +89,7 @@ function cacheShell(response) {
   return run;
 }
 
-/** Store a fresh shell and everything it needs; drop assets it no longer uses. */
+/** Store a fresh shell once everything it loads is cached. */
 async function storeShell(response) {
   const cache = await caches.open(CACHE);
   const html = await response.clone().text();
@@ -101,15 +102,11 @@ async function storeShell(response) {
   if (results.includes(false)) return false;
   await cache.put(SHELL_URL, response.clone());
 
-  // Lazy chunks are best effort. Prune only against a list we could read.
-  if (listed) {
-    await Promise.all(listed.map((url) => ensureCached(cache, url)));
-    const keep = new Set([...required, ...listed]);
-    for (const request of await cache.keys()) {
-      const path = new URL(request.url).pathname;
-      if (path.startsWith('/assets/') && !keep.has(path)) await cache.delete(request);
-    }
-  }
+  // Lazy chunks are best effort. Nothing is deleted here: another tab's
+  // refresh, or a newly installing worker, may be storing a shell that still
+  // needs any cached file. Old hashed files are only dropped when the cache
+  // name (CACHE) is bumped and the activate step removes the old cache.
+  if (listed) await Promise.all(listed.map((url) => ensureCached(cache, url)));
   return true;
 }
 
@@ -151,24 +148,42 @@ async function handleNavigation(event) {
     }
     return response;
   } catch (error) {
-    const cached = await caches.match(SHELL_URL);
+    const cached = await cachedResponse(SHELL_URL);
     if (cached) return cached;
     throw error;
   }
 }
 
+/** A cache lookup that treats an unavailable Cache Storage as a miss. */
+async function cachedResponse(request) {
+  try {
+    return await caches.match(request);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Store a copy without letting Cache Storage problems affect the page. */
+async function remember(request, response) {
+  try {
+    await tryPut(await caches.open(CACHE), request, response);
+  } catch {
+    // Cache Storage unavailable: the network response is still used.
+  }
+}
+
 async function handleAsset(request) {
-  const cached = await caches.match(request);
+  const cached = await cachedResponse(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) await tryPut(await caches.open(CACHE), request, response.clone());
+  if (response.ok) await remember(request, response.clone());
   return response;
 }
 
 async function handleStatic(event) {
-  const cached = await caches.match(event.request);
+  const cached = await cachedResponse(event.request);
   const refresh = fetch(event.request).then(async (response) => {
-    if (response.ok) await tryPut(await caches.open(CACHE), event.request, response.clone());
+    if (response.ok) await remember(event.request, response.clone());
     return response;
   });
   if (cached) {
