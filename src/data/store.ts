@@ -32,6 +32,8 @@ let _unsubscribes: (() => void)[] = [];
 let _convexHydrated = false;
 let _snapshotMeta: SnapshotCacheMeta | null = null;
 let _currentWatermark: { revision: number; updatedAt: number } | null = null;
+/** Increments per Convex session; callbacks of older sessions are ignored. */
+let _convexSession = 0;
 /** Signed-in account whose data the sync cache holds. */
 let _cacheOwnerId: string | null = null;
 
@@ -741,26 +743,34 @@ export function activateConvex(): void {
   _convexActive = true;
   _convexHydrated = false;
   console.log('[Store] Activating Convex subscriptions');
+  // Updates from a session that has since ended (sign-out, account switch)
+  // are ignored, even if one is delivered after unsubscribing.
+  const session = ++_convexSession;
+  const live = () => _convexActive && session === _convexSession;
 
   // Subscribe to categories
   _unsubscribes.push(client.onUpdate(api.categories.list, {}, (result) => {
+    if (!live()) return;
     _rawCategories = result;
     scheduleRebuild();
   }));
 
   // Subscribe to tab groups
   _unsubscribes.push(client.onUpdate(api.tabGroups.list, {}, (result) => {
+    if (!live()) return;
     _rawTabGroups = result;
     scheduleRebuild();
   }));
 
   // Subscribe to bookmarks
   _unsubscribes.push(client.onUpdate(api.bookmarks.listAll, {}, (result) => {
+    if (!live()) return;
     _rawBookmarks = result;
     scheduleRebuild();
   }));
 
   _unsubscribes.push(client.onUpdate(api.syncMeta.getWatermark, {}, (result) => {
+    if (!live()) return;
     if (result?.source === 'watermark') {
       _currentWatermark = {
         revision: result.revision,
@@ -772,6 +782,7 @@ export function activateConvex(): void {
 
   // Subscribe to preferences
   _unsubscribes.push(client.onUpdate(api.preferences.get, {}, (result) => {
+    if (!live()) return;
     if (!result) {
       // No prefs in Convex yet — push current localStorage values as initial state
       if (_prefsCollector) {
@@ -805,6 +816,7 @@ export function activateConvex(): void {
 
 /** Tear down all Convex subscriptions. */
 export function deactivateConvex(): void {
+  _convexSession++;
   // A cache write still queued from the ended session must not run.
   if (_localStorageTimer) {
     clearTimeout(_localStorageTimer);
