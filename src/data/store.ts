@@ -368,6 +368,23 @@ export function repairDuplicateLocalIds(categories: Category[]): boolean {
   return changed;
 }
 
+/**
+ * Drop repeated tab group records (same ID). Categories point at a group by ID
+ * only, so the first record keeps the ID and its categories; a repeat can't
+ * be told apart and is removed. Returns true when anything changed.
+ */
+function dedupeLocalTabGroups(): boolean {
+  const seen = new Set<string>();
+  const unique = _localTabGroups.filter((group) => {
+    if (!group || typeof group.id !== 'string' || seen.has(group.id)) return false;
+    seen.add(group.id);
+    return true;
+  });
+  const changed = unique.length !== _localTabGroups.length;
+  _localTabGroups = unique;
+  return changed;
+}
+
 export async function initializeData(): Promise<void> {
   const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
   lastLibrarySnapshot = savedData;
@@ -395,8 +412,17 @@ export async function initializeData(): Promise<void> {
   _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
   // One-time repair for local libraries saved with duplicate IDs. Synced data
   // uses server IDs, so only local mode is touched.
-  if (getAppMode() === 'local' && repairDuplicateLocalIds(_categories)) {
-    writeSnapshotCache();
+  if (getAppMode() === 'local') {
+    const groupsChanged = dedupeLocalTabGroups();
+    if (repairDuplicateLocalIds(_categories) || groupsChanged) {
+      try {
+        writeSnapshotCache();
+      } catch (err) {
+        // A full storage quota must not stop the library from loading. The
+        // repaired IDs stay in memory and the repair runs again next load.
+        console.warn('[Store] Could not save repaired local IDs:', err);
+      }
+    }
   }
   rebuildLocalLayout();
 }

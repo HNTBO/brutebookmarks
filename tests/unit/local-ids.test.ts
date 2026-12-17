@@ -27,6 +27,7 @@ describe('local IDs', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -85,11 +86,47 @@ describe('local IDs', () => {
     expect(video.id).not.toBe('c1');
     expect(video.bookmarks[0].id).not.toBe('b-1');
 
-    await store.deleteBookmarkById('b-1');
-    expect(store.getCategories().map((category) => category.bookmarks.map((bookmark) => bookmark.title))).toEqual([[], ['YouTube']]);
-    // The repair is saved, so the next load keeps the new IDs.
+    // The repair is saved by initializeData itself, so a reload keeps the new IDs.
     const saved = JSON.parse(localStorage.getItem('speedDialData')!);
+    expect(saved[1].id).toBe(video.id);
     expect(saved[1].bookmarks[0].id).toBe(video.bookmarks[0].id);
+    const { store: reloaded } = await loadStore();
+    await reloaded.initializeData();
+    expect(reloaded.getCategories()[1].bookmarks[0].id).toBe(video.bookmarks[0].id);
+
+    await reloaded.deleteBookmarkById('b-1');
+    expect(reloaded.getCategories().map((category) => category.bookmarks.map((bookmark) => bookmark.title))).toEqual([[], ['YouTube']]);
+  });
+
+  it('still loads the repaired library when saving the repair fails', async () => {
+    localStorage.setItem('speedDialData', JSON.stringify([
+      { id: 'c1', name: 'A', bookmarks: [{ id: 'dup', title: 'A', url: 'https://a.example/', iconPath: null }] },
+      { id: 'c2', name: 'B', bookmarks: [{ id: 'dup', title: 'B', url: 'https://b.example/', iconPath: null }] },
+    ]));
+    const full = new DOMException('Quota exceeded', 'QuotaExceededError');
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw full; });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { store } = await loadStore();
+    await expect(store.initializeData()).resolves.toBeUndefined();
+    const ids = allBookmarkIds(store.getCategories());
+    expect(ids[0]).toBe('dup');
+    expect(new Set(ids).size).toBe(2);
+    expect(console.warn).toHaveBeenCalled();
+  });
+
+  it('drops repeated tab group records, keeping the first', async () => {
+    localStorage.setItem('speedDialData', JSON.stringify([
+      { id: 'c1', name: 'A', order: 1, groupId: 'g1', bookmarks: [] },
+      { id: 'c2', name: 'B', order: 2, groupId: 'g1', bookmarks: [] },
+    ]));
+    localStorage.setItem('speedDialTabGroups', JSON.stringify([
+      { id: 'g1', name: 'First', order: 1 },
+      { id: 'g1', name: 'Repeat', order: 2 },
+    ]));
+    const { store } = await loadStore();
+    await store.initializeData();
+    expect(store.getTabGroups().map((group) => group.name)).toEqual(['First']);
+    expect(JSON.parse(localStorage.getItem('speedDialTabGroups')!)).toEqual([{ id: 'g1', name: 'First', order: 1 }]);
   });
 
   it('leaves synced data alone', async () => {
