@@ -301,8 +301,17 @@ let _cachedBookmarks: Bookmark[] = [];
 let _currentTab: { url: string; title: string } | null = null;
 let _saveMode: 'sync' | 'local' = 'sync';
 
+/**
+ * Compare links the way browsers do (#63): scheme and host ignore case, the
+ * path, query and fragment don't. Trailing slashes on the path are ignored.
+ */
 function normalizeUrl(url: string): string {
-  return url.replace(/\/+$/, '').toLowerCase();
+  try {
+    const parsed = new URL(url);
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}${parsed.hash}`;
+  } catch {
+    return url.replace(/\/+$/, '');
+  }
 }
 
 function makeLocalQuickSaveHash(save: LocalQuickSave): string {
@@ -323,7 +332,7 @@ async function getAppOrigins(): Promise<Set<string>> {
   const origins = new Set([
     'https://brutebookmarks.com',
     'https://www.brutebookmarks.com',
-    'http://localhost:5173',
+    ...(import.meta.env.MODE === 'development' ? ['http://localhost:5173'] : []),
   ]);
   const configuredOrigin = getOrigin(appUrl);
   if (configuredOrigin) origins.add(configuredOrigin);
@@ -464,8 +473,12 @@ async function run(): Promise<void> {
   showView('loading');
 
   let token = await extensionAuth.getValidConvexToken();
+  // Local mode only when this browser has never been signed in (#50): a
+  // signed-in user whose token couldn't refresh gets the reconnect flow
+  // instead of a stale local snapshot that would lose the save.
+  const hasStoredSignIn = (await extensionAuth.getAuthState()).state !== 'signed_out';
   if (!token) {
-    const localData = await getLocalQuickSaveData();
+    const localData = hasStoredSignIn ? null : await getLocalQuickSaveData();
     if (localData) {
       _saveMode = 'local';
       _cachedCategories = localData.categories;
