@@ -1,13 +1,23 @@
-import { query, mutation } from './_generated/server';
+import { query, mutation, type QueryCtx } from './_generated/server';
 import { v } from 'convex/values';
 
 const FOUNDING_MEMBER_CAP = 1000;
 
+/**
+ * Founding members so far, reading at most FOUNDING_MEMBER_CAP rows through
+ * the by_founding_member index instead of scanning every user (#64).
+ */
+async function countFoundingMembers(ctx: QueryCtx): Promise<number> {
+  const rows = await ctx.db
+    .query('userPreferences')
+    .withIndex('by_founding_member', (q) => q.gt('foundingMemberSince', 0))
+    .take(FOUNDING_MEMBER_CAP);
+  return rows.length;
+}
+
 export const getFoundingMemberStats = query({
   handler: async (ctx) => {
-    const allPrefs = await ctx.db.query('userPreferences').collect();
-    const count = allPrefs.filter((p) => p.foundingMemberSince !== undefined).length;
-    return { count, cap: FOUNDING_MEMBER_CAP };
+    return { count: await countFoundingMembers(ctx), cap: FOUNDING_MEMBER_CAP };
   },
 });
 
@@ -67,8 +77,7 @@ export const set = mutation({
       await ctx.db.patch(existing._id, data);
     } else {
       // Check if founding member slots are available
-      const allPrefs = await ctx.db.query('userPreferences').collect();
-      const foundingCount = allPrefs.filter((p) => p.foundingMemberSince !== undefined).length;
+      const foundingCount = await countFoundingMembers(ctx);
 
       await ctx.db.insert('userPreferences', {
         ...data,

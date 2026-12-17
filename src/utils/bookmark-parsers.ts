@@ -1,4 +1,5 @@
 import type { Bookmark, Category } from '../types';
+import type { BackupTabGroup } from './library-backup';
 
 type Format = 'netscape-html' | 'json' | 'unknown';
 
@@ -149,9 +150,25 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
  * Parse JSON bookmark export (Brute Bookmarks native format).
  * Validates the structure matches Category[], enforces URL schemes and field lengths.
  */
-export function parseJSON(content: string): { categories: Category[]; oversizedImages: number } {
-  const data = JSON.parse(content);
+/** Tab groups from a version 2 backup; malformed entries are left out. */
+function parseTabGroups(value: unknown): BackupTabGroup[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((g): g is BackupTabGroup =>
+      !!g && typeof g.id === 'string' && typeof g.name === 'string' &&
+      typeof g.order === 'number' && Number.isFinite(g.order))
+    .map((g) => ({ id: g.id, name: g.name.slice(0, 200), order: g.order }));
+}
+
+export function parseJSON(content: string): { categories: Category[]; tabGroups: BackupTabGroup[]; oversizedImages: number } {
+  const parsed = JSON.parse(content);
   let oversizedImages = 0;
+
+  // A version 2 backup wraps the categories with their tab groups (#57);
+  // older backups are the bare array.
+  const isBackup = !!parsed && !Array.isArray(parsed) && parsed.version === 2 && Array.isArray(parsed.categories);
+  const data = isBackup ? parsed.categories : parsed;
+  const tabGroups = isBackup ? parseTabGroups(parsed.tabGroups) : [];
 
   if (!Array.isArray(data)) {
     throw new Error('Expected an array of categories');
@@ -189,5 +206,10 @@ export function parseJSON(content: string): { categories: Category[]; oversizedI
     }
   }
 
-  return { categories: data as Category[], oversizedImages };
+  for (const cat of data) {
+    if (cat.groupId !== undefined && typeof cat.groupId !== 'string') delete cat.groupId;
+    if (cat.order !== undefined && (typeof cat.order !== 'number' || !Number.isFinite(cat.order))) delete cat.order;
+  }
+
+  return { categories: data as Category[], tabGroups, oversizedImages };
 }

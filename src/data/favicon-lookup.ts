@@ -12,15 +12,22 @@ export function discoveredIcon(result: Candidate | undefined): string | null {
   return result && result.source !== 'google-s2' ? result.iconUrl : null;
 }
 
+/** Matches MAX_LOOKUP_DOMAINS in convex/faviconCache.ts. */
+const CACHE_LOOKUP_BATCH = 200;
+
 export async function cachedFavicons(domains: string[]): Promise<Map<string, string>> {
   const icons = new Map<string, string>();
   const endpoint = import.meta.env.VITE_CONVEX_URL;
   if (!endpoint || !domains.length) return icons;
   const client = new ConvexHttpClient(endpoint);
-  const entries = await client.query(api.faviconCache.lookupCachedFavicons, { domains });
-  for (const entry of entries) {
-    const url = discoveredIcon(entry);
-    if (url) icons.set(entry.domain, url);
+  // The public lookup answers at most 200 domains per call (#64).
+  const unique = [...new Set(domains)];
+  for (let start = 0; start < unique.length; start += CACHE_LOOKUP_BATCH) {
+    const entries = await client.query(api.faviconCache.lookupCachedFavicons, { domains: unique.slice(start, start + CACHE_LOOKUP_BATCH) });
+    for (const entry of entries) {
+      const url = discoveredIcon(entry);
+      if (url) icons.set(entry.domain, url);
+    }
   }
   return icons;
 }

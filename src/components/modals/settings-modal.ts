@@ -1,4 +1,5 @@
-import { getCategories, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon, runBulkChanges, BulkStoppedError } from '../../data/store';
+import { getCategories, getLayoutItems, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon, runBulkChanges, BulkStoppedError } from '../../data/store';
+import { makeBackup, type BackupTabGroup } from '../../utils/library-backup';
 import { getConvexClient } from '../../data/convex-client';
 import { api } from '../../../convex/_generated/api';
 import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
@@ -92,8 +93,8 @@ function getDesktopHelpContent(): string {
       <h3>Bookmarks</h3>
       <ul>
         <li><strong>Add</strong> — Click the + card at the end of any category</li>
-        <li><strong>Edit</strong> — Hover near the top-left corner of a card (pen icon)</li>
-        <li><strong>Delete</strong> — Hover near the top-right corner (× icon)</li>
+        <li><strong>Edit</strong> — Hover a card and click its pen button</li>
+        <li><strong>Delete</strong> — Hold Ctrl (⌘ on Mac) and click the same button, which turns into ×</li>
         <li><strong>Open</strong> — Click a card to open the bookmark</li>
         <li><strong>Reorder</strong> — Drag and drop cards within or between categories</li>
         <li><strong>Move</strong> — Use the Category dropdown in the edit modal</li>
@@ -194,7 +195,8 @@ function populateHelpModal(): void {
 }
 
 function exportData(): void {
-  const dataStr = JSON.stringify(getCategories(), null, 2);
+  // Version 2 keeps tab groups; imports still accept the older bare array (#57).
+  const dataStr = JSON.stringify(makeBackup(getLayoutItems()), null, 2);
   const dataBlob = new Blob([dataStr], { type: 'application/json' });
   const url = URL.createObjectURL(dataBlob);
   const link = document.createElement('a');
@@ -233,12 +235,15 @@ function importFromFile(): void {
       reader.onerror = () => { void styledAlert('Could not read the selected file.', 'Import'); };
       reader.onload = async (event) => {
         let importedData: Category[];
+        let importedGroups: BackupTabGroup[] = [];
         try {
           const content = event.target!.result as string;
           const format = detectFormat(content);
 
           if (format === 'json' || format === 'netscape-html') {
-            const { categories, oversizedImages } = format === 'json' ? parseJSON(content) : parseNetscapeHTML(content);
+            const parsed = format === 'json' ? parseJSON(content) : { tabGroups: [], ...parseNetscapeHTML(content) };
+            const { categories, oversizedImages } = parsed;
+            importedGroups = parsed.tabGroups;
             if (oversizedImages > 0) {
               const images = oversizedImages === 1 ? 'image' : 'images';
               const skip = await styledConfirm(
@@ -256,7 +261,7 @@ function importFromFile(): void {
           await styledAlert(error instanceof Error ? error.message : 'Invalid file format.', 'Import');
           return;
         }
-        await executeImport(importedData);
+        await executeImport(importedData, importedGroups);
       };
       reader.readAsText(file);
     }
@@ -291,7 +296,7 @@ async function importFromBrowser(): Promise<void> {
   }
 }
 
-async function executeImport(importedData: Category[]): Promise<void> {
+async function executeImport(importedData: Category[], tabGroups: BackupTabGroup[] = []): Promise<void> {
   if (importedData.length === 0) {
     await styledAlert('No bookmarks found.', 'Import');
     return;
@@ -310,7 +315,7 @@ async function executeImport(importedData: Category[]): Promise<void> {
   }
 
   try {
-    await importBulk(importedData, replace);
+    await importBulk(importedData, replace, tabGroups);
   } catch (error) {
     const reason = importFailureMessage(error);
     const embeddedCount = importedData.reduce((sum, cat) => sum + cat.bookmarks.filter(b => b.iconPath?.startsWith('data:')).length, 0);
@@ -328,7 +333,7 @@ async function executeImport(importedData: Category[]): Promise<void> {
       bookmarks: cat.bookmarks.map(b => b.iconPath?.startsWith('data:') ? { ...b, iconPath: null, importedFavicon: undefined } : b),
     }));
     try {
-      await importBulk(withoutImages, replace);
+      await importBulk(withoutImages, replace, tabGroups);
     } catch (retryError) {
       await styledAlert(`Retry failed. ${importFailureMessage(retryError)}`, 'Import');
       return;
@@ -553,7 +558,9 @@ async function eraseData(): Promise<void> {
 function syncColumnPicker(): void {
   const cols = getMobileColumns();
   document.querySelectorAll('.column-picker-btn').forEach((btn) => {
-    btn.classList.toggle('active', (btn as HTMLElement).dataset.columns === String(cols));
+    const active = (btn as HTMLElement).dataset.columns === String(cols);
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
 }
 
