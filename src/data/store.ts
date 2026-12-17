@@ -202,6 +202,10 @@ function persistLibrary(categories: Category[]): void {
 }
 
 function writeSnapshotCache(): void {
+  // An account library is cached only while the browser is still in sync
+  // mode: another tab may have switched to local mode and restored its
+  // library under the same keys.
+  if (_convexActive && getAppMode() !== 'sync') return;
   persistLibrary(_categories);
   localStorage.setItem(SPEED_DIAL_GROUPS_KEY, JSON.stringify(_localTabGroups));
 
@@ -351,6 +355,9 @@ export function getSyncCacheOwner(): string | null {
  * different account is removed first, so it is never shown or merged.
  */
 export function setCacheOwner(userId: string): void {
+  // Another tab may have stored a different account's cache since this page
+  // loaded: judge ownership on what is stored now.
+  _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
   const owner = getSyncCacheOwner();
   if (owner && owner !== userId) clearSyncCache();
   // The owner is confirmed: the cached library may now be loaded and shown,
@@ -798,6 +805,11 @@ export function activateConvex(): void {
 
 /** Tear down all Convex subscriptions. */
 export function deactivateConvex(): void {
+  // A cache write still queued from the ended session must not run.
+  if (_localStorageTimer) {
+    clearTimeout(_localStorageTimer);
+    _localStorageTimer = null;
+  }
   for (const unsub of _unsubscribes) unsub();
   _unsubscribes = [];
   _convexActive = false;

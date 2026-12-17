@@ -63,6 +63,7 @@ async function setup(page: Page, scenario: Scenario): Promise<void> {
     let index = 0;
     const callbacks: Array<(value: unknown) => void> = [];
     w.__pushCategories = (value: unknown) => callbacks[0]?.(value);
+    w.__pushGroups = (value: unknown) => callbacks[1]?.(value);
     w.__pushBookmarks = (value: unknown) => callbacks[2]?.(value);
     w.__BB_MOCK_CONVEX_CLIENT__ = {
       setAuth: () => {},
@@ -127,8 +128,10 @@ test('signing out clears the cached library immediately', async ({ page }) => {
 
   // A late subscription update from the ended session must not re-cache it.
   await page.evaluate(() => {
-    const w = window as unknown as { __pushCategories(v: unknown): void; __pushBookmarks(v: unknown): void };
+    const w = window as unknown as { __pushCategories(v: unknown): void; __pushGroups(v: unknown): void; __pushBookmarks(v: unknown): void };
+    // All three old subscriptions fire again, as a full rebuild would need.
     w.__pushCategories([{ _id: 'a-cat', name: 'Account A library', order: 1 }]);
+    w.__pushGroups([]);
     w.__pushBookmarks([{ _id: 'a-bk', categoryId: 'a-cat', title: 'A private link', url: 'https://private-a.example/', order: 1 }]);
   });
   await page.waitForTimeout(300);

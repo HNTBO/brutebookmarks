@@ -215,3 +215,51 @@ describe('loading a sync cache', () => {
     expect(store.getCategories()).toEqual([]);
   });
 });
+
+describe('several tabs sharing storage', () => {
+  it('judges cache ownership on what is stored when the owner is confirmed', async () => {
+    localStorage.setItem('appMode', 'sync');
+    localStorage.setItem('speedDialData', JSON.stringify(ACCOUNT_CACHE));
+    localStorage.setItem('speedDialSnapshotMeta', JSON.stringify({ version: 1, cachedAt: 1, snapshotDigest: 'x', ownerId: 'user_a' }));
+    const { store } = await loadStore();
+    await store.initializeData();
+    // Meanwhile another tab signs in as B and stores B's library.
+    localStorage.setItem('speedDialData', JSON.stringify([{ id: 'b', name: 'B library', bookmarks: [] }]));
+    localStorage.setItem('speedDialSnapshotMeta', JSON.stringify({ version: 1, cachedAt: 2, snapshotDigest: 'y', ownerId: 'user_b' }));
+    store.setCacheOwner('user_a');
+    expect(store.getCategories()).toEqual([]);
+    expect(localStorage.getItem('speedDialData')).toBeNull();
+  });
+
+  it('never writes an account cache once another tab switched to local mode', async () => {
+    localStorage.setItem('appMode', 'sync');
+    const { store, api } = await loadStore();
+    await store.initializeData();
+    store.setCacheOwner('user_a');
+    store.activateConvex();
+    // Another tab picks "Use locally instead" and restores its library.
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify(LOCAL_LIBRARY));
+    await serve(api, {
+      categories: [{ _id: 'srv-c', name: 'Account', order: 1 }],
+      bookmarks: [{ _id: 'srv-b', categoryId: 'srv-c', title: 'Account link', url: 'https://account.example/', order: 1 }],
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(storedTitles()).toEqual(['Local only']);
+  });
+
+  it('stopping a session cancels its queued cache write', async () => {
+    localStorage.setItem('appMode', 'sync');
+    const { store, api } = await loadStore();
+    await store.initializeData();
+    store.setCacheOwner('user_a');
+    store.activateConvex();
+    await serve(api, {
+      categories: [{ _id: 'srv-c', name: 'Account', order: 1 }],
+      bookmarks: [{ _id: 'srv-b', categoryId: 'srv-c', title: 'Account link', url: 'https://account.example/', order: 1 }],
+    });
+    store.deactivateConvex();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(localStorage.getItem('speedDialData')).toBeNull();
+  });
+});

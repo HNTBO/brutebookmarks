@@ -22,7 +22,7 @@ import { initConvexClient, setConvexAuth, getConvexClient } from './data/convex-
 import { getAppMode, setAppMode } from './data/local-storage';
 import { isWebUrl } from './utils/web-url';
 import { showWelcomeGate, hideWelcomeGate } from './components/welcome-gate';
-import { seedLocalDefaults, clearSyncCache, endAccountSession, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner } from './data/store';
+import { seedLocalDefaults, clearSyncCache, deactivateConvex, endAccountSession, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner } from './data/store';
 import { ackLocalQuickSaves, initExtensionDetection, onExtensionInstalled, onLocalQuickSave, requestExtensionLocalData, requestLocalQuickSaves, syncExtensionLocalSnapshot } from './utils/extension-bridge';
 import type { BridgeLocalQuickSave, BridgeLocalSnapshot } from './shared/bridge-types';
 import { api } from '../convex/_generated/api';
@@ -860,12 +860,14 @@ function watchAccount(clerk: ClerkLike): void {
     if (nextUserId === currentUserId) return;
     const previousUserId = currentUserId;
     currentUserId = nextUserId;
-    if (getAppMode() !== 'sync') return;
     if (previousUserId) {
-      // Sign-out or switch: stop the old subscriptions and drop the cache.
-      endAccountSession();
+      // Sign-out or switch: always stop the old subscriptions; drop the
+      // cached library only while the stored data is still account data.
+      if (getAppMode() === 'sync') endAccountSession();
+      else deactivateConvex();
       sessionEndedInThisPage = true;
     }
+    if (getAppMode() !== 'sync') return;
     // A new session after one ended in this page starts from a fresh load.
     if (nextUserId && sessionEndedInThisPage) window.location.reload();
   });
@@ -897,6 +899,10 @@ export async function upgradeToSync(): Promise<void> {
     restoreLocalLibrary();
     return;
   }
+
+  // Another tab may have picked local mode while this sign-in was open; then
+  // the stored library is that tab's local data and must not be replaced.
+  if (getAppMode() !== 'sync') return;
 
   const clerk = getClerkInstance();
   if (clerk?.user) setCacheOwner(clerk.user.id);
