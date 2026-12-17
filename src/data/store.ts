@@ -329,6 +329,17 @@ export function clearSyncCache(): void {
   rerender();
 }
 
+/**
+ * End the current account session in this page: stop its Convex
+ * subscriptions (so a late update can't re-cache it), forget its owner and
+ * remove its cached library.
+ */
+export function endAccountSession(): void {
+  deactivateConvex();
+  _cacheOwnerId = null;
+  clearSyncCache();
+}
+
 /** Owner of the cached account library, if it records one. */
 export function getSyncCacheOwner(): string | null {
   return _snapshotMeta?.ownerId ?? null;

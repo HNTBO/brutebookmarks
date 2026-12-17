@@ -29,6 +29,16 @@ async function setup(page: Page, scenario: Scenario): Promise<void> {
     }));
   }, { ...scenario, cache: scenario.cache ?? ACCOUNT_A_CACHE });
 
+  await page.addInitScript(() => {
+    // Record every bookmark title that is ever painted, to catch a cache
+    // that flashes on screen before ownership is checked.
+    const seen = new Set<string>();
+    (window as unknown as { __painted: Set<string> }).__painted = seen;
+    new MutationObserver(() => {
+      document.querySelectorAll<HTMLImageElement>('.bookmark-card img[alt]').forEach((img) => seen.add(img.alt));
+    }).observe(document, { childList: true, subtree: true });
+  });
+
   await page.addInitScript((args: Scenario) => {
     const listeners: Array<(state: { user: unknown }) => void> = [];
     const w = window as unknown as Record<string, unknown>;
@@ -51,6 +61,9 @@ async function setup(page: Page, scenario: Scenario): Promise<void> {
       listeners.forEach((listener) => listener({ user: clerk.user }));
     };
     let index = 0;
+    const callbacks: Array<(value: unknown) => void> = [];
+    w.__pushCategories = (value: unknown) => callbacks[0]?.(value);
+    w.__pushBookmarks = (value: unknown) => callbacks[2]?.(value);
     w.__BB_MOCK_CONVEX_CLIENT__ = {
       setAuth: () => {},
       query: async () => null,
@@ -58,6 +71,7 @@ async function setup(page: Page, scenario: Scenario): Promise<void> {
       onUpdate: (_ref: unknown, _args: unknown, callback: (value: unknown) => void) => {
         index += 1;
         const current = index;
+        callbacks[current - 1] = callback;
         const timer = setTimeout(() => {
           if (current === 1) callback(args.live.categories);
           if (current === 2) callback([]);
@@ -75,12 +89,26 @@ const cachedTitles = (page: Page) => page.evaluate(() => {
   return data.flatMap((category) => category.bookmarks.map((bookmark) => bookmark.title));
 });
 
-test('a signed-out load removes the previous account library from the browser', async ({ page }) => {
+const painted = (page: Page) => page.evaluate(() => [...(window as unknown as { __painted: Set<string> }).__painted]);
+
+test('a signed-out load removes the previous account library without ever painting it', async ({ page }) => {
   await setup(page, { user: null, cacheOwner: 'user_a', live: { categories: [], bookmarks: [] } });
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('speedDialData'))).toBeNull();
   expect(await page.evaluate(() => localStorage.getItem('speedDialSnapshotMeta'))).toBeNull();
   await expect(page.getByAltText('A private link')).toHaveCount(0);
+  expect(await painted(page)).not.toContain('A private link');
+});
+
+test('the owner\'s cached library is painted once Clerk confirms them', async ({ page }) => {
+  await setup(page, { user: { id: 'user_a' }, cacheOwner: 'user_a', live: { categories: [], bookmarks: [] } });
+  // Live data never arrives here, so only the cache can paint the card.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __BB_MOCK_CONVEX_CLIENT__: { onUpdate: unknown } };
+    w.__BB_MOCK_CONVEX_CLIENT__.onUpdate = () => () => {};
+  });
+  await page.goto('/');
+  await expect(page.getByAltText('A private link')).toBeVisible();
 });
 
 test('signing out clears the cached library immediately', async ({ page }) => {
@@ -96,6 +124,21 @@ test('signing out clears the cached library immediately', async ({ page }) => {
   await page.evaluate(() => (window as unknown as { __signOut(): void }).__signOut());
   await expect(page.getByAltText('A private link')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('speedDialData'))).toBeNull();
+
+  // A late subscription update from the ended session must not re-cache it.
+  await page.evaluate(() => {
+    const w = window as unknown as { __pushCategories(v: unknown): void; __pushBookmarks(v: unknown): void };
+    w.__pushCategories([{ _id: 'a-cat', name: 'Account A library', order: 1 }]);
+    w.__pushBookmarks([{ _id: 'a-bk', categoryId: 'a-cat', title: 'A private link', url: 'https://private-a.example/', order: 1 }]);
+  });
+  await page.waitForTimeout(300);
+  await expect(page.getByAltText('A private link')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('speedDialData'))).toBeNull();
+
+  // Signing in again (as anyone) in the same page starts from a fresh load.
+  const reloaded = page.waitForEvent('load');
+  await page.evaluate(() => (window as unknown as { __signIn(id: string): void }).__signIn('user_b'));
+  await reloaded;
 });
 
 test('another account signing in never sees or caches the previous library', async ({ page }) => {

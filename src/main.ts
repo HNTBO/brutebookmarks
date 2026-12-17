@@ -21,7 +21,7 @@ import { initClerk, getAuthToken, initExtensionBridge, triggerSignIn, getClerkIn
 import { initConvexClient, setConvexAuth, getConvexClient } from './data/convex-client';
 import { getAppMode, setAppMode } from './data/local-storage';
 import { showWelcomeGate, hideWelcomeGate } from './components/welcome-gate';
-import { seedLocalDefaults, clearSyncCache, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner } from './data/store';
+import { seedLocalDefaults, clearSyncCache, endAccountSession, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner } from './data/store';
 import { ackLocalQuickSaves, initExtensionDetection, onExtensionInstalled, onLocalQuickSave, requestExtensionLocalData, requestLocalQuickSaves, syncExtensionLocalSnapshot } from './utils/extension-bridge';
 import type { BridgeLocalQuickSave, BridgeLocalSnapshot } from './shared/bridge-types';
 import { api } from '../convex/_generated/api';
@@ -687,14 +687,11 @@ async function init(): Promise<void> {
 
   const mode = getAppMode();
   if (mode === 'sync') {
-    if (hasRenderableSyncSnapshot()) {
-      renderCategories();
-      markCacheRender();
-    } else {
-      renderStartupShell();
-      markStartup('bb:start:shell-render');
-      measureStartup('bb:start:time-to-shell-render', 'bb:start:init', 'bb:start:shell-render');
-    }
+    // A cached account library is shown only once Clerk confirms who is
+    // signed in (startConvex below). Until then, the loading shell.
+    renderStartupShell();
+    markStartup('bb:start:shell-render');
+    measureStartup('bb:start:time-to-shell-render', 'bb:start:init', 'bb:start:shell-render');
   } else {
     renderCategories();
     markStartup('bb:start:local-render');
@@ -736,18 +733,25 @@ async function init(): Promise<void> {
     if (!clerk) return;
 
     // Account data leaves this browser when nobody is signed in at load (a
-    // previous session ended). Later sign-outs and switches: watchAccount.
-    if (!clerk.user) clearSyncCache();
+    // previous session ended). Another tab may have switched this browser to
+    // local mode meanwhile; then the stored library is local data, keep it.
+    if (!clerk.user && getAppMode() === 'sync') clearSyncCache();
     watchAccount(clerk);
 
     const startConvex = (userId: string) => {
       // Drops a cache written for another account before anything uses it.
       setCacheOwner(userId);
       if (getConvexClient()) return; // Already initialized
+      // The owner is confirmed: the cached library can be shown now.
+      const cacheRendered = hasRenderableSyncSnapshot() && !hasConvexHydrated();
+      if (cacheRendered) {
+        renderCategories();
+        markCacheRender();
+      }
       const convexClient = initConvexClient();
       if (convexClient) {
         setConvexAuth(() => getAuthToken({ template: 'convex' }));
-        void maybeRenderSyncCache(convexClient, hasRenderableSyncSnapshot());
+        void maybeRenderSyncCache(convexClient, cacheRendered);
         activateConvex();
       }
       initExtensionBridge();
@@ -781,14 +785,20 @@ function watchAccount(clerk: ClerkLike): void {
   if (accountWatchInstalled) return;
   accountWatchInstalled = true;
   let currentUserId: string | null = clerk.user?.id ?? null;
+  let sessionEndedInThisPage = false;
   clerk.addListener(({ user }) => {
     const nextUserId = user?.id ?? null;
     if (nextUserId === currentUserId) return;
     const previousUserId = currentUserId;
     currentUserId = nextUserId;
-    if (getAppMode() !== 'sync' || !previousUserId) return;
-    clearSyncCache();
-    if (nextUserId) window.location.reload();
+    if (getAppMode() !== 'sync') return;
+    if (previousUserId) {
+      // Sign-out or switch: stop the old subscriptions and drop the cache.
+      endAccountSession();
+      sessionEndedInThisPage = true;
+    }
+    // A new session after one ended in this page starts from a fresh load.
+    if (nextUserId && sessionEndedInThisPage) window.location.reload();
   });
 }
 
