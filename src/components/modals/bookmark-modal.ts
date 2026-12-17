@@ -1,4 +1,4 @@
-import { getCategories, createBookmark, updateBookmark, replaceBookmarkIcon, deleteBookmarkById, isConvexMode } from '../../data/store';
+import { getCategories, createBookmark, updateBookmark, replaceBookmarkIcon, deleteBookmarkById, isConvexMode, MISSING_CATEGORY_ERROR } from '../../data/store';
 import { isWebUrl, WEB_URL_ERROR } from '../../utils/web-url';
 import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
 import { registerModal } from '../../utils/modal-manager';
@@ -158,6 +158,26 @@ async function saveBookmark(event: Event): Promise<void> {
     return;
   }
 
+  try {
+    await persistBookmark(title, url, iconPath, originalCategoryId, selectedCategoryId);
+  } catch (err) {
+    // Another tab deleted the chosen category while the form was open (#54):
+    // keep the form and its text, and offer the categories that exist now.
+    if (!(err instanceof Error) || err.message !== MISSING_CATEGORY_ERROR) throw err;
+    populateCategorySelect(originalCategoryId);
+    await styledAlert(MISSING_CATEGORY_ERROR, 'Category deleted');
+    return;
+  }
+  closeBookmarkModal();
+}
+
+async function persistBookmark(
+  title: string,
+  url: string,
+  iconPath: string | null,
+  originalCategoryId: string,
+  selectedCategoryId: string,
+): Promise<void> {
   if (editingBookmarkId) {
     const movedCategory = selectedCategoryId !== originalCategoryId ? selectedCategoryId : undefined;
     await updateBookmark(editingBookmarkId, title, url, iconPath, movedCategory, getSelectedImportedFavicon() ?? false);
@@ -179,7 +199,6 @@ async function saveBookmark(event: Event): Promise<void> {
       }).catch(() => {});
     }
   }
-  closeBookmarkModal();
 }
 
 export async function deleteBookmark(categoryId: string, bookmarkId: string): Promise<void> {

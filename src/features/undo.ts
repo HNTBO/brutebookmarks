@@ -42,6 +42,15 @@ export function endGroup(): void {
   _groupEntries = null;
 }
 
+/**
+ * Forget all undo and redo steps. Used when another tab's change replaces
+ * this tab's library: replaying older steps could undo the other tab's work.
+ */
+export function clearUndoHistory(): void {
+  undoStack.length = 0;
+  redoStack.length = 0;
+}
+
 export function isUndoing(): boolean {
   return _isUndoing;
 }

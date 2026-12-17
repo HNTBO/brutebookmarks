@@ -10,7 +10,7 @@ import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { DEFAULT_LAYOUT } from './defaults';
 import { styledConfirm, styledAlert } from '../components/modals/confirm-modal';
 import { getAppMode } from './local-storage';
-import { pushUndo, isUndoing } from '../features/undo';
+import { pushUndo, isUndoing, clearUndoHistory } from '../features/undo';
 import { buildSnapshotDigest } from '../utils/snapshot-watermark';
 import type { SnapshotCacheMeta, StartupWatermark } from '../utils/snapshot-watermark';
 
@@ -395,6 +395,8 @@ export const LOCAL_LIBRARY_STORAGE_KEYS: readonly string[] = [SPEED_DIAL_DATA_KE
  * would silently drop the other tab's changes. Load what was saved instead,
  * and drop this tab's own pending deferred write, which is now older.
  */
+export const MISSING_CATEGORY_ERROR = 'That category no longer exists. Pick another one.';
+
 export function reloadLocalLibraryFromStorage(): void {
   if (_convexActive) return;
   if (_deferredLocalSaveTimer) {
@@ -416,6 +418,9 @@ export function reloadLocalLibraryFromStorage(): void {
     // Keep the groups in memory.
   }
   _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
+  // Undo and redo steps describe the library this tab had. Replaying them now
+  // could delete or overwrite what the other tab just saved (#54).
+  clearUndoHistory();
   rebuildLocalLayout();
   rerender();
 }
@@ -1056,11 +1061,11 @@ export async function createBookmark(
     // Undo and redo restore bookmarks that were already stored, which older
     // local data may hold with other schemes. New bookmarks must be web links.
     if (!isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
-    newId = newLocalId('b');
     const cat = _categories.find((c) => c.id === categoryId);
-    if (cat) {
-      cat.bookmarks.push({ id: newId, title, url, iconPath, importedFavicon });
-    }
+    // Another tab may have deleted the category while the form was open (#54).
+    if (!cat) throw new Error(MISSING_CATEGORY_ERROR);
+    newId = newLocalId('b');
+    cat.bookmarks.push({ id: newId, title, url, iconPath, importedFavicon });
     saveData();
     rerender();
   }
@@ -1132,7 +1137,7 @@ export async function updateBookmark(
     // The destination may have been deleted in another tab since the form
     // opened: check it before touching the source (#54).
     if (bookmark && categoryId && sourceCat && categoryId !== sourceCat.id && !_categories.some((c) => c.id === categoryId)) {
-      throw new Error('That category no longer exists. Pick another one.');
+      throw new Error(MISSING_CATEGORY_ERROR);
     }
     if (bookmark) {
       bookmark.title = title;

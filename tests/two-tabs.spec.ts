@@ -38,7 +38,7 @@ test('changes made in another tab survive this tab\'s next save', async ({ conte
   expect(await storedTitles(first)).toEqual(['Alpha', 'Beta']);
 });
 
-test('undoing an older reorder keeps a bookmark another tab added since', async ({ context }) => {
+test('after another tab saves, an older undo step no longer replays', async ({ context }) => {
   await context.addInitScript(() => {
     if (localStorage.getItem('appMode')) return;
     localStorage.setItem('appMode', 'local');
@@ -58,13 +58,103 @@ test('undoing an older reorder keeps a bookmark another tab added since', async 
   await first.locator('.bookmark-card[data-bookmark-id="b1"]').focus();
   await first.keyboard.press('Alt+ArrowRight');
   await expect.poll(() => storedTitles(first)).toEqual(['Two', 'One']);
-  // Tab B adds Three; Tab A then undoes its move.
+  // Tab B adds Three. Tab A's history described its older library, so it
+  // was cleared when Three arrived: Ctrl+Z changes nothing.
   await expect(second.getByAltText('One')).toBeVisible();
   await addBookmark(second, 'Three');
   await expect(first.getByAltText('Three')).toBeVisible();
   await first.locator('body').click({ position: { x: 5, y: 5 } });
   await first.keyboard.press('Control+z');
-  await expect.poll(() => storedTitles(first)).toEqual(['One', 'Two', 'Three']);
+  await first.waitForTimeout(200);
+  expect(await storedTitles(first)).toEqual(['Two', 'One', 'Three']);
+});
+
+test('undoing a category created before another tab filled it does not delete its bookmarks', async ({ context }) => {
+  await context.addInitScript(() => {
+    if (localStorage.getItem('appMode')) return;
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify([{ id: 'c1', name: 'Reading', order: 1, bookmarks: [] }]));
+  });
+  const first = await context.newPage();
+  await first.goto('/');
+  await first.waitForSelector('.category');
+  const second = await context.newPage();
+  await second.goto('/');
+  await second.waitForSelector('.category');
+
+  const created = await first.evaluate(async () => (await import('/src/data/store.ts')).createCategory('Fresh'));
+  await expect(second.locator('.category-title', { hasText: 'Fresh' })).toBeVisible();
+  await second.evaluate(async (id) => {
+    const store = await import('/src/data/store.ts');
+    await store.createBookmark(id, 'Kept', 'https://kept.example/', null);
+  }, created);
+  await expect(first.getByAltText('Kept')).toBeVisible();
+
+  await first.locator('body').click({ position: { x: 5, y: 5 } });
+  await first.keyboard.press('Control+z');
+  await first.waitForTimeout(200);
+  expect(await storedTitles(first)).toEqual(['Kept']);
+  await expect(first.locator('.category-title', { hasText: 'Fresh' })).toBeVisible();
+});
+
+test('the bookmark form keeps its text when another tab deleted the chosen category', async ({ context }) => {
+  await context.addInitScript(() => {
+    if (localStorage.getItem('appMode')) return;
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify([
+      { id: 'c1', name: 'Reading', order: 1, bookmarks: [] },
+      { id: 'c2', name: 'Gone', order: 2, bookmarks: [] },
+    ]));
+  });
+  const first = await context.newPage();
+  await first.goto('/');
+  await first.waitForSelector('.category');
+  const second = await context.newPage();
+  await second.goto('/');
+  await second.waitForSelector('.category');
+
+  await first.locator('.category[data-category-id="c2"] .add-bookmark').click();
+  await expect(first.locator('#bookmark-modal')).toHaveClass(/active/);
+  await first.fill('#bookmark-title', 'Keep me');
+  await first.fill('#bookmark-url', 'https://keep.example/');
+
+  await second.evaluate(async () => (await import('/src/data/store.ts')).deleteCategory('c2'));
+  await expect(first.locator('.category[data-category-id="c2"]')).toHaveCount(0);
+
+  await first.getByRole('button', { name: 'Save Bookmark' }).click();
+  await expect(first.locator('#confirm-modal-message')).toHaveText('That category no longer exists. Pick another one.');
+  await first.click('#confirm-modal-ok');
+  // The form is still open with its text, and only existing categories are offered.
+  await expect(first.locator('#bookmark-modal')).toHaveClass(/active/);
+  await expect(first.locator('#bookmark-title')).toHaveValue('Keep me');
+  await expect(first.locator('#bookmark-category-select option')).toHaveText(['Reading']);
+  expect(await storedTitles(first)).toEqual([]);
+
+  await first.getByRole('button', { name: 'Save Bookmark' }).click();
+  await expect.poll(() => storedTitles(first)).toEqual(['Keep me']);
+});
+
+test('clearing storage in another tab empties this tab instead of being written back', async ({ context }) => {
+  await context.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    if (localStorage.getItem('appMode')) return;
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify([{ id: 'c1', name: 'Reading', order: 1, bookmarks: [
+      { id: 'b1', title: 'One', url: 'https://one.example/', iconPath: null },
+    ] }]));
+  });
+  const first = await context.newPage();
+  await first.goto('/');
+  await first.waitForSelector('.category');
+  const second = await context.newPage();
+  await second.goto('/');
+  await second.waitForSelector('.category');
+
+  await second.evaluate(() => localStorage.clear());
+  await expect(first.locator('.category')).toHaveCount(0);
+  await first.waitForTimeout(300);
+  expect(await first.evaluate(() => localStorage.getItem('speedDialData'))).toBeNull();
 });
 
 test('a bookmark is never lost by moving it to a category deleted in another tab', async ({ context }) => {

@@ -74,7 +74,9 @@ window.addEventListener('hashchange', () => {
 // Local mode with the app open in two tabs: follow the other tab's saves
 // (#54). The storage event only fires in the tabs that didn't write.
 window.addEventListener('storage', (event) => {
-  if (getAppMode() !== 'local') return;
+  // Use this tab's own mode: localStorage.clear() in another tab also removes
+  // the stored appMode, and that clear must still reach this tab.
+  if (!appDataInitialized || isConvexMode()) return;
   if (event.key !== null && !LOCAL_LIBRARY_STORAGE_KEYS.includes(event.key)) return;
   reloadLocalLibraryFromStorage();
 });
