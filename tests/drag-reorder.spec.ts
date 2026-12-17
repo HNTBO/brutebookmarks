@@ -67,7 +67,7 @@ test.describe('Bookmark drag reorder', () => {
     const secondCard = firstCatCards.nth(1);
     const firstBox = await firstCard.boundingBox();
     const secondBox = await secondCard.boundingBox();
-    if (!firstBox || !secondBox) return;
+    if (!firstBox || !secondBox) throw new Error('Both bookmark cards must be visible to drag');
 
     const startX = firstBox.x + firstBox.width / 2;
     const startY = firstBox.y + firstBox.height / 2;
@@ -84,10 +84,10 @@ test.describe('Bookmark drag reorder', () => {
     // Wait for rerender
     await page.waitForTimeout(300);
 
-    // Verify order changed
-    const titlesAfter = await getBookmarkTitles(page, 'drag-cat-1');
-    // Alpha should have moved — either to position 2 or the order is different
-    expect(titlesAfter).not.toEqual(titlesBefore);
+    // Alpha lands after Beta, and the new order is what was saved.
+    expect(await getBookmarkTitles(page, 'drag-cat-1')).toEqual(['Beta', 'Alpha', 'Gamma']);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('speedDialData') ?? '[]'));
+    expect(saved[0].bookmarks.map((b: { title: string }) => b.title)).toEqual(['Beta', 'Alpha', 'Gamma']);
   });
 
   test('drag cancel via Escape preserves original order', async ({ page }) => {
@@ -98,7 +98,7 @@ test.describe('Bookmark drag reorder', () => {
     const firstCatCards = page.locator('[data-category-id="drag-cat-1"] .bookmark-card:not(.add-bookmark)');
     const firstCard = firstCatCards.nth(0);
     const firstBox = await firstCard.boundingBox();
-    if (!firstBox) return;
+    if (!firstBox) throw new Error('The bookmark card must be visible to drag');
 
     const startX = firstBox.x + firstBox.width / 2;
     const startY = firstBox.y + firstBox.height / 2;
@@ -108,9 +108,12 @@ test.describe('Bookmark drag reorder', () => {
     await page.mouse.down();
     await page.mouse.move(startX + 10, startY, { steps: 3 });
     await page.mouse.move(startX + 100, startY + 100, { steps: 5 });
+    // The drag really started, so Escape has something to cancel.
+    await expect(page.locator('body')).toHaveClass(/\bdragging\b/);
 
     // Cancel
     await page.keyboard.press('Escape');
+    await expect(page.locator('body')).not.toHaveClass(/\bdragging\b/);
     await page.mouse.up();
 
     await page.waitForTimeout(200);
@@ -131,15 +134,14 @@ test.describe('Category drag reorder', () => {
 
     const handles = page.locator('.category-drag-handle');
     const firstHandle = handles.nth(0);
-    const secondHandle = handles.nth(1);
     const firstBox = await firstHandle.boundingBox();
-    const secondBox = await secondHandle.boundingBox();
-    if (!firstBox || !secondBox) return;
+    const secondBox = await page.locator('.category[data-category-id="drag-cat-2"]').boundingBox();
+    if (!firstBox || !secondBox) throw new Error('The handle and the second category must be visible to drag');
 
     const startX = firstBox.x + firstBox.width / 2;
     const startY = firstBox.y + firstBox.height / 2;
-    // Drag well past the second category
-    const endY = secondBox.y + secondBox.height + 40;
+    // Drop below the whole second category: dropping onto it would group them.
+    const endY = secondBox.y + secondBox.height + 20;
 
     await page.mouse.move(startX, startY);
     await page.mouse.down();
@@ -149,8 +151,6 @@ test.describe('Category drag reorder', () => {
 
     await page.waitForTimeout(300);
 
-    const namesAfter = await getCategoryNames(page);
-    // Categories should have swapped
-    expect(namesAfter).not.toEqual(namesBefore);
+    expect(await getCategoryNames(page)).toEqual(['Second Category', 'Links']);
   });
 });
