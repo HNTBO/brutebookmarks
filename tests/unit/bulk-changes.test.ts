@@ -185,6 +185,21 @@ describe('bulk local changes (#59)', () => {
     await expect(store.runBulkChanges(async () => run())).rejects.toBeInstanceOf(store.BulkStoppedError);
     expect(run).not.toHaveBeenCalled();
     expect(storage.getItem('speedDialData')).toBe(fromOtherTab);
+    // The stale pending save is dropped: it never fires, and this tab shows
+    // what the other tab saved.
+    await vi.advanceTimersByTimeAsync(500);
+    store.flushDeferredLocalPersistence();
+    expect(storage.getItem('speedDialData')).toBe(fromOtherTab);
+    expect(store.getCategories()[0].bookmarks[0].title).toBe('Theirs');
+  });
+
+  it('stops too when another tab changed only the tab groups', async () => {
+    const { store, storage } = await setup();
+    await store.reorderCategory('c1', 5);
+    storage.setItem('speedDialTabGroups', JSON.stringify([{ id: 'g1', name: 'Renamed elsewhere', order: 5 }]));
+    await expect(store.runBulkChanges(async () => {})).rejects.toBeInstanceOf(store.BulkStoppedError);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(JSON.parse(storage.getItem('speedDialTabGroups')!)[0].name).toBe('Renamed elsewhere');
   });
 
   it('writes a pending change first when no other tab saved', async () => {

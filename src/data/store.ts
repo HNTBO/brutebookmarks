@@ -22,6 +22,8 @@ const SPEED_DIAL_SNAPSHOT_META_KEY = 'speedDialSnapshotMeta';
 // --- State ---
 let _categories: Category[] = [];
 let lastLibrarySnapshot: string | null = null;
+// The stored tab groups as this tab last wrote or read them (#59).
+let lastGroupsSnapshot: string | null = null;
 let _layoutItems: LayoutItem[] = [];
 let _tabGroups: TabGroup[] = [];
 let _localTabGroups: { id: string; name: string; order: number }[] = [];
@@ -197,7 +199,9 @@ function persistLibrary(categories: Category[]): void {
 
 function writeSnapshotCache(): void {
   persistLibrary(_categories);
-  localStorage.setItem(SPEED_DIAL_GROUPS_KEY, JSON.stringify(_localTabGroups));
+  const groups = JSON.stringify(_localTabGroups);
+  localStorage.setItem(SPEED_DIAL_GROUPS_KEY, groups);
+  lastGroupsSnapshot = groups;
 
   const meta: SnapshotCacheMeta = {
     version: 1,
@@ -406,6 +410,7 @@ export async function initializeData(): Promise<void> {
     _categories = [];
   }
   const savedGroups = localStorage.getItem(SPEED_DIAL_GROUPS_KEY);
+  lastGroupsSnapshot = savedGroups;
   if (savedGroups) {
     try {
       const parsed = JSON.parse(savedGroups);
@@ -505,7 +510,13 @@ function applyPatch(patch: BulkPatch): boolean {
 /** A bulk run stopped before saving anything; the message says why. */
 export class BulkStoppedError extends Error {}
 
-const PENDING_CONFLICT_MESSAGE = 'Your bookmarks changed in another tab while this tab still had a change to save, so nothing was done. Reload this tab, then try again.';
+const PENDING_CONFLICT_MESSAGE = 'Your bookmarks changed in another tab, so this tab now shows them. Your last reorder in this tab was not saved, and nothing else was changed. Try again.';
+
+/** Whether another tab saved the library or its tab groups since this tab last did. */
+function storedChangedElsewhere(): boolean {
+  return localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot
+    || localStorage.getItem(SPEED_DIAL_GROUPS_KEY) !== lastGroupsSnapshot;
+}
 const UNREADABLE_LIBRARY_MESSAGE = 'The saved library could not be read, so nothing was saved.';
 
 /** The stored library, or null when it is there but unreadable. */
@@ -531,6 +542,7 @@ function revertPatches(patches: BulkPatch[]): void {
 /** Replace memory with the stored library, dropping unsaved in-memory edits. */
 function reloadStoredLibrary(categories: Category[]): void {
   lastLibrarySnapshot = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+  lastGroupsSnapshot = localStorage.getItem(SPEED_DIAL_GROUPS_KEY);
   _categories = categories;
   try {
     const groups = JSON.parse(localStorage.getItem(SPEED_DIAL_GROUPS_KEY) ?? '[]');
@@ -553,8 +565,14 @@ async function commitLocalChange(patch?: BulkPatch): Promise<void> {
 async function batched(fn: () => Promise<void>): Promise<void> {
   if (_bulkDepth === 0 && !_convexActive && _deferredLocalSaveTimer) {
     // This tab has a change still waiting to be saved. Writing it is safe
-    // only if no other tab saved since: otherwise it would overwrite them.
-    if (localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot) {
+    // only if no other tab saved since: otherwise it would overwrite them, so
+    // drop it (it must not fire later either) and show what is stored.
+    if (storedChangedElsewhere()) {
+      clearTimeout(_deferredLocalSaveTimer);
+      _deferredLocalSaveTimer = null;
+      const stored = readStoredCategories();
+      if (stored) reloadStoredLibrary(stored);
+      rerender();
       throw new BulkStoppedError(PENDING_CONFLICT_MESSAGE);
     }
     flushDeferredLocalPersistence();
@@ -1662,6 +1680,7 @@ export async function importBulk(data: Category[], replace: boolean, tabGroups: 
       }
       throw err;
     }
+    if (groupsChanged) lastGroupsSnapshot = groupsValue;
     _localTabGroups = nextGroups;
     const layout = buildLocalLayout(nextCategories);
     _categories = nextCategories;
