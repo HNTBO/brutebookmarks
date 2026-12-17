@@ -136,3 +136,37 @@ describe('bookmarks.reorder', () => {
     await expect(run(reorderBookmark, ctx, { id: 'bookmarks:1', order: Number.NaN })).rejects.toThrow('Invalid order');
   });
 });
+
+describe('cap boundaries', () => {
+  const bookmarks = (count: number, categoryId: string): Row[] => Array.from({ length: count }, (_, i) => ({
+    _id: `bookmarks:${categoryId}-${i}`, userId: 'me', title: `B${i}`, url: 'https://a.example/', order: i + 1, categoryId,
+  }));
+
+  it('allows the 1000th bookmark in a category and refuses the 1001st, including moves into it', async () => {
+    const { create, update, reorder } = await import('../../convex/bookmarks');
+    const ctx = makeCtx([
+      { _id: 'categories:full', userId: 'me', name: 'Full', order: 1 },
+      { _id: 'categories:other', userId: 'me', name: 'Other', order: 2 },
+      ...bookmarks(999, 'categories:full'),
+      { _id: 'bookmarks:mover', userId: 'me', title: 'Mover', url: 'https://m.example/', order: 1, categoryId: 'categories:other' },
+    ]);
+    await run(create, ctx, { categoryId: 'categories:full', title: '1000th', url: 'https://ok.example/' });
+    await expect(run(create, ctx, { categoryId: 'categories:full', title: '1001st', url: 'https://ok.example/' })).rejects.toThrow('full');
+    await expect(run(update, ctx, { id: 'bookmarks:mover', title: 'Mover', url: 'https://m.example/', categoryId: 'categories:full' })).rejects.toThrow('full');
+    await expect(run(reorder, ctx, { id: 'bookmarks:mover', order: 2, categoryId: 'categories:full' })).rejects.toThrow('full');
+  });
+
+  it('allows the 200th tab group and refuses the 201st, in both create paths', async () => {
+    const groups: Row[] = Array.from({ length: 199 }, (_, i) => ({ _id: `tabGroups:${i + 100}`, userId: 'me', name: `G${i}`, order: i }));
+    const ctx = makeCtx([...groups, { _id: 'categories:1', userId: 'me', name: 'C', order: 1 }]);
+    await run(createTabGroup, ctx, { name: 'Two hundredth' });
+    await expect(run(createTabGroup, ctx, { name: 'Too many' })).rejects.toThrow('limit');
+    const { createWithCategories } = await import('../../convex/tabGroups');
+    await expect(run(createWithCategories, ctx, { name: 'Too many', categoryIds: ['categories:1'] })).rejects.toThrow('limit');
+  });
+
+  it('allows the 500th category', async () => {
+    const rows: Row[] = Array.from({ length: 499 }, (_, i) => ({ _id: `categories:${i + 100}`, userId: 'me', name: `C${i}`, order: i }));
+    await expect(run(createCategory, makeCtx(rows), { name: 'Five hundredth' })).resolves.toBeTruthy();
+  });
+});

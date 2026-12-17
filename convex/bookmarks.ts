@@ -135,6 +135,7 @@ export const update = mutation({
         .query('bookmarks')
         .withIndex('by_category_order', (q) => q.eq('categoryId', categoryId))
         .collect();
+      if (siblings.length >= MAX_BOOKMARKS_PER_CATEGORY) throw new Error('This category is full');
       const maxOrder = siblings.reduce((max, b) => Math.max(max, b.order), 0);
       patch.categoryId = categoryId;
       patch.order = maxOrder + 1;
@@ -210,6 +211,13 @@ export const reorder = mutation({
       const targetCategory = await ctx.db.get(categoryId);
       if (!targetCategory || targetCategory.userId !== userId) {
         throw new Error('Target category not found');
+      }
+      if (categoryId !== bookmark.categoryId) {
+        const full = (await ctx.db
+          .query('bookmarks')
+          .withIndex('by_category_order', (q) => q.eq('categoryId', categoryId))
+          .take(MAX_BOOKMARKS_PER_CATEGORY)).length >= MAX_BOOKMARKS_PER_CATEGORY;
+        if (full) throw new Error('This category is full');
       }
       patch.categoryId = categoryId;
     }
