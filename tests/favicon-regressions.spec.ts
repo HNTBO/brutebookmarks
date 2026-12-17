@@ -189,7 +189,8 @@ test('Replace sends the restored library to the extension before reload', async 
   await page.evaluate(data => sessionStorage.setItem('extension-copy', JSON.stringify(data)), seed);
   const restored = [{ ...seed[0], bookmarks: [] }];
   await importFile(page, { name: 'older.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(restored)) });
-  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('extension-copy')!))).toEqual(restored);
+  // The import gives the category its place in the layout (#57).
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('extension-copy')!))).toEqual([{ ...restored[0], order: 1 }]);
   await page.reload();
   await expect(page.locator('.category-title', { hasText: 'Fixtures' })).toBeVisible();
   await page.evaluate(() => window.postMessage({ type: 'BB_EXT_INSTALLED' }, location.origin));
