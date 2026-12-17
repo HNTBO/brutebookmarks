@@ -22,7 +22,54 @@ export function initSizeController(): void {
 
     handle.style.left = `${xPos}px`;
     handle.style.top = `${yPos}px`;
+    syncHandleValue();
   }
+
+  // Keyboard and screen reader access: the handle is a slider whose arrows
+  // move both axes (Up/Down card size, Left/Right page width).
+  handle.tabIndex = 0;
+  handle.setAttribute('role', 'slider');
+  handle.setAttribute('aria-label', 'Card size and page width');
+  handle.setAttribute('aria-orientation', 'vertical');
+  handle.setAttribute('aria-valuemin', '60');
+  handle.setAttribute('aria-valuemax', '120');
+  handle.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight');
+  handle.title = 'Card size and page width. Use the arrow keys: Up and Down for card size, Left and Right for page width.';
+
+  function syncHandleValue(): void {
+    handle.setAttribute('aria-valuenow', String(getCardSize()));
+    handle.setAttribute('aria-valuetext', `Card size ${getCardSize()}, page width ${getPageWidth()}%`);
+  }
+
+  const KEY_STEP = 5;
+  handle.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const step = e.shiftKey ? 1 : KEY_STEP;
+    const oldCS = getCardSize();
+    const oldPW = getPageWidth();
+    let newCS = oldCS;
+    let newPW = oldPW;
+    if (e.key === 'ArrowUp') newCS = oldCS - step;
+    else if (e.key === 'ArrowDown') newCS = oldCS + step;
+    else if (e.key === 'ArrowLeft') newPW = oldPW - step;
+    else if (e.key === 'ArrowRight') newPW = oldPW + step;
+    else if (e.key === 'Home') newCS = 60;
+    else if (e.key === 'End') newCS = 120;
+    else return;
+    e.preventDefault();
+    newCS = Math.max(60, Math.min(120, newCS));
+    newPW = Math.max(50, Math.min(100, newPW));
+    if (newCS === oldCS && newPW === oldPW) return;
+    updateCardSize(newCS);
+    updatePageWidth(newPW);
+    updateHandlePosition();
+    if (!isUndoing()) {
+      pushUndo({
+        undo: () => { updateCardSize(oldCS); updatePageWidth(oldPW); updateHandlePosition(); },
+        redo: () => { updateCardSize(newCS); updatePageWidth(newPW); updateHandlePosition(); },
+      });
+    }
+  });
 
   function applyFromPointer(clientX: number, clientY: number): { pageWidth: number; cardSize: number } {
     const rect = controller.getBoundingClientRect();

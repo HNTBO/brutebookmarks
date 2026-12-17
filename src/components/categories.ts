@@ -5,7 +5,7 @@ import { getIconUrl, FALLBACK_ICON } from '../utils/icons';
 import { escapeHtml } from '../utils/escape-html';
 import { getCardGap, getCardSize, getShowCardNames, getShowNameOnHover, getBtnSize, getMobileColumns } from '../features/preferences';
 import { handleCardPointerMove, handleCardPointerLeave, initLongPress, initAddCardLongPress, consumeLongPressGuard, openBookmark, shouldOpenBookmarkInNewTab } from './bookmark-card';
-import { dragController, initDragListeners } from '../features/drag-drop';
+import { dragController, initDragListeners, moveBookmarkByKeyboard, moveLayoutItemByKeyboard } from '../features/drag-drop';
 import { TAB_SWIPE_THRESHOLD, TAB_SWIPE_VERTICAL_CANCEL } from '../utils/interaction-constants';
 import { attachDragTracking } from '../utils/pointer-tracker';
 import { nextLetterFilterState, NO_LETTER_FILTER, normalizeInitial, type LetterFilterState } from '../features/letter-filter';
@@ -309,7 +309,7 @@ function renderBookmarksGrid(category: Category, currentCardSize: number, showCa
     <div class="bookmarks-grid" data-category-id="${escapeHtml(category.id)}" style="${bookmarksGridStyle(currentCardSize)}">
       ${renderBookmarkCards(entries, showCardNames)}
       ${letterFilter.letter ? '' : `
-      <div class="bookmark-card add-bookmark" data-action="add-bookmark" data-category-id="${escapeHtml(category.id)}">
+      <div class="bookmark-card add-bookmark" data-action="add-bookmark" data-category-id="${escapeHtml(category.id)}" role="button" tabindex="0" aria-label="Add bookmark to ${escapeHtml(category.name)}">
         <div class="plus-icon">+</div>
         <div class="add-bookmark-text">Add</div>
       </div>
@@ -370,6 +370,15 @@ function wireBookmarkCards(el: HTMLElement, options: { draggable?: boolean } = {
 
     card.addEventListener('keydown', (e: KeyboardEvent) => {
       if (e.target !== card) return;
+      const delta = keyboardMoveDelta(e, true);
+      if (delta && draggable) {
+        e.preventDefault();
+        const { categoryId, bookmarkId } = card.dataset;
+        if (categoryId && bookmarkId && moveBookmarkByKeyboard(categoryId, bookmarkId, delta, renderCategories)) {
+          refocus(`.bookmark-card[data-bookmark-id="${CSS.escape(bookmarkId)}"]`);
+        }
+        return;
+      }
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         const url = card.dataset.url;
@@ -385,6 +394,42 @@ function wireBookmarkCards(el: HTMLElement, options: { draggable?: boolean } = {
       initAddCardLongPress(addCard);
     });
   }
+}
+
+/**
+ * Alt+Arrow moves the focused item one place: Up/Left earlier, Down/Right
+ * later. A drag handle, whose only job is moving, also takes plain arrows.
+ */
+function keyboardMoveDelta(e: KeyboardEvent, requireAlt: boolean): -1 | 1 | null {
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return null;
+  if (requireAlt && !e.altKey) return null;
+  if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') return -1;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') return 1;
+  return null;
+}
+
+/** Focus the re-rendered element after a keyboard move. */
+function refocus(selector: string): void {
+  document.querySelector<HTMLElement>(selector)?.focus();
+}
+
+/** Make a category or tab group drag handle usable from the keyboard. */
+function makeHandleKeyboardMovable(handle: HTMLElement, kind: 'category' | 'tabGroup', id: string, name: string): void {
+  handle.tabIndex = 0;
+  handle.setAttribute('role', 'button');
+  handle.setAttribute('aria-label', `Move ${name}. Use the arrow keys to move it up or down.`);
+  handle.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Alt+ArrowUp Alt+ArrowDown');
+  handle.dataset.moveKind = kind;
+  handle.dataset.moveId = id;
+  handle.addEventListener('keydown', (e) => {
+    const delta = keyboardMoveDelta(e, false);
+    if (!delta) return;
+    e.preventDefault();
+    if (moveLayoutItemByKeyboard(kind, id, delta)) {
+      renderCategories();
+      refocus(`.category-drag-handle[data-move-id="${CSS.escape(id)}"]`);
+    }
+  });
 }
 
 /** Wire pointer-based drag on a drag handle (category/tab-group header). */
@@ -467,6 +512,7 @@ function renderSingleCategory(category: Category, currentCardSize: number, showC
   const handle = categoryEl.querySelector('.category-drag-handle') as HTMLElement;
   const title = categoryEl.querySelector('.category-title') as HTMLElement;
   initHandleDrag(handle, dragData);
+  makeHandleKeyboardMovable(handle, 'category', category.id, category.name);
   if (title) initHandleDrag(title, dragData);
 
   return categoryEl;
@@ -617,6 +663,7 @@ function renderMobileTabGroup(group: TabGroup, currentCardSize: number, showCard
   // Drag handle for the group header
   const handle = groupEl.querySelector('.category-drag-handle') as HTMLElement;
   initHandleDrag(handle, () => ({ kind: 'tabGroup', id: group.id }));
+  makeHandleKeyboardMovable(handle, 'tabGroup', group.id, group.name);
 
   return groupEl;
 }
@@ -706,6 +753,7 @@ function renderTabGroup(group: TabGroup, currentCardSize: number, showCardNames:
   // Group header drag handle
   const handle = groupEl.querySelector('.category-drag-handle') as HTMLElement;
   initHandleDrag(handle, () => ({ kind: 'tabGroup', id: group.id }));
+  makeHandleKeyboardMovable(handle, 'tabGroup', group.id, group.name);
 
   return groupEl;
 }

@@ -294,7 +294,7 @@ export async function searchIcons(): Promise<void> {
       resultsEl.innerHTML = icons
         .map(
           (icon, index) => `
-        <div class="icon-result" data-icon-index="${index}" data-icon-url="${escapeHtml(icon.thumbUrl)}" data-icon-title="${escapeHtml(icon.title)}">
+        <div class="icon-result" role="button" tabindex="0" aria-label="Use icon: ${escapeHtml(icon.title)}" data-icon-index="${index}" data-icon-url="${escapeHtml(icon.thumbUrl)}" data-icon-title="${escapeHtml(icon.title)}">
           <img src="${escapeHtml(icon.thumbUrl)}" alt="${escapeHtml(icon.title)}">
         </div>
       `,
@@ -380,7 +380,7 @@ export function searchEmojis(): void {
           (entry, index) => {
             const svgUrl = `${TWEMOJI_BASE}${entry.codepoint}.svg`;
             return `
-          <div class="icon-result" data-emoji-index="${index}" data-emoji-codepoint="${escapeHtml(entry.codepoint)}" data-emoji-keyword="${escapeHtml(entry.keywords[0])}">
+          <div class="icon-result" role="button" tabindex="0" aria-label="Use emoji: ${escapeHtml(entry.keywords[0])}" data-emoji-index="${index}" data-emoji-codepoint="${escapeHtml(entry.codepoint)}" data-emoji-keyword="${escapeHtml(entry.keywords[0])}">
             <img src="${svgUrl}" alt="${escapeHtml(entry.emoji)}">
           </div>
         `;
