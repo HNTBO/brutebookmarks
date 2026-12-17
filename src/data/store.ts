@@ -778,7 +778,8 @@ function rebuild(): void {
           legacy = [];
         }
         if (legacy.length > 0) {
-          promptMigration(legacy);
+          // Read the groups now, with the categories, not after the prompt.
+          promptMigration(legacy, readStoredTabGroups());
           return;
         }
       }
@@ -814,7 +815,7 @@ function readStoredTabGroups(): BackupTabGroup[] {
 }
 
 // --- Migration prompt ---
-async function promptMigration(legacy: Category[]): Promise<void> {
+async function promptMigration(legacy: Category[], legacyGroups: BackupTabGroup[]): Promise<void> {
   if (!(await styledConfirm('Save your existing bookmarks to the cloud for cross-device sync?', 'Migration'))) {
     return;
   }
@@ -823,7 +824,7 @@ async function promptMigration(legacy: Category[]): Promise<void> {
   if (!client) return;
 
   try {
-    await importToSync(client, legacy, false, readStoredTabGroups());
+    await importToSync(client, legacy, false, legacyGroups);
     console.log('[Store] Migration complete');
     // Subscriptions will fire and rebuild automatically
   } catch (error) {

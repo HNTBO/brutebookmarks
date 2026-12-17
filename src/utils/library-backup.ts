@@ -1,4 +1,4 @@
-import type { Category, TabGroup } from '../types';
+import type { Category, LayoutItem } from '../types';
 
 /** A tab group as stored in a backup: its categories carry its id as groupId. */
 export interface BackupTabGroup {
@@ -17,12 +17,25 @@ export interface LibraryBackup {
   tabGroups: BackupTabGroup[];
 }
 
-export function makeBackup(categories: Category[], tabGroups: Pick<TabGroup, 'id' | 'name' | 'order'>[]): LibraryBackup {
-  return {
-    version: 2,
-    categories,
-    tabGroups: tabGroups.map(({ id, name, order }) => ({ id, name, order })),
-  };
+/**
+ * Back up the library as it is displayed. Orders are renumbered from the
+ * layout (top-level items 1..n, a group's categories 1..n), so a restore
+ * shows the same sequence even where stored orders tie.
+ */
+export function makeBackup(layout: LayoutItem[]): LibraryBackup {
+  const backup: LibraryBackup = { version: 2, categories: [], tabGroups: [] };
+  layout.forEach((item, index) => {
+    if (item.type === 'category') {
+      backup.categories.push({ ...item.category, order: index + 1 });
+      return;
+    }
+    const { id, name } = item.group;
+    backup.tabGroups.push({ id, name, order: index + 1 });
+    item.group.categories.forEach((category, position) => {
+      backup.categories.push({ ...category, groupId: id, order: position + 1 });
+    });
+  });
+  return backup;
 }
 
 /** One imported tab group, in display order. `key` matches its categories' groupId. */
@@ -79,10 +92,14 @@ export function planImport(categories: Category[], tabGroups: BackupTabGroup[] =
   return plan;
 }
 
-/** The highest order among top-level items: ungrouped categories and tab groups. */
-export function maxTopLevelOrder(categories: Pick<Category, 'order' | 'groupId'>[], tabGroups: { order: number }[]): number {
+/**
+ * The highest order among top-level items: tab groups and the categories
+ * shown on their own, including those whose group no longer exists.
+ */
+export function maxTopLevelOrder(categories: Pick<Category, 'order' | 'groupId'>[], tabGroups: { id: string; order: number }[]): number {
+  const groupIds = new Set(tabGroups.map((g) => g.id));
   let max = 0;
-  for (const c of categories) if (!c.groupId) max = Math.max(max, c.order ?? 0);
+  for (const c of categories) if (!c.groupId || !groupIds.has(c.groupId)) max = Math.max(max, c.order ?? 0);
   for (const g of tabGroups) max = Math.max(max, g.order);
   return max;
 }

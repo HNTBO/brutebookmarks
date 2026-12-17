@@ -1,4 +1,4 @@
-import { getCategories, getTabGroups, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon } from '../../data/store';
+import { getCategories, getLayoutItems, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon } from '../../data/store';
 import { makeBackup, type BackupTabGroup } from '../../utils/library-backup';
 import { getConvexClient } from '../../data/convex-client';
 import { api } from '../../../convex/_generated/api';
@@ -196,7 +196,7 @@ function populateHelpModal(): void {
 
 function exportData(): void {
   // Version 2 keeps tab groups; imports still accept the older bare array (#57).
-  const dataStr = JSON.stringify(makeBackup(getCategories(), getTabGroups()), null, 2);
+  const dataStr = JSON.stringify(makeBackup(getLayoutItems()), null, 2);
   const dataBlob = new Blob([dataStr], { type: 'application/json' });
   const url = URL.createObjectURL(dataBlob);
   const link = document.createElement('a');

@@ -37,19 +37,37 @@ describe('backup plan (#57)', () => {
   });
 
   it('places imported items after every existing top-level item', () => {
-    const existing = [{ order: 4 }, { order: 9, groupId: 'g' }];
-    const base = maxTopLevelOrder(existing, [{ order: 6 }]);
+    const existing = [{ order: 4 }, { order: 9, groupId: 'g' }, { order: 5, groupId: 'gone' }];
+    // The category of a missing group is shown on its own, so it counts.
+    expect(maxTopLevelOrder(existing, [{ id: 'g', order: 3 }])).toBe(5);
+    const base = maxTopLevelOrder(existing, [{ id: 'g', order: 6 }]);
     expect(base).toBe(6);
     const { categories, groupOrders } = assignImportOrders(planImport(library, groups), base);
     expect(categories.map((c) => [c.name, c.order])).toEqual([['Work', 7], ['Video', 1], ['Music', 2], ['Reading', 9]]);
     expect(groupOrders.get('g-media')).toBe(8);
   });
 
+  it('backs up the displayed sequence, so tied orders restore in the same order', () => {
+    const video = library[3], music = library[0];
+    // Displayed: Reading, then the Media group, although both have order 3.
+    const backup = makeBackup([
+      { type: 'category', category: { ...library[1], order: 3 } },
+      { type: 'tabGroup', group: { id: 'g-media', name: 'Media', order: 3, categories: [video, music] } },
+    ]);
+    expect(backup.tabGroups).toEqual([{ id: 'g-media', name: 'Media', order: 2 }]);
+    const plan = planImport(backup.categories, backup.tabGroups);
+    expect(plan.categories.map((c) => c.name)).toEqual(['Reading', 'Video', 'Music']);
+  });
+
   it('round-trips a version 2 backup and still reads the older bare array', () => {
-    const file = JSON.stringify(makeBackup(library, [{ ...groups[0], categories: [] } as never]));
+    const file = JSON.stringify(makeBackup([
+      { type: 'category', category: library[2] },
+      { type: 'tabGroup', group: { ...groups[0], categories: [library[3], library[0]] } },
+      { type: 'category', category: library[1] },
+    ]));
     const parsed = parseJSON(file);
     expect(parsed.tabGroups).toEqual(groups);
-    expect(parsed.categories.map((c) => c.groupId)).toEqual(['g-media', undefined, undefined, 'g-media']);
+    expect(parsed.categories.map((c) => c.groupId)).toEqual([undefined, 'g-media', 'g-media', undefined]);
     expect(parseJSON(JSON.stringify(library)).tabGroups).toEqual([]);
     expect(parseJSON(JSON.stringify({ version: 2, categories: [], tabGroups: [{ id: 1, name: 'x', order: 1 }] })).tabGroups).toEqual([]);
   });
@@ -100,6 +118,27 @@ describe('local import and new categories (#57)', () => {
     await store.importBulk(library, true, groups);
     expect(layoutNames(store)).toEqual(['Work', '[Media: Video, Music]', 'Reading']);
     expect(JSON.parse(localStorage.getItem('speedDialTabGroups')!).map((g: { name: string }) => g.name)).toEqual(['Media']);
+  });
+
+  it('restores both stored values when the library write fails after the groups write', async () => {
+    const store = await import('../../src/data/store');
+    await store.initializeData();
+    const before = { data: localStorage.getItem('speedDialData'), groups: localStorage.getItem('speedDialTabGroups') };
+    const layout = store.getLayoutItems();
+    const setItem = localStorage.setItem.bind(localStorage);
+    vi.spyOn(localStorage, 'setItem').mockImplementation((key: string, value: string) => {
+      if (key === 'speedDialData') throw new DOMException('Full', 'QuotaExceededError');
+      setItem(key, value);
+    });
+    await expect(store.importBulk(library, true, groups)).rejects.toThrow('Full');
+    expect(localStorage.getItem('speedDialData')).toBe(before.data);
+    expect(localStorage.getItem('speedDialTabGroups')).toBe(before.groups);
+    expect(store.getLayoutItems()).toBe(layout);
+
+    // Without stored groups before, the new key is removed again.
+    localStorage.removeItem('speedDialTabGroups');
+    await expect(store.importBulk(library, true, groups)).rejects.toThrow('Full');
+    expect(localStorage.getItem('speedDialTabGroups')).toBeNull();
   });
 
   it('adds a new local category last, as sync mode does', async () => {
