@@ -460,18 +460,6 @@ a.btn:visited {
     font-size: 12px;
 }
 
-.btn-ghost {
-    background: transparent;
-    border-color: transparent;
-    color: var(--text-secondary);
-}
-
-.btn-ghost:hover {
-    color: var(--text-primary);
-    background: var(--bg-hover);
-    border-color: var(--border);
-}
-
 .btn-danger {
     background: transparent;
     color: var(--text-primary);
@@ -1854,11 +1842,6 @@ body.dragging {
     opacity: 0.3 !important;
 }
 
-.bookmark-card.drag-over {
-    border-color: var(--accent);
-    background: var(--accent-glow);
-}
-
 /* Card drop indicator — floating vertical bar centered in the grid gap */
 .card-drop-indicator {
     position: absolute;
@@ -2548,5 +2531,21 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
 
     .welcome-gate-logo {
         margin-bottom: 36px;
+    }
+}
+
+/* Reduced motion (#66): no slides, pulses, smooth scrolling or hover tilts. */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
     }
 }

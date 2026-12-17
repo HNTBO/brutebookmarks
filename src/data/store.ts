@@ -12,6 +12,7 @@ import { styledConfirm, styledAlert } from '../components/modals/confirm-modal';
 import { getAppMode } from './local-storage';
 import { pushUndo, isUndoing } from '../features/undo';
 import { buildSnapshotDigest } from '../utils/snapshot-watermark';
+import { assignImportOrders, maxTopLevelOrder, planImport, type BackupTabGroup } from '../utils/library-backup';
 import type { SnapshotCacheMeta, StartupWatermark } from '../utils/snapshot-watermark';
 
 const SPEED_DIAL_DATA_KEY = 'speedDialData';
@@ -1003,7 +1004,7 @@ async function promptMigration(aside: SetAsideLocalLibrary, accountEmpty: boolea
   if (!client) return;
 
   try {
-    await importToSync(client, aside.categories, false);
+    await importToSync(client, aside.categories, false, aside.tabGroups);
     localStorage.removeItem(LOCAL_LIBRARY_KEY);
     console.log('[Store] Migration complete');
     // Subscriptions will fire and rebuild automatically
@@ -1104,6 +1105,9 @@ export async function createCategory(name: string, groupId?: string): Promise<st
       const maxOrder = inGroup.reduce((max, c) => Math.max(max, c.order ?? 0), 0);
       category.groupId = groupId;
       category.order = maxOrder + 1;
+    } else {
+      // Last, as in sync mode; without an order it sorted first (#57).
+      category.order = maxTopLevelOrder(_categories, _localTabGroups) + 1;
     }
     _categories.push(category);
     saveData();
@@ -1603,10 +1607,14 @@ function localImportId(id: string, used: Set<string>): string {
   return next;
 }
 
-async function importToSync(client: ConvexClient, data: Category[], replace: boolean): Promise<void> {
+async function importToSync(client: ConvexClient, data: Category[], replace: boolean, tabGroups: BackupTabGroup[] = []): Promise<void> {
   validateSyncImportCount(data);
-  const bulkData = data.map(cat => ({
+  // The server keeps this order and these groups (#57).
+  const plan = planImport(data, tabGroups);
+  const groupIndex = new Map(plan.groups.map((g, index) => [g.key, index]));
+  const bulkData = plan.categories.map(cat => ({
     name: cat.name,
+    ...(cat.groupId ? { group: groupIndex.get(cat.groupId)! } : {}),
     bookmarks: cat.bookmarks.map(b => ({
       title: b.title,
       url: b.url,
@@ -1614,30 +1622,58 @@ async function importToSync(client: ConvexClient, data: Category[], replace: boo
       importedFavicon: b.importedFavicon,
     })),
   }));
-  const args = { data: bulkData, replace };
+  // Send tab groups only when there are some, so the request stays the same
+  // as before for imports without groups.
+  const args = { data: bulkData, replace, ...(plan.groups.length ? { tabGroups: plan.groups.map(g => ({ name: g.name })) } : {}) };
   // Oversized arguments can be rejected before the mutation even runs.
   if (getConvexSize([args]) > 16 * 1024 * 1024) throw new ConvexError(IMPORT_CAPACITY);
   await client.mutation(api.bookmarks.importBulk, args);
 }
 
-export async function importBulk(data: Category[], replace: boolean): Promise<void> {
+export async function importBulk(data: Category[], replace: boolean, tabGroups: BackupTabGroup[] = []): Promise<void> {
   if (data.length === 0) throw new Error('No categories to import.');
   if (_convexActive) {
-    await importToSync(requireConvexClient(), data, replace);
+    await importToSync(requireConvexClient(), data, replace, tabGroups);
   } else {
     const retained = replace ? [] : _categories;
+    const retainedGroups = replace ? [] : _localTabGroups;
+    // Keep the backup's groups and order, placed after everything already
+    // here when appending (#57).
+    const plan = planImport(data, tabGroups);
+    const { categories: ordered, groupOrders } = assignImportOrders(plan, maxTopLevelOrder(retained, retainedGroups));
+    // Reserve every group id still in use, including ids that existing
+    // categories point at although their group is gone: reusing one would
+    // pull those categories into the imported group.
+    const groupIds = new Set([...retainedGroups.map(g => g.id), ...retained.flatMap(c => (c.groupId ? [c.groupId] : []))]);
+    const newGroupId = new Map(plan.groups.map(g => [g.key, localImportId(g.key, groupIds)]));
+    const importedGroups = plan.groups.map(g => ({ id: newGroupId.get(g.key)!, name: g.name, order: groupOrders.get(g.key)! }));
     const categoryIds = new Set(retained.map(cat => cat.id));
     const bookmarkIds = new Set(retained.flatMap(cat => cat.bookmarks.map(bk => bk.id)));
-    const imported = data.map(cat => ({
+    const imported = ordered.map(cat => ({
       ...cat,
       id: localImportId(cat.id, categoryIds),
+      groupId: cat.groupId ? newGroupId.get(cat.groupId) : undefined,
       bookmarks: cat.bookmarks.map(bk => ({ ...bk, id: localImportId(bk.id, bookmarkIds) })),
     }));
     const nextCategories = [...retained, ...imported];
-    const layout = buildLocalLayout(nextCategories);
+    const nextGroups = [...retainedGroups, ...importedGroups];
     // The library is one localStorage value. A quota error leaves both the
-    // previous value and the currently rendered library intact.
-    persistLibrary(nextCategories);
+    // previous values and the currently rendered library intact.
+    const previousGroups = localStorage.getItem(SPEED_DIAL_GROUPS_KEY);
+    const groupsValue = JSON.stringify(nextGroups);
+    const groupsChanged = groupsValue !== (previousGroups ?? '[]');
+    if (groupsChanged) localStorage.setItem(SPEED_DIAL_GROUPS_KEY, groupsValue);
+    try {
+      persistLibrary(nextCategories);
+    } catch (err) {
+      if (groupsChanged) {
+        if (previousGroups === null) localStorage.removeItem(SPEED_DIAL_GROUPS_KEY);
+        else localStorage.setItem(SPEED_DIAL_GROUPS_KEY, previousGroups);
+      }
+      throw err;
+    }
+    _localTabGroups = nextGroups;
+    const layout = buildLocalLayout(nextCategories);
     _categories = nextCategories;
     _layoutItems = layout.layoutItems;
     _tabGroups = layout.tabGroups;

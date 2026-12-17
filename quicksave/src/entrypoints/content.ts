@@ -7,7 +7,8 @@
  * This is the "auth bridge" — when the user visits BB while logged in,
  * the main app automatically sends a fresh Convex JWT to the extension.
  */
-const prodMatches = ['*://brutebookmarks.com/*', '*://*.brutebookmarks.com/*'];
+// Exactly the app's https origins (#63): no plain http, no other subdomains.
+const prodMatches = ['https://brutebookmarks.com/*', 'https://www.brutebookmarks.com/*'];
 const devMatches = [...prodMatches, 'http://localhost:5173/*'];
 
 export default defineContentScript({

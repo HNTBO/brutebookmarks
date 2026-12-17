@@ -66,18 +66,8 @@ export async function initClerk(): Promise<ClerkInstance | null> {
       return clerk;
     }
 
-    // Try Vite env var first (Vercel/production), fall back to Express API (local dev)
-    let publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
-
-    if (!publishableKey) {
-      try {
-        const res = await fetch('/api/config');
-        const config = await res.json();
-        publishableKey = config.clerkPublishableKey;
-      } catch {
-        // Express backend not available (e.g. Vercel deployment)
-      }
-    }
+    // The publishable key is baked in at build time (VITE_CLERK_PUBLISHABLE_KEY).
+    const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 
     if (!publishableKey) {
       console.log('[Auth] No Clerk key configured - running without auth');
@@ -100,7 +90,6 @@ export async function initClerk(): Promise<ClerkInstance | null> {
     guardSignOut(clerk);
 
     if (clerk.user) {
-      console.log('[Auth] User:', clerk.user.primaryEmailAddress?.emailAddress);
       mountUserButton();
     } else {
       console.log('[Auth] Showing sign-in overlay');
