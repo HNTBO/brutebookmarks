@@ -1042,7 +1042,8 @@ async function promptSeedDefaults(): Promise<void> {
   if (!client) return;
 
   try {
-    await client.mutation(api.seed.seedDefaults, { items: DEFAULT_LAYOUT });
+    // The server builds the sample library itself (convex/seed.ts).
+    await client.mutation(api.seed.seedDefaults, {});
     console.log('[Store] Seed defaults loaded');
     // Subscriptions will fire and rebuild automatically
   } catch (error) {
