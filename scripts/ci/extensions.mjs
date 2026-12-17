@@ -31,12 +31,22 @@ for (const file of sharedFiles) {
     `quicksave/src/${file} and newtab/src/${file} must stay identical`);
 }
 
-// A production build must never reach a local development server.
+// A production build must never reach a local development server, directly
+// or through a pattern broad enough to cover one.
+function isLocalOrBroad(pattern) {
+  return pattern === '<all_urls>' ||
+    pattern.startsWith('http://') ||
+    /^[^:]+:\/\/\*(\/|$)/.test(pattern) ||
+    /^[^:]+:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(pattern);
+}
 function assertNoLocalHosts(patterns, label) {
-  for (const pattern of patterns ?? []) {
-    assert.ok(!/^(\*|https?):\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(pattern) && !pattern.startsWith('http://'),
-      `${label} must not include ${pattern}`);
-  }
+  for (const pattern of patterns ?? []) assert.ok(!isLocalOrBroad(pattern), `${label} must not include ${pattern}`);
+}
+for (const pattern of ['<all_urls>', '*://*/*', 'https://*/*', 'http://brutebookmarks.com/*', 'https://localhost/*', '*://127.0.0.1:5173/*']) {
+  assert.ok(isLocalOrBroad(pattern), `The manifest guard must reject ${pattern}`);
+}
+for (const pattern of ['https://brutebookmarks.com/*', 'https://*.convex.cloud/*']) {
+  assert.ok(!isLocalOrBroad(pattern), `The manifest guard must accept ${pattern}`);
 }
 
 for (const extension of ['quicksave', 'newtab']) {
@@ -69,7 +79,7 @@ for (const extension of ['quicksave', 'newtab']) {
     assert.equal(manifest.manifest_version, version);
     for (const script of manifest.content_scripts ?? []) assertNoLocalHosts(script.matches, `${output} content_scripts.matches`);
     assertNoLocalHosts(manifest.host_permissions, `${output} host_permissions`);
-    assertNoLocalHosts(manifest.permissions?.filter((permission) => permission.includes('://')), `${output} permissions`);
+    assertNoLocalHosts(manifest.permissions?.filter((permission) => permission.includes('://') || permission === '<all_urls>'), `${output} permissions`);
     if (version === 3) {
       assert.ok(manifest.permissions.includes('cookies'), 'Missing cookies permission');
       for (const key of ['VITE_CLERK_FRONTEND_API', 'VITE_CLERK_SYNC_HOST']) {

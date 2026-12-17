@@ -538,7 +538,8 @@ test.describe('Size controller', () => {
     const startY = box.y + box.height / 2;
 
     // The handle reports the card size; moving it down makes cards bigger.
-    const sizeBefore = Number(await handle.getAttribute('aria-valuenow'));
+    const sizeBefore = Number(await handle.getAttribute('aria-valuenow') ?? NaN);
+    expect(sizeBefore).toBeGreaterThanOrEqual(60);
 
     await page.mouse.move(startX, startY);
     await page.mouse.down();
