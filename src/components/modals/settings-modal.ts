@@ -282,7 +282,7 @@ async function importFromBrowser(): Promise<void> {
     const { categories: importedData, skipped, truncated } = convertBrowserBookmarks(tree);
 
     if (importedData.length === 0) {
-      await styledAlert('No bookmarks found in your browser.', 'Import');
+      await styledAlert(['No bookmarks found in your browser.', adjustmentNote({ skipped, truncated })].filter(Boolean).join(' '), 'Import');
       return;
     }
 
@@ -304,8 +304,11 @@ function adjustmentNote({ skipped, truncated }: ImportAdjustments): string {
 }
 
 async function executeImport(importedData: Category[], adjustments: ImportAdjustments = { skipped: 0, truncated: 0 }): Promise<void> {
-  if (importedData.length === 0) {
-    await styledAlert(['No bookmarks found.', adjustmentNote(adjustments)].filter(Boolean).join(' '), 'Import');
+  // Never offer Replace when nothing usable survived: an empty import would
+  // only wipe the library.
+  const incomingBookmarks = importedData.reduce((sum, cat) => sum + cat.bookmarks.length, 0);
+  if (importedData.length === 0 || (incomingBookmarks === 0 && adjustments.skipped > 0)) {
+    await styledAlert(['No bookmarks to import.', adjustmentNote(adjustments)].filter(Boolean).join(' '), 'Import');
     return;
   }
 

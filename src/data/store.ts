@@ -803,8 +803,18 @@ function rebuild(): void {
 }
 
 // --- Migration prompt ---
+/** Local bookmarks the account can't hold (not web links, or links over 2048 characters). */
+export function countUnsyncableBookmarks(data: Category[]): number {
+  return data.reduce((sum, cat) => sum + cat.bookmarks.filter((bk) => !normalizeWebUrl(bk.url)).length, 0);
+}
+
 async function promptMigration(legacy: Category[]): Promise<void> {
-  if (!(await styledConfirm('Save your existing bookmarks to the cloud for cross-device sync?', 'Migration'))) {
+  // Say up front what can't move, before the account copy replaces the cache.
+  const left = countUnsyncableBookmarks(legacy);
+  const note = left
+    ? ` ${left} ${left === 1 ? 'bookmark isn\'t a web link' : 'bookmarks aren\'t web links'} (or ${left === 1 ? 'is' : 'are'} too long) and can't be synced, so ${left === 1 ? 'it' : 'they'} will be left out.`
+    : '';
+  if (!(await styledConfirm(`Save your existing bookmarks to the cloud for cross-device sync?${note}`, 'Migration'))) {
     return;
   }
 

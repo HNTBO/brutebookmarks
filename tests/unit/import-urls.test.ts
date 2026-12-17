@@ -55,3 +55,29 @@ describe('importBulk errors', () => {
     expect((error as ConvexError<{ message: string }>).data.message).toMatch(/Bookmark "Mailbox" in "Work" can't be imported/);
   });
 });
+
+describe('long folder names', () => {
+  it('folders sharing a long prefix stay separate categories', () => {
+    const prefix = 'F'.repeat(250);
+    const tree = [{ id: 'root', title: '', children: [
+      { id: 'a', title: `${prefix}-alpha`, children: [{ id: '1', title: 'A', url: 'https://a.example/' }] },
+      { id: 'b', title: `${prefix}-beta`, children: [{ id: '2', title: 'B', url: 'https://b.example/' }] },
+    ] }];
+    const result = convertBrowserBookmarks(tree);
+    expect(result.categories).toHaveLength(2);
+    expect(result.categories.every((c) => c.name.length === 200)).toBe(true);
+  });
+});
+
+describe('countUnsyncableBookmarks', () => {
+  it('counts the local bookmarks a sync migration has to leave out', async () => {
+    const { countUnsyncableBookmarks } = await import('../../src/data/store');
+    expect(countUnsyncableBookmarks([
+      { id: 'c', name: 'Old', bookmarks: [
+        { id: '1', title: 'Web', url: 'https://ok.example/', iconPath: null },
+        { id: '2', title: 'File', url: 'file:///tmp/notes.html', iconPath: null },
+        { id: '3', title: 'Script', url: 'javascript:void(0)', iconPath: null },
+      ] },
+    ])).toBe(2);
+  });
+});

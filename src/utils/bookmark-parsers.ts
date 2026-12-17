@@ -69,7 +69,7 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
           currentBookmarks = [];
         }
 
-        const subFolderName = limit(cleanFolderName(h3.textContent?.trim() || 'Untitled'), MAX_NAME_LENGTH);
+        const subFolderName = cleanFolderName(h3.textContent?.trim() || 'Untitled');
         const subDl = dt.querySelector(':scope > DL');
         if (subDl) {
           processFolder(subDl, subFolderName);
@@ -147,6 +147,9 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
   if (orphanBookmarks.length > 0) {
     addCategory('Imported', orphanBookmarks);
   }
+
+  // Cut names only now, so folders that share a long prefix stay apart.
+  for (const category of categories) category.name = limit(category.name, MAX_NAME_LENGTH);
 
   return { categories, oversizedImages, skipped, truncated };
 }

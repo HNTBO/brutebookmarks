@@ -60,7 +60,7 @@ export function convertBrowserBookmarks(tree: BookmarkTreeNode[]): { categories:
       if (!url) {
         skipped++;
       } else if (folderName) {
-        addCategory(limit(folderName, MAX_NAME_LENGTH), [{ title: limit(node.title || url, MAX_TITLE_LENGTH), url }]);
+        addCategory(folderName, [{ title: limit(node.title || url, MAX_TITLE_LENGTH), url }]);
       }
       return;
     }
@@ -85,7 +85,7 @@ export function convertBrowserBookmarks(tree: BookmarkTreeNode[]): { categories:
 
     // Add direct bookmarks under this folder
     if (directBookmarks.length > 0 && resolvedName) {
-      addCategory(limit(resolvedName, MAX_NAME_LENGTH), directBookmarks);
+      addCategory(resolvedName, directBookmarks);
     }
 
     // Recurse into sub-folders
@@ -115,6 +115,9 @@ export function convertBrowserBookmarks(tree: BookmarkTreeNode[]): { categories:
   if (orphans.length > 0) {
     addCategory('Imported', orphans);
   }
+
+  // Cut names only now, so folders that share a long prefix stay apart.
+  for (const category of categories) category.name = limit(category.name, MAX_NAME_LENGTH);
 
   return { categories, skipped, truncated };
 }
