@@ -134,7 +134,9 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
       'other bookmarks': 'Other Bookmarks',
       'other favourites': 'Other Favorites',
     };
-    return map[name.toLowerCase()] || name;
+    // Own keys only: a folder named "constructor" must not hit Object.prototype.
+    const key = name.toLowerCase();
+    return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : name;
   }
 
   // Find the root <DL> — usually the first one

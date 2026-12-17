@@ -808,12 +808,26 @@ export function countUnsyncableBookmarks(data: Category[]): number {
   return data.reduce((sum, cat) => sum + cat.bookmarks.filter((bk) => !normalizeWebUrl(bk.url)).length, 0);
 }
 
+/** Titles and category names a sync migration has to shorten. */
+export function countShortenedForSync(data: Category[]): number {
+  return data.reduce((sum, cat) => sum
+    + (cat.name.trim().length > MAX_NAME_LENGTH ? 1 : 0)
+    + cat.bookmarks.filter((bk) => normalizeWebUrl(bk.url) && bk.title.trim().length > MAX_TITLE_LENGTH).length, 0);
+}
+
 async function promptMigration(legacy: Category[]): Promise<void> {
-  // Say up front what can't move, before the account copy replaces the cache.
+  // Say up front what can't move unchanged, before the account copy replaces
+  // this browser's library: the left-out bookmarks don't stay behind.
   const left = countUnsyncableBookmarks(legacy);
-  const note = left
-    ? ` ${left} ${left === 1 ? 'bookmark isn\'t a web link' : 'bookmarks aren\'t web links'} (or ${left === 1 ? 'is' : 'are'} too long) and can't be synced, so ${left === 1 ? 'it' : 'they'} will be left out.`
-    : '';
+  const shortened = countShortenedForSync(legacy);
+  const notes: string[] = [];
+  if (left) {
+    notes.push(`${left} ${left === 1 ? 'bookmark isn\'t a web link' : 'bookmarks aren\'t web links'} (or ${left === 1 ? 'is' : 'are'} too long) and can't be synced: ${left === 1 ? 'it' : 'they'} will be removed from this browser too. Export a backup from Settings first to keep ${left === 1 ? 'it' : 'them'}.`);
+  }
+  if (shortened) {
+    notes.push(`${shortened} long ${shortened === 1 ? 'title or category name' : 'titles or category names'} will be shortened.`);
+  }
+  const note = notes.length ? ` ${notes.join(' ')}` : '';
   if (!(await styledConfirm(`Save your existing bookmarks to the cloud for cross-device sync?${note}`, 'Migration'))) {
     return;
   }

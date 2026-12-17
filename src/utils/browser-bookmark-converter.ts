@@ -11,7 +11,9 @@ function cleanFolderName(name: string): string {
     'other bookmarks': 'Other Bookmarks',
     'other favourites': 'Other Favorites',
   };
-  return map[name.toLowerCase()] || name;
+  // Own keys only: a folder named "constructor" must not hit Object.prototype.
+  const key = name.toLowerCase();
+  return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : name;
 }
 
 function generateId(prefix: string): string {

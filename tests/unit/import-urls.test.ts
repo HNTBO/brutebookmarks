@@ -81,3 +81,25 @@ describe('countUnsyncableBookmarks', () => {
     ])).toBe(2);
   });
 });
+
+describe('folder names that are Object.prototype keys', () => {
+  it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])('a folder named %s imports normally', (name) => {
+    const tree = [{ id: 'root', title: '', children: [
+      { id: 'f', title: name, children: [{ id: '1', title: 'A', url: 'https://a.example/' }] },
+    ] }];
+    const result = convertBrowserBookmarks(tree);
+    expect(result.categories.map((c) => c.name)).toEqual([name]);
+  });
+});
+
+describe('countShortenedForSync', () => {
+  it('counts long titles and names a migration has to shorten', async () => {
+    const { countShortenedForSync } = await import('../../src/data/store');
+    expect(countShortenedForSync([
+      { id: 'c', name: 'N'.repeat(250), bookmarks: [
+        { id: '1', title: 'T'.repeat(600), url: 'https://ok.example/', iconPath: null },
+        { id: '2', title: 'T'.repeat(600), url: 'file:///x', iconPath: null },
+      ] },
+    ])).toBe(2);
+  });
+});
