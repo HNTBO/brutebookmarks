@@ -1,4 +1,6 @@
 import { getCategories, createBookmark, updateBookmark, replaceBookmarkIcon, deleteBookmarkById, isConvexMode } from '../../data/store';
+import { runSave } from '../../utils/save-feedback';
+import { errorMessage } from '../../utils/announce';
 import { isWebUrl, WEB_URL_ERROR } from '../../utils/web-url';
 import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
 import { registerModal } from '../../utils/modal-manager';
@@ -158,11 +160,20 @@ async function saveBookmark(event: Event): Promise<void> {
     return;
   }
 
-  if (editingBookmarkId) {
-    const movedCategory = selectedCategoryId !== originalCategoryId ? selectedCategoryId : undefined;
-    await updateBookmark(editingBookmarkId, title, url, iconPath, movedCategory, getSelectedImportedFavicon() ?? false);
-  } else {
-    const newId = await createBookmark(selectedCategoryId, title, url, iconPath);
+  const saveButton = document.querySelector<HTMLButtonElement>('#bookmark-form button[type="submit"]');
+  let newId: string | null = null;
+  const saved = await runSave(saveButton, 'save the bookmark', async () => {
+    if (editingBookmarkId) {
+      const movedCategory = selectedCategoryId !== originalCategoryId ? selectedCategoryId : undefined;
+      await updateBookmark(editingBookmarkId, title, url, iconPath, movedCategory, getSelectedImportedFavicon() ?? false);
+    } else {
+      newId = await createBookmark(selectedCategoryId, title, url, iconPath);
+    }
+  });
+  if (!saved) return; // Keep the form open with what was typed.
+
+  const createdId: string | null = newId;
+  if (createdId !== null) {
     // Auto-fetch favicon if user didn't manually pick an icon
     if (!iconPath && url && /^https?:\/\//i.test(url)) {
       const synced = isConvexMode();
@@ -174,7 +185,7 @@ async function saveBookmark(event: Event): Promise<void> {
         if (!icon) return;
         const result = await loadFavicon(icon);
         if (result.status === 'found' && isConvexMode() === synced) {
-          await replaceBookmarkIcon({ id: newId, url, iconPath: null }, result.url);
+          await replaceBookmarkIcon({ id: createdId, url, iconPath: null }, result.url);
         }
       }).catch(() => {});
     }
@@ -184,7 +195,12 @@ async function saveBookmark(event: Event): Promise<void> {
 
 export async function deleteBookmark(categoryId: string, bookmarkId: string): Promise<void> {
   if (await styledConfirm('Delete this bookmark?', 'Delete Bookmark')) {
-    await deleteBookmarkById(bookmarkId);
+    try {
+      await deleteBookmarkById(bookmarkId);
+    } catch (err) {
+      console.error('[Bookmark] Delete failed:', err);
+      await styledAlert(`Couldn't delete the bookmark: ${errorMessage(err)}`, 'Not deleted');
+    }
   }
 }
 

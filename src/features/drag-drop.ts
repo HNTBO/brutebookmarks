@@ -1,3 +1,5 @@
+import { styledAlert } from '../components/modals/confirm-modal';
+import { errorMessage } from '../utils/announce';
 import {
   getCategories,
   getLayoutItems,
@@ -58,7 +60,11 @@ export function computeMidpoint(
 
 /** Wrap a fire-and-forget mutation call with error logging. */
 function safeMutation(promise: Promise<unknown>): void {
-  promise.catch((err) => console.error('[DragDrop] mutation failed:', err));
+  promise.catch((err) => {
+    console.error('[DragDrop] mutation failed:', err);
+    // The next server update puts the item back; say why (#53).
+    void styledAlert(`Couldn't save that move: ${errorMessage(err)}`, 'Not saved');
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1203,8 +1209,9 @@ function applyLayoutReorder(layoutData: LayoutDragData, targetIndex: number): vo
     const itemId = layoutData.id;
     const itemType = layoutData.kind;
     pushUndo({
-      undo: () => { if (itemType === 'category') reorderCategory(itemId, oldOrder); else reorderTabGroup(itemId, oldOrder); },
-      redo: () => { if (itemType === 'category') reorderCategory(itemId, newOrder); else reorderTabGroup(itemId, newOrder); },
+      // Return the promise so a failure reaches undo() instead of vanishing.
+      undo: () => (itemType === 'category' ? reorderCategory(itemId, oldOrder) : reorderTabGroup(itemId, oldOrder)),
+      redo: () => (itemType === 'category' ? reorderCategory(itemId, newOrder) : reorderTabGroup(itemId, newOrder)),
     });
   }
 }

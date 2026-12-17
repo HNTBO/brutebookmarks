@@ -37,12 +37,12 @@ describe('undo system', () => {
   it('undo on empty stack is a no-op', async () => {
     const { undo } = await freshImport();
     // Should not throw
-    await expect(undo()).resolves.toBeUndefined();
+    await expect(undo()).resolves.toBe(false);
   });
 
   it('redo on empty stack is a no-op', async () => {
     const { redo } = await freshImport();
-    await expect(redo()).resolves.toBeUndefined();
+    await expect(redo()).resolves.toBe(false);
   });
 
   // -----------------------------------------------------------------------
@@ -124,7 +124,7 @@ describe('undo system', () => {
     }
 
     // One more undo should be a no-op (stack empty)
-    await expect(undo()).resolves.toBeUndefined();
+    await expect(undo()).resolves.toBe(false);
   });
 
   // -----------------------------------------------------------------------
@@ -210,5 +210,41 @@ describe('undo system', () => {
 
     await redo();
     expect(order).toEqual(['async-undo', 'async-redo']);
+  });
+
+  // -----------------------------------------------------------------------
+  // Failures and overlapping calls (#52)
+  // -----------------------------------------------------------------------
+
+  it('a failed undo is dropped and the next one runs', async () => {
+    const { pushUndo, undo } = await freshImport();
+    const first = vi.fn();
+    pushUndo({ undo: first, redo: vi.fn() });
+    pushUndo({ undo: () => { throw new Error('Bookmark not found'); }, redo: vi.fn() });
+    await expect(undo()).rejects.toThrow('Bookmark not found');
+    await expect(undo()).resolves.toBe(true);
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
+  it('fast repeated undo and redo run one at a time and keep both stacks intact', async () => {
+    const { pushUndo, undo, redo } = await freshImport();
+    const order: string[] = [];
+    const slow = (label: string) => () => new Promise<void>((resolve) => setTimeout(() => { order.push(label); resolve(); }, 20));
+    // Each step's own store call would normally pushUndo; it must be ignored while undoing.
+    pushUndo({ undo: async () => { await slow('undo-a')(); pushUndo({ undo: vi.fn(), redo: vi.fn() }); }, redo: slow('redo-a') });
+    pushUndo({ undo: async () => { await slow('undo-b')(); pushUndo({ undo: vi.fn(), redo: vi.fn() }); }, redo: slow('redo-b') });
+    await Promise.all([undo(), undo()]);
+    expect(order).toEqual(['undo-b', 'undo-a']);
+    await Promise.all([redo(), redo()]);
+    expect(order).toEqual(['undo-b', 'undo-a', 'redo-a', 'redo-b']);
+    await expect(redo()).resolves.toBe(false);
+  });
+
+  it('clearUndoHistory forgets everything', async () => {
+    const { pushUndo, undo, redo, clearUndoHistory } = await freshImport();
+    pushUndo({ undo: vi.fn(), redo: vi.fn() });
+    clearUndoHistory();
+    await expect(undo()).resolves.toBe(false);
+    await expect(redo()).resolves.toBe(false);
   });
 });

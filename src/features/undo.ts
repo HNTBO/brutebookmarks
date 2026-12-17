@@ -77,36 +77,46 @@ async function executeItem(item: StackItem, direction: 'undo' | 'redo'): Promise
   }
 }
 
-export async function undo(): Promise<void> {
-  const item = undoStack.pop();
-  if (!item) return;
-  _isUndoing = true;
-  try {
-    await executeItem(item, 'undo');
-    redoStack.push(item);
-  } catch (err) {
-    // Restore item so it's not lost
-    undoStack.push(item);
-    throw err;
-  } finally {
-    _isUndoing = false;
-  }
-  _afterUndoRedo?.();
+// Undo and redo run one at a time: holding Ctrl+Z repeats the key faster
+// than store calls finish, and overlapping runs corrupted both stacks.
+let _queue: Promise<unknown> = Promise.resolve();
+
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const run = _queue.then(task, task);
+  _queue = run.catch(() => undefined);
+  return run;
 }
 
-export async function redo(): Promise<void> {
-  const item = redoStack.pop();
-  if (!item) return;
+async function step(from: StackItem[], to: StackItem[], direction: 'undo' | 'redo'): Promise<boolean> {
+  const item = from.pop();
+  if (!item) return false;
   _isUndoing = true;
   try {
-    await executeItem(item, 'redo');
-    undoStack.push(item);
+    await executeItem(item, direction);
+    to.push(item);
   } catch (err) {
-    // Restore item so it's not lost
-    redoStack.push(item);
+    // The entry refers to something that no longer exists (deleted on
+    // another device, say). Drop it so the rest of the history still works.
     throw err;
   } finally {
     _isUndoing = false;
   }
   _afterUndoRedo?.();
+  return true;
+}
+
+/** Undo the latest change. Resolves false when there was nothing to undo. */
+export function undo(): Promise<boolean> {
+  return enqueue(() => step(undoStack, redoStack, 'undo'));
+}
+
+/** Redo the latest undone change. Resolves false when there was nothing to redo. */
+export function redo(): Promise<boolean> {
+  return enqueue(() => step(redoStack, undoStack, 'redo'));
+}
+
+/** Forget all history (after erasing everything, nothing can be undone). */
+export function clearUndoHistory(): void {
+  undoStack.length = 0;
+  redoStack.length = 0;
 }

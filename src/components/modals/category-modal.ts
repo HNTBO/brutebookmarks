@@ -1,3 +1,4 @@
+import { runSave } from '../../utils/save-feedback';
 import {
   getCategories,
   getTabGroups,
@@ -88,6 +89,15 @@ async function deleteCategoryFromModal(): Promise<void> {
 
 async function saveCategory(event: Event): Promise<void> {
   event.preventDefault();
+  const saved = await runSave(
+    document.getElementById('category-save-btn') as HTMLButtonElement | null,
+    'save the category',
+    () => persistCategory(),
+  );
+  if (saved) closeCategoryModal();
+}
+
+async function persistCategory(): Promise<void> {
   const name = (document.getElementById('category-name') as HTMLInputElement).value;
   const groupSelect = document.getElementById('category-group-select') as HTMLSelectElement;
   const selectedGroupValue = isConvexMode() ? groupSelect.value : '';
@@ -119,7 +129,6 @@ async function saveCategory(event: Event): Promise<void> {
       await createCategory(name, selectedGroupValue || defaultGroupId);
     }
   }
-  closeCategoryModal();
 }
 
 export function initCategoryModal(): void {

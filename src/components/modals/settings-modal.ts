@@ -1,4 +1,5 @@
 import { getCategories, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon } from '../../data/store';
+import { errorMessage } from '../../utils/announce';
 import { getConvexClient } from '../../data/convex-client';
 import { api } from '../../../convex/_generated/api';
 import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
@@ -15,7 +16,7 @@ import { cachedFavicons, discoveredIcon, loadFavicon, localFavicon } from '../..
 import type { Bookmark, Category } from '../../types';
 import { getAppMode } from '../../data/local-storage';
 import { getFoundingMemberStats } from '../../data/founding-stats';
-import { pushUndo } from '../../features/undo';
+import { pushUndo, runInUndoGroup } from '../../features/undo';
 import { isImportCapacityError } from '../../shared/import-capacity';
 
 let settingsBusy = false;
@@ -420,14 +421,17 @@ async function fetchAllFavicons(): Promise<void> {
       }
     }
     await Promise.all(Array.from({ length: Math.min(6, urls.size) }, validateImages));
-    for (const [index, bk] of allBookmarks.entries()) {
-      if (isConvexMode() !== synced) break;
-      const icon = candidates.get(bk.id);
-      if (icon && icon !== bk.iconPath && loaded.has(icon)) {
-        if (await replaceBookmarkIcon(bk, icon)) updated++;
+    // One undo step for the whole run, not one per bookmark (#52).
+    await runInUndoGroup(async () => {
+      for (const [index, bk] of allBookmarks.entries()) {
+        if (isConvexMode() !== synced) break;
+        const icon = candidates.get(bk.id);
+        if (icon && icon !== bk.iconPath && loaded.has(icon)) {
+          if (await replaceBookmarkIcon(bk, icon)) updated++;
+        }
+        btn.textContent = `Updating favicons... (${index + 1}/${allBookmarks.length})`;
       }
-      btn.textContent = `Updating favicons... (${index + 1}/${allBookmarks.length})`;
-    }
+    });
 
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';
@@ -490,15 +494,18 @@ async function smartNameAll(): Promise<void> {
     const categories = getCategories();
     let updated = 0;
 
-    for (const cat of categories) {
-      for (const bk of cat.bookmarks) {
-        const smart = computeSmartName(bk.title);
-        if (smart !== bk.title) {
-          await updateBookmark(bk.id, smart, bk.url, bk.iconPath);
-          updated++;
+    // One undo step for the whole run, not one per bookmark (#52).
+    await runInUndoGroup(async () => {
+      for (const cat of categories) {
+        for (const bk of cat.bookmarks) {
+          const smart = computeSmartName(bk.title);
+          if (smart !== bk.title) {
+            await updateBookmark(bk.id, smart, bk.url, bk.iconPath);
+            updated++;
+          }
         }
       }
-    }
+    });
 
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';
@@ -518,7 +525,12 @@ async function smartNameAll(): Promise<void> {
 async function eraseData(): Promise<void> {
   closeSettingsModal();
   if (await styledConfirm('This will permanently erase all your bookmarks.', 'Erase')) {
-    await eraseAllData();
+    try {
+      await eraseAllData();
+    } catch (err) {
+      await styledAlert(`Couldn't erase your bookmarks: ${errorMessage(err)}`, 'Erase');
+      return;
+    }
     await styledAlert('All bookmarks erased.', 'Erase');
   }
 }

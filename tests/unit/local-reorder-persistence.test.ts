@@ -154,3 +154,26 @@ describe('local reorder persistence', () => {
     expect(persistedCategories.find((category: { id: string; groupId?: string }) => category.id === 'c2')?.groupId).toBeUndefined();
   });
 });
+
+describe('local save failures (#53)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', new LocalStorageMock());
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('a full storage quota rejects the change and leaves memory matching what is saved', async () => {
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify([{ id: 'c1', name: 'Work', order: 1, bookmarks: [] }]));
+    const store = await loadStore();
+    await store.initializeData();
+    const realSetItem = localStorage.setItem.bind(localStorage);
+    vi.spyOn(localStorage, 'setItem').mockImplementation((key: string, value: string) => {
+      if (key === 'speedDialData') throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      realSetItem(key, value);
+    });
+    await expect(store.createBookmark('c1', 'Too much', 'https://full.example/', null)).rejects.toThrow('Quota');
+    expect(store.getCategories()[0].bookmarks).toEqual([]);
+  });
+});
