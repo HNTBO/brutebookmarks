@@ -10,7 +10,7 @@ import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { DEFAULT_LAYOUT } from './defaults';
 import { styledConfirm, styledAlert } from '../components/modals/confirm-modal';
 import { getAppMode } from './local-storage';
-import { pushUndo, isUndoing, clearUndoHistory } from '../features/undo';
+import { pushUndo, isUndoing, runInUndoGroup, discardGroupEntries, forgetCurrentReplay, clearUndoHistory } from '../features/undo';
 import { buildSnapshotDigest } from '../utils/snapshot-watermark';
 import { assignImportOrders, maxTopLevelOrder, planImport, type BackupTabGroup } from '../utils/library-backup';
 import type { SnapshotCacheMeta, StartupWatermark } from '../utils/snapshot-watermark';
@@ -24,6 +24,8 @@ const LOCAL_LIBRARY_KEY = 'speedDialLocalLibrary';
 // --- State ---
 let _categories: Category[] = [];
 let lastLibrarySnapshot: string | null = null;
+// The stored tab groups as this tab last wrote or read them (#59).
+let lastGroupsSnapshot: string | null = null;
 let _layoutItems: LayoutItem[] = [];
 let _tabGroups: TabGroup[] = [];
 let _localTabGroups: { id: string; name: string; order: number }[] = [];
@@ -210,7 +212,9 @@ function writeSnapshotCache(): void {
   // library under the same keys.
   if (_convexActive && getAppMode() !== 'sync') return;
   persistLibrary(_categories);
-  localStorage.setItem(SPEED_DIAL_GROUPS_KEY, JSON.stringify(_localTabGroups));
+  const groups = JSON.stringify(_localTabGroups);
+  localStorage.setItem(SPEED_DIAL_GROUPS_KEY, groups);
+  lastGroupsSnapshot = groups;
   // While sign-in is open after the local library was set aside, local edits
   // still happen here: keep the set-aside copy in step so none is lost.
   if (_localHandOff && !_convexActive) {
@@ -309,7 +313,8 @@ export function restoreLocalLibrary(): void {
   const aside = readSetAsideLocalLibrary();
   if (aside) {
     persistLibrary(aside.categories);
-    localStorage.setItem(SPEED_DIAL_GROUPS_KEY, JSON.stringify(aside.tabGroups));
+    lastGroupsSnapshot = JSON.stringify(aside.tabGroups);
+    localStorage.setItem(SPEED_DIAL_GROUPS_KEY, lastGroupsSnapshot);
     localStorage.removeItem(SPEED_DIAL_SNAPSHOT_META_KEY);
     localStorage.removeItem(LOCAL_LIBRARY_KEY);
     _categories = aside.categories;
@@ -337,6 +342,7 @@ export function clearSyncCache(): void {
   localStorage.removeItem(SPEED_DIAL_GROUPS_KEY);
   localStorage.removeItem(SPEED_DIAL_SNAPSHOT_META_KEY);
   lastLibrarySnapshot = null;
+  lastGroupsSnapshot = null;
   _snapshotMeta = null;
   _categories = [];
   _localTabGroups = [];
@@ -600,6 +606,7 @@ function loadStoredLibrary(): void {
     _categories = [];
   }
   const savedGroups = localStorage.getItem(SPEED_DIAL_GROUPS_KEY);
+  lastGroupsSnapshot = savedGroups;
   if (savedGroups) {
     try {
       const parsed = JSON.parse(savedGroups);
@@ -634,6 +641,185 @@ export async function saveData(): Promise<void> {
   if (_convexActive) return; // Convex handles persistence
   writeSnapshotCache();
   rebuildLocalLayout();
+}
+
+// --- Bulk local changes (#59) ---
+// Each local save serialises the whole library and each re-render rebuilds
+// every card, so a bulk action over hundreds of bookmarks froze the tab.
+// Inside runBulkChanges, single-bookmark edits change memory and are recorded
+// as patches. At the end the batch re-reads the stored library, applies each
+// patch only to a bookmark still as the edit found it, and saves once, so a
+// change another tab saved meanwhile is never overwritten.
+let _bulkDepth = 0;
+let _bulkDirty = false;
+
+interface BookmarkFields {
+  title: string;
+  url: string;
+  iconPath: string | null;
+  importedFavicon?: true;
+  categoryId: string;
+}
+interface BulkPatch {
+  id: string;
+  before: BookmarkFields;
+  after: BookmarkFields;
+}
+let _bulkPatches: BulkPatch[] = [];
+let _bulkSkipped = 0;
+
+function bookmarkFields(bookmark: Bookmark, categoryId: string): BookmarkFields {
+  return {
+    title: bookmark.title,
+    url: bookmark.url,
+    iconPath: bookmark.iconPath ?? null,
+    importedFavicon: bookmark.importedFavicon,
+    categoryId,
+  };
+}
+
+function sameFields(a: BookmarkFields, b: BookmarkFields): boolean {
+  return a.title === b.title && a.url === b.url && a.iconPath === b.iconPath
+    && a.importedFavicon === b.importedFavicon && a.categoryId === b.categoryId;
+}
+
+/** Apply a recorded edit to the library in memory; false if the bookmark changed since. */
+function applyPatch(patch: BulkPatch): boolean {
+  const source = _categories.find((c) => c.bookmarks.some((b) => b.id === patch.id));
+  const bookmark = source?.bookmarks.find((b) => b.id === patch.id);
+  if (!source || !bookmark || !sameFields(bookmarkFields(bookmark, source.id), patch.before)) return false;
+  const target = _categories.find((c) => c.id === patch.after.categoryId);
+  if (!target) return false;
+  bookmark.title = patch.after.title;
+  bookmark.url = patch.after.url;
+  bookmark.iconPath = patch.after.iconPath;
+  if (patch.after.importedFavicon) bookmark.importedFavicon = true;
+  else delete bookmark.importedFavicon;
+  if (target !== source) {
+    source.bookmarks = source.bookmarks.filter((b) => b.id !== patch.id);
+    target.bookmarks.push(bookmark);
+  }
+  return true;
+}
+
+/** A bulk run stopped before saving anything; the message says why. */
+export class BulkStoppedError extends Error {}
+
+const PENDING_CONFLICT_MESSAGE = 'Your bookmarks changed in another tab, so this tab now shows them. Your last reorder in this tab was not saved, and nothing else was changed. Try again.';
+
+/** Whether another tab saved the library or its tab groups since this tab last did. */
+function storedChangedElsewhere(): boolean {
+  return localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot
+    || localStorage.getItem(SPEED_DIAL_GROUPS_KEY) !== lastGroupsSnapshot;
+}
+const UNREADABLE_LIBRARY_MESSAGE = 'The saved library could not be read, so nothing was saved.';
+
+/** The stored library, or null when it is there but unreadable. */
+function readStoredCategories(): Category[] | null {
+  const saved = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+  if (saved === null) return [];
+  try {
+    const parsed = JSON.parse(saved);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Put memory back as it was before the batch's edits, newest first. */
+function revertPatches(patches: BulkPatch[]): void {
+  for (const patch of [...patches].reverse()) {
+    applyPatch({ id: patch.id, before: patch.after, after: patch.before });
+  }
+  rebuildLocalLayout();
+}
+
+/** Replace memory with the stored library, dropping unsaved in-memory edits. */
+function reloadStoredLibrary(categories: Category[]): void {
+  lastLibrarySnapshot = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+  lastGroupsSnapshot = localStorage.getItem(SPEED_DIAL_GROUPS_KEY);
+  _categories = categories;
+  try {
+    const groups = JSON.parse(localStorage.getItem(SPEED_DIAL_GROUPS_KEY) ?? '[]');
+    if (Array.isArray(groups)) _localTabGroups = groups;
+  } catch { /* keep memory */ }
+  rebuildLocalLayout();
+}
+
+async function commitLocalChange(patch?: BulkPatch): Promise<void> {
+  if (_bulkDepth > 0) {
+    if (patch) _bulkPatches.push(patch);
+    _bulkDirty = true;
+    return;
+  }
+  const saved = saveData();
+  rerender();
+  await saved;
+}
+
+async function batched(fn: () => Promise<void>): Promise<void> {
+  if (_bulkDepth === 0 && !_convexActive && _deferredLocalSaveTimer) {
+    // This tab has a change still waiting to be saved. Writing it is safe
+    // only if no other tab saved since: otherwise it would overwrite them, so
+    // drop it (it must not fire later either) and show what is stored.
+    if (storedChangedElsewhere()) {
+      clearTimeout(_deferredLocalSaveTimer);
+      _deferredLocalSaveTimer = null;
+      const stored = readStoredCategories();
+      if (stored) reloadStoredLibrary(stored);
+      rerender();
+      throw new BulkStoppedError(PENDING_CONFLICT_MESSAGE);
+    }
+    flushDeferredLocalPersistence();
+  }
+  _bulkDepth++;
+  try {
+    await fn();
+  } finally {
+    _bulkDepth--;
+    if (_bulkDepth === 0 && _bulkDirty) {
+      _bulkDirty = false;
+      const patches = _bulkPatches;
+      _bulkPatches = [];
+      if (_convexActive) {
+        rerender();
+      } else {
+        // Start again from what is stored (another tab may have saved) and
+        // apply only the edits whose bookmark is still as they found it.
+        const stored = readStoredCategories();
+        if (!stored) {
+          revertPatches(patches);
+          discardGroupEntries();
+          rerender();
+          // eslint-disable-next-line no-unsafe-finally
+          throw new BulkStoppedError(UNREADABLE_LIBRARY_MESSAGE);
+        }
+        reloadStoredLibrary(stored);
+        const skipped = patches.filter((patch) => !applyPatch(patch)).length;
+        _bulkSkipped += skipped;
+        if (skipped > 0) {
+          // Undo would replay edits that were not applied: keep no undo step,
+          // and a replay that skipped edits is not kept for redo either.
+          discardGroupEntries();
+          forgetCurrentReplay();
+        }
+        persistLibrary(_categories);
+        rebuildLocalLayout();
+        rerender();
+      }
+    }
+  }
+}
+
+/**
+ * Run many bookmark edits as one save, one re-render and one undo step.
+ * Resolves to the number of edits left out because another tab changed
+ * those bookmarks meanwhile (then the run has no undo step).
+ */
+export async function runBulkChanges(fn: () => Promise<void>): Promise<number> {
+  _bulkSkipped = 0;
+  await runInUndoGroup(() => batched(fn), batched);
+  return _bulkSkipped;
 }
 
 // --- Preferences callback ---
@@ -1310,6 +1496,7 @@ export async function updateBookmark(
     // Older local data can hold other schemes; refuse only a new non-web URL.
     // Undo and redo may put back a stored link of another scheme.
     if (bookmark && url !== bookmark.url && !isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
+    const before = bookmark && sourceCat ? bookmarkFields(bookmark, sourceCat.id) : undefined;
     if (bookmark) {
       bookmark.title = title;
       bookmark.url = url;
@@ -1323,8 +1510,10 @@ export async function updateBookmark(
         if (targetCat) targetCat.bookmarks.push(bookmark);
       }
     }
-    saveData();
-    rerender();
+    const placed = bookmark && _categories.find((c) => c.bookmarks.includes(bookmark!));
+    await commitLocalChange(before && bookmark && placed
+      ? { id, before, after: bookmarkFields(bookmark, placed.id) }
+      : undefined);
   }
   if (!isUndoing() && oldTitle !== undefined) {
     const ot = oldTitle, ou = oldUrl!, oi = oldIconPath, oc = oldCategoryId;
@@ -1348,15 +1537,17 @@ export async function replaceBookmarkIcon(
     });
     if (!applied) return false;
   } else {
-    const current = _categories.flatMap(cat => cat.bookmarks).find(b => b.id === id);
-    if (!current || !sameBookmarkIcon(current, expected)) return false;
+    const source = _categories.find(cat => cat.bookmarks.some(b => b.id === id));
+    const current = source?.bookmarks.find(b => b.id === id);
+    if (!source || !current || !sameBookmarkIcon(current, expected)) return false;
     // Local saves serialize the whole library. Skip a stale tab's refresh if
-    // another tab has since saved a newer copy.
-    if (localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot) return false;
+    // another tab has since saved a newer copy. In a bulk run the final save
+    // checks each bookmark against the stored copy instead.
+    if (_bulkDepth === 0 && localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot) return false;
+    const before = bookmarkFields(current, source.id);
     current.iconPath = iconPath;
     current.importedFavicon = importedFavicon;
-    await saveData();
-    rerender();
+    await commitLocalChange({ id, before, after: bookmarkFields(current, source.id) });
   }
   if (!isUndoing()) {
     const previous = { id, ...expected };
@@ -1691,6 +1882,7 @@ export async function importBulk(data: Category[], replace: boolean, tabGroups: 
       }
       throw err;
     }
+    if (groupsChanged) lastGroupsSnapshot = groupsValue;
     _localTabGroups = nextGroups;
     const layout = buildLocalLayout(nextCategories);
     _categories = nextCategories;
