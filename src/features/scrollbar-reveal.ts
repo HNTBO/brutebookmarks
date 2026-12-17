@@ -17,6 +17,11 @@ export function isInScrollbarRevealZone(clientX: number, contentWidth: number, m
   return clientX >= contentWidth - margin;
 }
 
+/** Whether a pointer at `clientX` is on the page scrollbar itself, not the page beside it. */
+export function isOnScrollbar(clientX: number, contentWidth: number, viewportWidth: number): boolean {
+  return clientX >= contentWidth && clientX < viewportWidth;
+}
+
 export function initScrollbarReveal(): void {
   const root = document.documentElement;
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -26,24 +31,40 @@ export function initScrollbarReveal(): void {
     root.classList.toggle(REVEALED_CLASS, revealed);
   };
 
+  /** Reveal state for a pointer at this position; anything outside the window hides it. */
+  const revealFor = (event: MouseEvent): boolean =>
+    event.clientX >= 0 && event.clientX < window.innerWidth
+    && event.clientY >= 0 && event.clientY < window.innerHeight
+    && isInScrollbarRevealZone(event.clientX, root.clientWidth);
+
+  const endDrag = (revealed: boolean): void => {
+    dragging = false;
+    setRevealed(revealed);
+  };
+
   const syncAutohide = (): void => {
     root.classList.toggle(AUTOHIDE_CLASS, finePointer.matches);
   };
 
   document.addEventListener('mousemove', (event) => {
+    // A move with no button held means the release never reached the page.
+    if (dragging && (event.buttons & 1) === 0) dragging = false;
     if (dragging) return;
-    setRevealed(isInScrollbarRevealZone(event.clientX, root.clientWidth));
+    setRevealed(revealFor(event));
   }, { passive: true });
 
   // Keep the thumb visible while it is being dragged, even if the pointer drifts away.
+  // Only a press on the scrollbar itself starts a drag, not one on the page beside it.
   document.addEventListener('mousedown', (event) => {
-    if (event.button === 0 && root.classList.contains(REVEALED_CLASS)) dragging = true;
+    if (event.button === 0 && isOnScrollbar(event.clientX, root.clientWidth, window.innerWidth)) {
+      dragging = true;
+      setRevealed(true);
+    }
   });
   window.addEventListener('mouseup', (event) => {
-    if (!dragging) return;
-    dragging = false;
-    setRevealed(isInScrollbarRevealZone(event.clientX, root.clientWidth));
+    if (dragging && event.button === 0) endDrag(revealFor(event));
   });
+  window.addEventListener('blur', () => endDrag(false));
 
   // Hide when the pointer leaves the window (relatedTarget is null outside the document).
   document.addEventListener('mouseout', (event) => {

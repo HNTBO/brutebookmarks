@@ -76,3 +76,54 @@ test('page scrollbar appears only while hovering the right edge', async ({ page 
   await expect(html).not.toHaveClass(/scrollbar-revealed/);
   await expect.poll(() => thumbBrightness(page)).toBe(hidden);
 });
+
+/** Left edge of the page scrollbar, in CSS pixels. */
+const scrollbarLeft = (page: Page) => page.evaluate(() => document.documentElement.clientWidth);
+
+test('a press on the page beside the scrollbar does not hold it open (#32)', async ({ page }) => {
+  await setup(page);
+  const html = page.locator('html');
+  const left = await scrollbarLeft(page);
+
+  await page.mouse.move(left - 5, 250);
+  await expect(html).toHaveClass(/scrollbar-revealed/);
+  await page.mouse.down();
+  await page.mouse.move(640, 250, { steps: 4 });
+  await expect(html).not.toHaveClass(/scrollbar-revealed/);
+  await page.mouse.up();
+});
+
+/** Dispatch a mouse event on the page, as the browser would for input it routes there. */
+async function fire(page: Page, type: string, init: MouseEventInit): Promise<void> {
+  await page.evaluate(([t, i]) => {
+    document.documentElement.dispatchEvent(new MouseEvent(t, { bubbles: true, ...i }));
+  }, [type, init] as const);
+}
+
+test('the scrollbar stays visible while dragged, then hides after a release outside the window (#33)', async ({ page }) => {
+  await setup(page);
+  const html = page.locator('html');
+  const thumbX = Math.floor((await scrollbarLeft(page) + 1280) / 2);
+
+  await page.mouse.move(thumbX, 30);
+  await expect(html).toHaveClass(/scrollbar-revealed/);
+  // Exact sequence for a thumb drag released past the right edge of the window.
+  await fire(page, 'mousedown', { clientX: thumbX, clientY: 30, button: 0, buttons: 1 });
+  await fire(page, 'mouseout', { clientX: 1279, clientY: 120, buttons: 1, relatedTarget: null });
+  await expect(html).toHaveClass(/scrollbar-revealed/);
+  await fire(page, 'mouseup', { clientX: 1500, clientY: 120, button: 0, buttons: 0 });
+  await expect(html).not.toHaveClass(/scrollbar-revealed/);
+});
+
+test('a lost mouse release does not freeze the hover reveal (#33)', async ({ page }) => {
+  await setup(page);
+  const html = page.locator('html');
+  const thumbX = Math.floor((await scrollbarLeft(page) + 1280) / 2);
+
+  await page.mouse.move(thumbX, 30);
+  await page.mouse.down();
+  // The browser never delivers the mouseup: the next move arrives with no button held.
+  await page.evaluate(() => document.dispatchEvent(new MouseEvent('mousemove', { clientX: 640, clientY: 250, buttons: 0 })));
+  await expect(html).not.toHaveClass(/scrollbar-revealed/);
+  await page.mouse.up();
+});
