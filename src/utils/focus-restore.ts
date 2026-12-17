@@ -1,4 +1,17 @@
 /**
+ * Attributes that identify a control by record and role, and don't change when
+ * the record is edited or moved (unlike data-url or data-index).
+ */
+const STABLE_ATTRIBUTES = [
+  'data-action',
+  'data-bookmark-id',
+  'data-category-id',
+  'data-group-id',
+  'data-tab-category-id',
+  'data-tab-panel-id',
+];
+
+/**
  * Describe an element well enough to find its replacement after the DOM is
  * rebuilt (renderCategories replaces every card on each data change).
  */
@@ -9,8 +22,9 @@ export function focusKey(el: Element | null): string | null {
   const firstClass = el.classList[0];
   if (firstClass) parts.push(`.${CSS.escape(firstClass)}`);
   let hasData = false;
-  for (const { name, value } of Array.from(el.attributes)) {
-    if (!name.startsWith('data-') || name === 'data-drag-state') continue;
+  for (const name of STABLE_ATTRIBUTES) {
+    const value = el.getAttribute(name);
+    if (value === null) continue;
     parts.push(`[${name}="${CSS.escape(value)}"]`);
     hasData = true;
   }

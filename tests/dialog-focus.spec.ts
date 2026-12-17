@@ -101,3 +101,20 @@ test('the welcome gate is a labelled dialog that takes focus and keeps Tab insid
   await page.keyboard.press('Escape');
   await expect(gate).toBeVisible();
 });
+
+test('focus stays on a card whose URL or position changed in the update', async ({ page }) => {
+  await localMode(page);
+  await page.locator('.bookmark-card[data-bookmark-id="b2"]').focus();
+  await page.evaluate(async () => {
+    const store = await import('/src/data/store.ts');
+    // Change the focused card's URL, then add a card before it.
+    await store.updateBookmark('b2', 'Second', 'https://second.example/moved', null);
+    const [category] = store.getCategories();
+    category.bookmarks.unshift({ id: 'b0', title: 'Zeroth', url: 'https://zeroth.example/', iconPath: null });
+    store.rerender();
+  });
+  expect(await page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    return el?.classList.contains('bookmark-card') ? el.dataset.bookmarkId : el?.tagName;
+  })).toBe('b2');
+});
