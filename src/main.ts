@@ -547,8 +547,17 @@ async function importExtensionLocalSnapshot(snapshot: BridgeLocalSnapshot | null
 /** Quick Save IDs applied in this page session. */
 const importedQuickSaveIds = new Set<string>();
 
+/**
+ * Compare links the way servers do: scheme and host are case-insensitive,
+ * the path and query are not. Trailing slashes are ignored.
+ */
 function normalizeQuickSaveUrl(url: string): string {
-  return url.replace(/\/+$/, '').toLowerCase();
+  try {
+    const parsed = new URL(url);
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}`;
+  } catch {
+    return url.replace(/\/+$/, '');
+  }
 }
 
 function isUrlInLibrary(url: string): boolean {
@@ -580,9 +589,9 @@ async function applyLocalQuickSaves(saves: BridgeLocalQuickSave[]): Promise<void
         console.warn('[Local Quick Save] No local category available for save', save);
         continue;
       }
-      const normalizedUrl = save.url.replace(/\/+$/, '').toLowerCase();
+      const normalizedUrl = normalizeQuickSaveUrl(save.url);
       const alreadySaved = category.bookmarks.some((bookmark) => (
-        bookmark.url.replace(/\/+$/, '').toLowerCase() === normalizedUrl
+        normalizeQuickSaveUrl(bookmark.url) === normalizedUrl
       ));
       if (!alreadySaved) {
         await createStoreBookmark(category.id, save.title, save.url, null);

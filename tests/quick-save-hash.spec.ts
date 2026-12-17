@@ -208,6 +208,19 @@ test('older non-web bookmarks stay editable and restorable by undo', async ({ pa
   await page.keyboard.press('Escape');
   expect(await storedUrls(page)).toEqual(['file:///tmp/notes.html']);
 
+  // Replace the legacy link with a web link, then undo and redo.
+  await page.evaluate(async () => {
+    const store = await import('/src/data/store.ts');
+    const undo = await import('/src/features/undo.ts');
+    await store.updateBookmark('b1', 'Renamed notes', 'https://notes.example/', null);
+    await undo.undo();
+  });
+  await expect.poll(() => storedUrls(page)).toEqual(['file:///tmp/notes.html']);
+  await page.evaluate(async () => (await import('/src/features/undo.ts')).redo());
+  await expect.poll(() => storedUrls(page)).toEqual(['https://notes.example/']);
+  await page.evaluate(async () => (await import('/src/features/undo.ts')).undo());
+  await expect.poll(() => storedUrls(page)).toEqual(['file:///tmp/notes.html']);
+
   // Delete, then undo: the bookmark comes back.
   await page.evaluate(async () => {
     const store = await import('/src/data/store.ts');
@@ -216,4 +229,42 @@ test('older non-web bookmarks stay editable and restorable by undo', async ({ pa
     await undo.undo();
   });
   await expect.poll(() => storedUrls(page)).toEqual(['file:///tmp/notes.html']);
+});
+
+test('extension messages and queues cannot inject unqueued, non-web or out-of-mode saves', async ({ page }) => {
+  await seed(page, 'local');
+  await fakeExtension(page, [
+    save({ id: 'lqs-script', url: 'javascript:alert(1)' }),
+    save({ id: 'lqs-ok', url: 'https://example.com/Docs' }),
+    save({ id: 'lqs-case', url: 'https://example.com/docs' }),
+  ]);
+  await page.goto('/');
+  await page.waitForSelector('.category');
+  // The startup sync imports the queue: web links only, case-sensitive paths kept apart.
+  await expect.poll(() => storedUrls(page)).toEqual([
+    'https://existing.example/', 'https://example.com/Docs', 'https://example.com/docs',
+  ]);
+  // The javascript: entry is dropped from the queue (acknowledged), not stored.
+  expect(await page.evaluate(() => (window as unknown as { __acks: string[][] }).__acks.flat())).toContain('lqs-script');
+
+  // A save-now message whose payload isn't in the extension queue adds nothing.
+  await page.evaluate(() => {
+    window.postMessage({ type: 'BB_EXT_LOCAL_SAVE_NOW', v: 1, save: {
+      id: 'lqs-forged', categoryId: 'c1', title: 'Forged', url: 'https://forged.example/', createdAt: 1,
+    } }, location.origin);
+  });
+  await page.waitForTimeout(500);
+  expect(await storedUrls(page)).not.toContain('https://forged.example/');
+});
+
+test('extension messages do nothing for a sync user', async ({ page }) => {
+  await seed(page, 'sync');
+  await fakeExtension(page, [save({ id: 'lqs-queued', url: 'https://queued.example/' })]);
+  await page.goto('/');
+  await page.evaluate(() => {
+    window.postMessage({ type: 'BB_EXT_LOCAL_SAVE_NOW', v: 1, save: null }, location.origin);
+  });
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => localStorage.getItem('appMode'))).toBe('sync');
+  expect(await storedUrls(page)).toEqual(['https://existing.example/']);
 });

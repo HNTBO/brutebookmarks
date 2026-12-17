@@ -1018,7 +1018,8 @@ export async function updateBookmark(
       }
     }
     // Older local data can hold other schemes; refuse only a new non-web URL.
-    if (bookmark && url !== bookmark.url && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
+    // Undo and redo may put back a stored link of another scheme.
+    if (bookmark && url !== bookmark.url && !isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
     if (bookmark) {
       bookmark.title = title;
       bookmark.url = url;
