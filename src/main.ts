@@ -153,6 +153,16 @@ document.getElementById('use-emoji-btn')!.addEventListener('click', toggleEmojiS
 document.getElementById('upload-custom-btn')!.addEventListener('click', activateCustomUploadMode);
 document.getElementById('icon-search-btn')!.addEventListener('click', searchIcons);
 document.getElementById('emoji-search-query')!.addEventListener('input', searchEmojis);
+// The search boxes sit inside the bookmark form: Enter must search, not save
+// and close the form (#56).
+document.getElementById('icon-search-query')!.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  searchIcons();
+});
+document.getElementById('emoji-search-query')!.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') e.preventDefault();
+});
 // Wikimedia and emoji results are role="button" divs: Enter and Space pick them.
 for (const id of ['icon-results', 'emoji-results']) {
   document.getElementById(id)!.addEventListener('keydown', (e) => {
@@ -229,6 +239,14 @@ function syncControlAddMode(active: boolean): void {
     button.title = active
       ? button.dataset.groupId ? 'Add tab to this group' : 'Add tab beside this category'
       : button.dataset.groupId ? 'Edit tab. Hold Ctrl to add a tab' : 'Edit category. Hold Ctrl to add a tab';
+    // Keep the accessible name in step with what a click will do.
+    if (active) {
+      button.dataset.editLabel ??= button.getAttribute('aria-label') ?? '';
+      button.setAttribute('aria-label', button.title);
+    } else if (button.dataset.editLabel !== undefined) {
+      button.setAttribute('aria-label', button.dataset.editLabel);
+      delete button.dataset.editLabel;
+    }
   });
   document.querySelectorAll<HTMLElement>('.bookmark-action-btn').forEach((button) => {
     button.title = active ? 'Delete bookmark' : 'Edit bookmark. Hold Ctrl to delete';

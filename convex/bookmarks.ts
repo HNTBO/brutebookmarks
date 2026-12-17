@@ -1,5 +1,6 @@
 import { query, mutation } from './_generated/server';
 import type { MutationCtx } from './_generated/server';
+import type { Id } from './_generated/dataModel';
 import { ConvexError, v } from 'convex/values';
 import { IMPORT_CAPACITY, isTransactionByteLimit, validateSyncImportCount } from '../src/shared/import-capacity';
 import { bumpUserWatermark } from './syncMeta';
@@ -229,9 +230,12 @@ export const reorder = mutation({
 export const importBulk = mutation({
   args: {
     replace: v.optional(v.boolean()),
+    // Tab groups in display order; a category's `group` is an index here (#57).
+    tabGroups: v.optional(v.array(v.object({ name: v.string() }))),
     data: v.array(
       v.object({
         name: v.string(),
+        group: v.optional(v.number()),
         bookmarks: v.array(
           v.object({
             title: v.string(),
@@ -243,12 +247,21 @@ export const importBulk = mutation({
       }),
     ),
   },
-  handler: async (ctx, { data, replace }) => {
+  handler: async (ctx, { data, replace, tabGroups = [] }) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
     const userId = identity.subject;
 
     validateSyncImportCount(data);
+    if (tabGroups.length > data.length) throw new Error('More tab groups than categories');
+    for (const group of tabGroups) {
+      if (group.name.length > MAX_NAME_LENGTH) throw new Error('Tab group name too long');
+    }
+    for (const cat of data) {
+      if (cat.group !== undefined && !(Number.isInteger(cat.group) && cat.group >= 0 && cat.group < tabGroups.length)) {
+        throw new Error('Unknown tab group in import');
+      }
+    }
 
     // Validate all fields before inserting anything
     for (const cat of data) {
@@ -266,12 +279,39 @@ export const importBulk = mutation({
         await deleteUserLibrary(ctx, userId);
       }
 
-      for (let ci = 0; ci < data.length; ci++) {
-        const cat = data[ci];
+      // Imported items go after everything already in the library, in the
+      // order they arrive: each ungrouped category and each tab group takes
+      // the next top-level order, and a group's categories count from 1.
+      let next = 0;
+      if (!replace) {
+        for (const table of ['categories', 'tabGroups'] as const) {
+          const rows = await ctx.db.query(table).withIndex('by_user', (q) => q.eq('userId', userId)).collect();
+          for (const row of rows) {
+            if (table === 'tabGroups' || !('groupId' in row && row.groupId)) next = Math.max(next, row.order);
+          }
+        }
+      }
+      const groupIds = new Map<number, Id<'tabGroups'>>();
+      const groupSizes = new Map<number, number>();
+      for (const cat of data) {
+        let groupId: Id<'tabGroups'> | undefined;
+        let order: number;
+        if (cat.group === undefined) {
+          order = ++next;
+        } else {
+          groupId = groupIds.get(cat.group);
+          if (!groupId) {
+            groupId = await ctx.db.insert('tabGroups', { name: tabGroups[cat.group].name, order: ++next, userId });
+            groupIds.set(cat.group, groupId);
+          }
+          order = (groupSizes.get(cat.group) ?? 0) + 1;
+          groupSizes.set(cat.group, order);
+        }
         const categoryId = await ctx.db.insert('categories', {
           name: cat.name,
-          order: ci + 1,
+          order,
           userId,
+          ...(groupId ? { groupId } : {}),
         });
         for (let bi = 0; bi < cat.bookmarks.length; bi++) {
           const bk = cat.bookmarks[bi];
