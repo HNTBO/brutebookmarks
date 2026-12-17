@@ -262,6 +262,15 @@ describe('import limits per account (#48 with #57)', () => {
     })).rejects.toThrow('Tab group limit reached');
   });
 
+  it('counts only the tab groups the import really creates', async () => {
+    const rows = rowsWith(0, 199);
+    await run(rows, {
+      tabGroups: [{ name: 'Used' }, { name: 'Unused' }],
+      data: [{ name: 'A', group: 0, bookmarks: [] }, { name: 'B', group: 0, bookmarks: [] }],
+    });
+    expect(rows.filter((r) => r.table === 'tabGroups')).toHaveLength(200);
+  });
+
   it('refuses an append that would pass the category limit', async () => {
     await expect(run(rowsWith(499, 0), {
       data: [{ name: 'A', bookmarks: [] }, { name: 'B', bookmarks: [] }],

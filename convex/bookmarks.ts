@@ -297,7 +297,9 @@ export const importBulk = mutation({
       }
       // The per-account limits apply to imports as well (#48).
       if (existingCategories + data.length > MAX_CATEGORIES_PER_USER) throw new Error('Category limit reached');
-      if (existingGroups + tabGroups.length > MAX_TAB_GROUPS_PER_USER) throw new Error('Tab group limit reached');
+      // Groups are created only for the declarations a category uses.
+      const newGroups = new Set(data.flatMap((cat) => (cat.group === undefined ? [] : [cat.group]))).size;
+      if (existingGroups + newGroups > MAX_TAB_GROUPS_PER_USER) throw new Error('Tab group limit reached');
       const groupIds = new Map<number, Id<'tabGroups'>>();
       const groupSizes = new Map<number, number>();
       for (const cat of data) {
