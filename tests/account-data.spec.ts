@@ -201,3 +201,25 @@ test('signing in from local mode keeps the local library until sign-in completes
   expect(aside.keptSeparate).toBe(true);
   expect(aside.categories[0].bookmarks[0].title).toBe('Local only');
 });
+
+test('without a confirmed sign-in, no render path shows the cached library (Clerk unavailable, resize)', async ({ page }) => {
+  // No mock Clerk and no publishable key: Clerk never confirms anyone.
+  await page.addInitScript((cache: unknown) => {
+    const seen = new Set<string>();
+    (window as unknown as { __painted: Set<string> }).__painted = seen;
+    new MutationObserver(() => {
+      document.querySelectorAll<HTMLImageElement>('.bookmark-card img[alt]').forEach((img) => seen.add(img.alt));
+    }).observe(document, { childList: true, subtree: true });
+    localStorage.setItem('appMode', 'sync');
+    localStorage.setItem('speedDialData', JSON.stringify(cache));
+    localStorage.setItem('speedDialSnapshotMeta', JSON.stringify({ version: 1, cachedAt: 1, snapshotDigest: 'x', ownerId: 'user_a' }));
+  }, ACCOUNT_A_CACHE);
+  await page.goto('/');
+  await page.waitForTimeout(300);
+  // Cross the mobile breakpoint both ways; each crossing re-renders the library.
+  await page.setViewportSize({ width: 600, height: 800 });
+  await page.waitForTimeout(200);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(200);
+  expect(await painted(page)).not.toContain('A private link');
+});

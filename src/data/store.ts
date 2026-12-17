@@ -352,6 +352,9 @@ export function getSyncCacheOwner(): string | null {
 export function setCacheOwner(userId: string): void {
   const owner = getSyncCacheOwner();
   if (owner && owner !== userId) clearSyncCache();
+  // The owner is confirmed: the cached library may now be loaded and shown,
+  // unless live data has already replaced it.
+  if (_cacheOwnerId !== userId && !_convexHydrated && getAppMode() === 'sync') loadStoredLibrary();
   _cacheOwnerId = userId;
 }
 
@@ -476,6 +479,21 @@ export function moveLocalCategoryToLayout(categoryId: string, targetIndex: numbe
 
 // --- Initialize from localStorage cache (instant render before Convex arrives) ---
 export async function initializeData(): Promise<void> {
+  _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
+  if (getAppMode() === 'sync') {
+    // A cached account library stays in storage until Clerk confirms who is
+    // signed in (setCacheOwner), so no render path can show it before then.
+    _categories = [];
+    _localTabGroups = [];
+    lastLibrarySnapshot = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+    rebuildLocalLayout();
+    return;
+  }
+  loadStoredLibrary();
+}
+
+/** Load the stored library (local data, or a confirmed account's cache) into memory. */
+function loadStoredLibrary(): void {
   const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
   lastLibrarySnapshot = savedData;
   if (savedData) {
@@ -499,7 +517,6 @@ export async function initializeData(): Promise<void> {
   } else {
     _localTabGroups = [];
   }
-  _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
   rebuildLocalLayout();
 }
 

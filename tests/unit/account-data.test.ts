@@ -192,3 +192,26 @@ describe('cached account data (#40)', () => {
     expect(localStorage.getItem('speedDialData')).toBeNull();
   });
 });
+
+describe('loading a sync cache', () => {
+  it('keeps the cache out of memory until the owner is confirmed', async () => {
+    localStorage.setItem('appMode', 'sync');
+    localStorage.setItem('speedDialData', JSON.stringify(ACCOUNT_CACHE));
+    localStorage.setItem('speedDialSnapshotMeta', JSON.stringify({ version: 1, cachedAt: 1, snapshotDigest: 'x', ownerId: 'user_a' }));
+    const { store } = await loadStore();
+    await store.initializeData();
+    expect(store.getCategories()).toEqual([]);
+    store.setCacheOwner('user_a');
+    expect(store.getCategories().map((category) => category.name)).toEqual(['Account A library']);
+  });
+
+  it('never loads it when another tab switched the browser to local mode', async () => {
+    localStorage.setItem('appMode', 'sync');
+    localStorage.setItem('speedDialData', JSON.stringify(ACCOUNT_CACHE));
+    const { store } = await loadStore();
+    await store.initializeData();
+    localStorage.setItem('appMode', 'local');
+    store.setCacheOwner('user_a');
+    expect(store.getCategories()).toEqual([]);
+  });
+});

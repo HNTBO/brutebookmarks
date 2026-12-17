@@ -286,12 +286,17 @@ export async function triggerSignIn(): Promise<boolean> {
     if (!result) return false;
     if (result.user) return true;
     return new Promise<boolean>((resolve) => {
-      _signInResolve = resolve;
-      const unsubscribe = result.addListener(({ user }) => {
-        if (!user || _signInResolve !== resolve) return;
-        _signInResolve = null;
+      let unsubscribe: (() => void) | undefined;
+      // Both outcomes (sign-in, or "Use locally instead") drop the listener.
+      const finish = (signedIn: boolean) => {
         unsubscribe?.();
-        resolve(true);
+        resolve(signedIn);
+      };
+      _signInResolve = finish;
+      unsubscribe = result.addListener(({ user }) => {
+        if (!user || _signInResolve !== finish) return;
+        _signInResolve = null;
+        finish(true);
       });
     });
   }

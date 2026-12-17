@@ -12,7 +12,7 @@ import { initCategoryModal, openAddCategoryModal, openEditCategoryModal } from '
 import { initSettingsModal, openSettingsModal } from './components/modals/settings-modal';
 import { dismissTopModal } from './utils/modal-manager';
 import { initScrollbarReveal } from './features/scrollbar-reveal';
-import { initConfirmModal } from './components/modals/confirm-modal';
+import { initConfirmModal, styledAlert } from './components/modals/confirm-modal';
 import { initUploadArea, useFavicon, toggleIconSearch, searchIcons, toggleEmojiSearch, searchEmojis, activateCustomUploadMode } from './components/icon-picker';
 import { toggleTheme, syncThemeUI, applyTheme, randomizeAccentHue } from './features/theme';
 import { undo, redo, setAfterUndoRedoCallback, runInUndoGroup } from './features/undo';
@@ -739,6 +739,9 @@ async function init(): Promise<void> {
     watchAccount(clerk);
 
     const startConvex = (userId: string) => {
+      // Another tab may have switched this browser to local mode while Clerk
+      // was loading; then the stored library is local data, leave it alone.
+      if (getAppMode() !== 'sync') return;
       // Drops a cache written for another account before anything uses it.
       setCacheOwner(userId);
       if (getConvexClient()) return; // Already initialized
@@ -809,7 +812,16 @@ function watchAccount(clerk: ClerkLike): void {
 export async function upgradeToSync(): Promise<void> {
   // Keep the local library under its own key: the account's cache takes over
   // speedDialData, and rebuild() offers to add the local bookmarks.
-  setAsideLocalLibrary();
+  try {
+    setAsideLocalLibrary();
+  } catch (err) {
+    console.error('[Sync] Could not set the local library aside:', err);
+    await styledAlert(
+      'This browser is out of storage space, so your local bookmarks can\'t be kept safe while you sign in. Free some space (or export a backup from Settings) and try again.',
+      'Sign in',
+    );
+    return;
+  }
   setAppMode('sync');
 
   const signedIn = await triggerSignIn();
