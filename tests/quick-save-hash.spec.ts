@@ -170,3 +170,50 @@ test('the bookmark form refuses non-web links in local mode', async ({ page }) =
   await page.locator('#confirm-modal-ok').click();
   expect(await storedUrls(page)).toEqual(['https://existing.example/']);
 });
+
+test('older non-web bookmarks stay editable and restorable by undo', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify([{
+      id: 'c1', name: 'Legacy', order: 1,
+      bookmarks: [{ id: 'b1', title: 'Notes', url: 'file:///tmp/notes.html', iconPath: null, order: 1 }],
+    }]));
+  });
+  await page.goto('/');
+  await page.waitForSelector('.category');
+
+  // Rename through the edit form without touching the link.
+  await page.evaluate(async () => {
+    const modal = await import('/src/components/modals/bookmark-modal.ts');
+    modal.openEditBookmarkModal('c1', 'b1');
+  });
+  await expect(page.locator('#bookmark-modal')).toHaveClass(/active/);
+  await page.fill('#bookmark-title', 'Renamed notes');
+  await page.locator('#bookmark-form button[type="submit"]').click();
+  await expect(page.locator('#bookmark-modal')).not.toHaveClass(/active/);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('speedDialData')!)[0].bookmarks[0].title)).toBe('Renamed notes');
+  expect(await storedUrls(page)).toEqual(['file:///tmp/notes.html']);
+
+  // Changing it to another non-web link is still refused.
+  await page.evaluate(async () => {
+    const modal = await import('/src/components/modals/bookmark-modal.ts');
+    modal.openEditBookmarkModal('c1', 'b1');
+  });
+  await page.fill('#bookmark-url', 'javascript:alert(1)');
+  await page.locator('#bookmark-form button[type="submit"]').click();
+  await expect(page.locator('#confirm-modal-message')).toContainText('Only http:// and https:// links can be saved.');
+  await page.locator('#confirm-modal-ok').click();
+  await page.keyboard.press('Escape');
+  expect(await storedUrls(page)).toEqual(['file:///tmp/notes.html']);
+
+  // Delete, then undo: the bookmark comes back.
+  await page.evaluate(async () => {
+    const store = await import('/src/data/store.ts');
+    const undo = await import('/src/features/undo.ts');
+    await store.deleteBookmarkById('b1');
+    await undo.undo();
+  });
+  await expect.poll(() => storedUrls(page)).toEqual(['file:///tmp/notes.html']);
+});

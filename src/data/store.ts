@@ -944,7 +944,9 @@ export async function createBookmark(
       throw err;
     }
   } else {
-    if (!isWebUrl(url)) throw new Error(WEB_URL_ERROR);
+    // Undo and redo restore bookmarks that were already stored, which older
+    // local data may hold with other schemes. New bookmarks must be web links.
+    if (!isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
     newId = 'b' + Date.now();
     const cat = _categories.find((c) => c.id === categoryId);
     if (cat) {

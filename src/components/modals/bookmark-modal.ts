@@ -148,7 +148,12 @@ async function saveBookmark(event: Event): Promise<void> {
   const selectedCategoryId = (document.getElementById('bookmark-category-select') as HTMLSelectElement).value;
   const iconPath = (document.getElementById('bookmark-icon-path') as HTMLInputElement).value || null;
 
-  if (!isWebUrl(url)) {
+  // Older local bookmarks can hold other schemes; they stay editable as long
+  // as their link isn't changed to another non-web one.
+  const originalUrl = editingBookmarkId
+    ? getCategories().flatMap((category) => category.bookmarks).find((bookmark) => bookmark.id === editingBookmarkId)?.url
+    : undefined;
+  if (!isWebUrl(url) && url !== originalUrl) {
     await styledAlert(WEB_URL_ERROR, 'Unsupported link');
     return;
   }
