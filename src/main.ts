@@ -11,6 +11,7 @@ import { initBookmarkModal, openAddBookmarkModal, openEditBookmarkModal, deleteB
 import { initCategoryModal, openAddCategoryModal, openEditCategoryModal } from './components/modals/category-modal';
 import { initSettingsModal, openSettingsModal } from './components/modals/settings-modal';
 import { dismissTopModal } from './utils/modal-manager';
+import { initScrollbarReveal } from './features/scrollbar-reveal';
 import { initConfirmModal } from './components/modals/confirm-modal';
 import { initUploadArea, useFavicon, toggleIconSearch, searchIcons, toggleEmojiSearch, searchEmojis, activateCustomUploadMode } from './components/icon-picker';
 import { toggleTheme, syncThemeUI, applyTheme, randomizeAccentHue } from './features/theme';
@@ -77,6 +78,7 @@ renderApp();
 // Initialize all modal event listeners
 initBookmarkModal();
 initCategoryModal();
+initScrollbarReveal();
 initSettingsModal();
 initConfirmModal();
 initUploadArea();
