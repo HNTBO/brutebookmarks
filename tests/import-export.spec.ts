@@ -152,10 +152,12 @@ test.describe('Import/Export round-trip', () => {
     expect(downloadPath).toBeTruthy();
 
     const content = fs.readFileSync(downloadPath!, 'utf-8');
-    const parsed = JSON.parse(content);
+    const backup = JSON.parse(content);
 
-    // Should be an array of categories
-    expect(Array.isArray(parsed)).toBe(true);
+    // A version 2 backup: the categories with their tab groups (#57)
+    expect(backup.version).toBe(2);
+    expect(backup.tabGroups).toEqual([]);
+    const parsed = backup.categories;
     expect(parsed.length).toBe(2);
 
     // First category should have expected structure
@@ -243,4 +245,48 @@ test.describe('Import/Export round-trip', () => {
     // Clean up
     if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
   });
+});
+
+test('a backup keeps tab groups and order, and Append adds it after the existing library', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('appMode')) return;
+    localStorage.setItem('appMode', 'local');
+    localStorage.setItem('speedDialData', JSON.stringify([
+      { id: 'c-work', name: 'Work', order: 1, bookmarks: [{ id: 'b1', title: 'GitHub', url: 'https://github.com/', iconPath: null }] },
+      { id: 'c-video', name: 'Video', order: 1, groupId: 'g-media', bookmarks: [] },
+      { id: 'c-music', name: 'Music', order: 2, groupId: 'g-media', bookmarks: [] },
+      { id: 'c-reading', name: 'Reading', order: 3, bookmarks: [] },
+    ]));
+    localStorage.setItem('speedDialTabGroups', JSON.stringify([{ id: 'g-media', name: 'Media', order: 2 }]));
+  });
+  await page.goto('/');
+  await page.waitForSelector('.category');
+
+  await page.click('#settings-btn');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-data-btn')]);
+  const backup = JSON.parse(fs.readFileSync((await download.path())!, 'utf-8'));
+  expect(backup.tabGroups).toEqual([{ id: 'g-media', name: 'Media', order: 2 }]);
+  await page.keyboard.press('Escape');
+
+  // Appending the backup to the same library adds a second copy after it.
+  await selectBackup(page, backup);
+  await page.getByRole('button', { name: 'Append', exact: true }).click();
+  await expect(page.locator('#confirm-modal')).toContainText('Imported 4 categories');
+  await page.click('#confirm-modal-ok');
+
+  const layout = await page.evaluate(async () => {
+    const store = await import('/src/data/store.ts');
+    return store.getLayoutItems().map((item) => item.type === 'category'
+      ? item.category.name
+      : `[${item.group.name}: ${item.group.categories.map((c) => c.name).join(', ')}]`);
+  });
+  const once = ['Work', '[Media: Video, Music]', 'Reading'];
+  expect(layout).toEqual([...once, ...once]);
+  const groups = await page.evaluate(() => JSON.parse(localStorage.getItem('speedDialTabGroups')!));
+  expect(groups.map((g: { name: string }) => g.name)).toEqual(['Media', 'Media']);
+
+  // The layout survives a reload.
+  await page.reload();
+  await page.waitForSelector('.category');
+  expect(await page.locator('.tab-group .tab').allTextContents().then((t) => t.map((s) => s.trim()))).toEqual(['Video', 'Music', 'Video', 'Music']);
 });
