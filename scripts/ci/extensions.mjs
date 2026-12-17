@@ -17,6 +17,28 @@ const systemKeys = new Set([
 const systemEnv = Object.fromEntries(Object.entries(process.env)
   .filter(([key]) => systemKeys.has(key.toUpperCase())));
 
+// Both extensions carry their own copy of the auth, bridge and save code.
+// Until they share one, any edit must land in both (#62).
+const sharedFiles = [
+  'entrypoints/background.ts', 'entrypoints/content.ts',
+  'lib/action-icon.ts', 'lib/api.ts', 'lib/auth.ts', 'lib/chromium-clerk.ts',
+  'lib/extension-auth.ts', 'lib/local-quick-save.ts', 'lib/types.ts',
+];
+const readSource = (extension, file) =>
+  readFileSync(join(root, extension, 'src', file), 'utf8').replace(/\r\n/g, '\n');
+for (const file of sharedFiles) {
+  assert.equal(readSource('newtab', file), readSource('quicksave', file),
+    `quicksave/src/${file} and newtab/src/${file} must stay identical`);
+}
+
+// A production build must never reach a local development server.
+function assertNoLocalHosts(patterns, label) {
+  for (const pattern of patterns ?? []) {
+    assert.ok(!/^(\*|https?):\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(pattern) && !pattern.startsWith('http://'),
+      `${label} must not include ${pattern}`);
+  }
+}
+
 for (const extension of ['quicksave', 'newtab']) {
   const cwd = join(root, extension);
   const overrides = readdirSync(cwd).filter(name =>
@@ -35,6 +57,9 @@ for (const extension of ['quicksave', 'newtab']) {
 
   const run = (...args) => execFileSync(process.execPath, [npm, ...args], { cwd, env, stdio: 'inherit' });
   run('ci');
+  // wxt build does not typecheck, so do it here against WXT's generated types.
+  run('exec', '--', 'wxt', 'prepare');
+  run('exec', '--', 'tsc', '--noEmit', '-p', '.');
   for (const [build, output, version] of [
     ['build', 'chrome-mv3', 3],
     ['build:firefox', 'firefox-mv2', 2],
@@ -42,6 +67,9 @@ for (const extension of ['quicksave', 'newtab']) {
     run('run', build);
     const manifest = JSON.parse(readFileSync(join(cwd, '.output', output, 'manifest.json'), 'utf8'));
     assert.equal(manifest.manifest_version, version);
+    for (const script of manifest.content_scripts ?? []) assertNoLocalHosts(script.matches, `${output} content_scripts.matches`);
+    assertNoLocalHosts(manifest.host_permissions, `${output} host_permissions`);
+    assertNoLocalHosts(manifest.permissions?.filter((permission) => permission.includes('://')), `${output} permissions`);
     if (version === 3) {
       assert.ok(manifest.permissions.includes('cookies'), 'Missing cookies permission');
       for (const key of ['VITE_CLERK_FRONTEND_API', 'VITE_CLERK_SYNC_HOST']) {

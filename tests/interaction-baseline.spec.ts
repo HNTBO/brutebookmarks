@@ -537,27 +537,17 @@ test.describe('Size controller', () => {
     const startX = box.x + box.width / 2;
     const startY = box.y + box.height / 2;
 
-    // Get initial card size from CSS variable
-    const sizeBefore = await page.evaluate(() =>
-      document.documentElement.style.getPropertyValue('--card-size')
-    );
+    // The handle reports the card size; moving it down makes cards bigger.
+    const sizeBefore = Number(await handle.getAttribute('aria-valuenow'));
 
-    // Drag handle to the right and down (bigger cards, wider page)
     await page.mouse.move(startX, startY);
     await page.mouse.down();
     await page.mouse.move(startX + 30, startY + 20, { steps: 5 });
     await page.mouse.up();
 
-    const sizeAfter = await page.evaluate(() =>
-      document.documentElement.style.getPropertyValue('--card-size')
-    );
-
-    // Size should have changed (or at least handle position moved)
-    // The exact values depend on controller dimensions, so just verify the handle moved
-    const boxAfter = await handle.boundingBox();
-    if (boxAfter) {
-      expect(boxAfter.x !== box.x || boxAfter.y !== box.y).toBeTruthy();
-    }
+    const sizeAfter = Number(await handle.getAttribute('aria-valuenow'));
+    expect(sizeAfter).toBeGreaterThan(sizeBefore);
+    expect(await page.evaluate(() => localStorage.getItem('cardSize'))).toBe(String(sizeAfter));
   });
 });
 
