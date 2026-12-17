@@ -242,8 +242,6 @@ function renderCategories(
     });
     list.appendChild(item);
   }
-  // Start on the first category so Enter saves without reaching for the mouse.
-  list.querySelector<HTMLElement>('.category-item')?.focus();
 }
 
 function escapeHtml(str: string): string {
@@ -420,6 +418,8 @@ async function showCategoryPicker(): Promise<void> {
   });
 
   showView('categories');
+  // Start on the first category so Enter saves without reaching for the mouse.
+  document.querySelector<HTMLElement>('#category-list .category-item')?.focus();
 }
 
 function showErrorWithReconnect(message: string): void {

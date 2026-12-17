@@ -434,6 +434,9 @@ function wireAvatarSignIn(): void {
     };
     el.addEventListener('click', start);
     el.addEventListener('keydown', (e) => {
+      // Only the wrapper itself: once Clerk's own button is mounted inside it
+      // (after signing in), its key presses must reach that button.
+      if (e.target !== el || getAppMode() !== 'local') return;
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
       start();
@@ -788,6 +791,18 @@ async function init(): Promise<void> {
  * Upgrade from local mode to sync mode.
  * Called from settings modal when a local user wants to sign up.
  */
+/** After signing in, the avatar wrappers stop being local sign-in buttons. */
+function unwireAvatarSignIn(): void {
+  for (const id of ['clerk-user-button', 'mobile-avatar-btn']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.removeAttribute('tabindex');
+    el.removeAttribute('role');
+    el.removeAttribute('aria-label');
+    el.style.cursor = '';
+  }
+}
+
 export async function upgradeToSync(): Promise<void> {
   setAppMode('sync');
 
@@ -797,6 +812,8 @@ export async function upgradeToSync(): Promise<void> {
     setAppMode('local');
     return;
   }
+
+  unwireAvatarSignIn();
 
   // Wire Convex
   const convexClient = initConvexClient();
