@@ -598,7 +598,7 @@ function renderMobileTabGroup(group: TabGroup, currentCardSize: number, showCard
 
     // Toggle panels immediately
     groupEl.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('tab-panel-active'));
-    groupEl.querySelector(`[data-tab-panel-id="${catId}"]`)?.classList.add('tab-panel-active');
+    groupEl.querySelector(`[data-tab-panel-id="${CSS.escape(catId)}"]`)?.classList.add('tab-panel-active');
 
     const ribbon = groupEl.querySelector('.tab-ribbon') as HTMLElement;
     if (!ribbon) { rebuildRibbon(catId); return; }
@@ -619,7 +619,7 @@ function renderMobileTabGroup(group: TabGroup, currentCardSize: number, showCard
       }
       // Swap active class immediately (no flash at rebuild)
       ribbon.querySelector('.tab-active')?.classList.remove('tab-active');
-      ribbon.querySelector(`[data-tab-category-id="${catId}"]`)?.classList.add('tab-active');
+      ribbon.querySelector(`[data-tab-category-id="${CSS.escape(catId)}"]`)?.classList.add('tab-active');
       // Slide left
       ribbon.style.transition = 'transform 0.25s ease';
       ribbon.style.transform = `translateX(${-offset}px)`;
@@ -719,7 +719,7 @@ function renderTabGroup(group: TabGroup, currentCardSize: number, showCardNames:
     setActiveTab(group.id, catId);
     updateTabsA11y(groupEl, catId);
     groupEl.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('tab-panel-active'));
-    groupEl.querySelector(`[data-tab-panel-id="${catId}"]`)?.classList.add('tab-panel-active');
+    groupEl.querySelector(`[data-tab-panel-id="${CSS.escape(catId)}"]`)?.classList.add('tab-panel-active');
   }
 
   // Wire tab clicks, keyboard activation, and pointer-based drag for reorder/ungroup

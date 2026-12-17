@@ -24,11 +24,24 @@ function normalizeHostname(hostname: string): string {
   return hostname.toLowerCase().replace(/^www\./, "");
 }
 
+/**
+ * Hosting platforms where every customer gets a subdomain. A site such as
+ * someone.github.io is not GitHub, so it must not get GitHub's brand logo
+ * (#64). For these the customer label is part of the registrable domain.
+ */
+const SHARED_HOST_SUFFIXES = [
+  "github.io", "gitlab.io", "vercel.app", "netlify.app", "pages.dev", "workers.dev",
+  "herokuapp.com", "web.app", "firebaseapp.com", "azurewebsites.net", "cloudfront.net",
+  "blogspot.com", "wordpress.com", "glitch.me", "onrender.com", "fly.dev", "surge.sh",
+];
+
 function getRegistrableDomain(hostname: string): string {
   const normalized = normalizeHostname(hostname);
   const parts = normalized.split(".").filter(Boolean);
   if (parts.length <= 2) return normalized;
-  return parts.slice(-2).join(".");
+  const lastTwo = parts.slice(-2).join(".");
+  if (SHARED_HOST_SUFFIXES.includes(lastTwo)) return parts.slice(-3).join(".");
+  return lastTwo;
 }
 
 function normalizeBrandToken(value: string): string {

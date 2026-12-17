@@ -54,7 +54,7 @@ src/
     header.ts                # 2D size controller
     categories.ts            # Category list rendering
     bookmark-card.ts         # Card render + proximity hover
-    icon-picker.ts           # Wikimedia/emoji/upload/favicon search UI (TODO: migrate to Convex actions)
+    icon-picker.ts           # Wikimedia/emoji/upload/favicon picker UI (see "Icon Picker" below)
     modals/
       bookmark-modal.ts      # Add/edit bookmark
       category-modal.ts      # Add/edit category
@@ -83,6 +83,12 @@ convex/
   tabGroups.ts               # Tab group CRUD + reorder
   preferences.ts             # User preferences get/set
   seed.ts                    # Default layout seeding for new users
+  syncMeta.ts                # Per-user change watermark (instant cache render)
+  favicons.ts                # "use node" favicon discovery actions (resolveFavicon/Bulk)
+  metadata.ts                # "use node" page-title action (Smart Name / autofill)
+  faviconCache.ts            # Shared favicon cache (internal writes, public lookup)
+  favicon_candidates.ts      # Parses <link rel=icon> candidates from page HTML
+  ssrf_guard.ts              # "use node" safeFetch: SSRF checks on every hop
 ```
 
 Schema uses normalized tables: categories and bookmarks are separate with foreign keys. `float64` ordering for drag-drop reordering.
@@ -97,9 +103,14 @@ WXT-based cross-browser extension packages (Chrome MV3, Firefox MV2). `quicksave
 - **Convex**: Clerk JWT template wired via `ConvexClient.setAuth`
 - Clerk publishable key read from `VITE_CLERK_PUBLISHABLE_KEY` env var (baked in at build time)
 
-### Icon Picker (TODO: migrate to Convex actions)
+### Icon Picker
 
-The icon picker (`src/components/icon-picker.ts`) currently calls legacy `/api/*` endpoints for Wikimedia search, favicon fetch, emoji search, and custom upload. These endpoints were part of the old Express backend and are **not functional on Vercel**. They need to be reimplemented as Convex HTTP actions.
+The icon picker (`src/components/icon-picker.ts`) works without the old Express `/api/*` endpoints:
+- **Favicon**: sync mode calls the `favicons.resolveFavicon` Convex action; local mode reads the public favicon cache and falls back to Icon Horse.
+- **Wikimedia**: the browser queries the Wikimedia Commons API directly.
+- **Emoji**: local emoji data with Twemoji SVGs from jsDelivr.
+- **Lucide**: bundled `lucide-static` catalog (`src/components/lucide-picker.ts`).
+- **Upload**: read in the browser and stored as a data URI (max 50,000 characters).
 
 ## Environment Variables
 

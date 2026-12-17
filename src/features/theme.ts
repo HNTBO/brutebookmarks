@@ -90,9 +90,16 @@ export function toggleTheme(): void {
 }
 
 /** Apply theme from Convex subscription — updates state + DOM + localStorage, no save back. */
-export function applyTheme(theme: ThemeMode, accentDark: string | null, accentLight: string | null): void {
+/** Only hex colours become --accent, as theme-init.js already requires (#65). */
+function validAccent(color: string | null): string | null {
+  return color && /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : null;
+}
+
+export function applyTheme(theme: ThemeMode, accentDarkInput: string | null, accentLightInput: string | null): void {
   currentTheme = isThemeMode(theme) ? theme : 'dark';
   localStorage.setItem('theme', currentTheme);
+  const accentDark = validAccent(accentDarkInput);
+  const accentLight = validAccent(accentLightInput);
 
   if (accentDark) {
     localStorage.setItem('accentColor_dark', accentDark);
@@ -118,7 +125,7 @@ function applyThemeToDOM(): void {
   syncThemeButtons();
 
   const storageKey = `accentColor_${resolvedTheme}`;
-  const savedAccent = localStorage.getItem(storageKey);
+  const savedAccent = validAccent(localStorage.getItem(storageKey));
   const picker = document.getElementById('accent-color-picker') as HTMLInputElement | null;
 
   if (savedAccent) {
@@ -171,6 +178,7 @@ export function updateAccentColor(color: string): void {
 }
 
 function setAccentColorForTheme(theme: ResolvedTheme, color: string): void {
+  if (!validAccent(color)) return;
   if (getAppliedResolvedTheme() === theme) {
     document.documentElement.style.setProperty('--accent', color);
     updateAccentFavicon(theme);
