@@ -25,6 +25,15 @@ function validateUrl(url: string): void {
   }
 }
 
+const INVALID_IMPORT_ITEM = 'INVALID_IMPORT_ITEM';
+
+/** A readable, unredacted import error that names the item at fault. */
+function invalidImportItem(category: string, title: string | null, reason: string): ConvexError<{ code: string; message: string }> {
+  const short = (text: string) => (text.length > 60 ? `${text.slice(0, 59)}…` : text);
+  const where = title === null ? `Category "${short(category)}"` : `Bookmark "${short(title)}" in "${short(category)}"`;
+  return new ConvexError({ code: INVALID_IMPORT_ITEM, message: `${where} can't be imported: ${reason}.` });
+}
+
 function validateIconPath(iconPath: string): void {
   if (iconPath.length > MAX_ICON_PATH_LENGTH) {
     throw new Error('Icon path exceeds maximum length');
@@ -239,13 +248,18 @@ export const importBulk = mutation({
 
     validateSyncImportCount(data);
 
-    // Validate all fields before inserting anything
+    // Validate all fields before inserting anything. Plain errors are
+    // redacted in production, so name the offending item in a ConvexError.
     for (const cat of data) {
-      if (cat.name.length > MAX_NAME_LENGTH) throw new Error('Category name too long');
+      if (cat.name.length > MAX_NAME_LENGTH) throw invalidImportItem(cat.name, null, 'the category name is too long');
       for (const bk of cat.bookmarks) {
-        if (bk.title.length > MAX_TITLE_LENGTH) throw new Error('Bookmark title too long');
-        validateUrl(bk.url);
-        if (bk.iconPath) validateIconPath(bk.iconPath);
+        try {
+          if (bk.title.length > MAX_TITLE_LENGTH) throw new Error('the title is too long');
+          validateUrl(bk.url);
+          if (bk.iconPath) validateIconPath(bk.iconPath);
+        } catch (err) {
+          throw invalidImportItem(cat.name, bk.title, err instanceof Error ? err.message : 'it is invalid');
+        }
       }
     }
 

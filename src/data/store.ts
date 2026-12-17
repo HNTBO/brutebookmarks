@@ -1,5 +1,5 @@
 import type { Bookmark, Category, TabGroup, LayoutItem, UserPreferences } from '../types';
-import { isWebUrl, WEB_URL_ERROR } from '../utils/web-url';
+import { clampText, isWebUrl, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, normalizeWebUrl, WEB_URL_ERROR } from '../utils/web-url';
 import { sameBookmarkIcon } from '../shared/bookmark-icon';
 import { getConvexClient } from './convex-client';
 import { api } from '../../convex/_generated/api';
@@ -1411,9 +1411,26 @@ function localImportId(id: string, used: Set<string>): string {
   return next;
 }
 
+/**
+ * Keep only web links and cut names and titles to the server's limits, so one
+ * unusual bookmark (an old local entry, a non-web link) can't fail a whole
+ * import or local-to-sync migration.
+ */
+function sanitizeForImport(data: Category[]): Category[] {
+  return data.map(cat => ({
+    ...cat,
+    name: clampText(cat.name, MAX_NAME_LENGTH) || 'Untitled',
+    bookmarks: cat.bookmarks.flatMap((bk) => {
+      const url = normalizeWebUrl(bk.url);
+      return url ? [{ ...bk, url, title: clampText(bk.title, MAX_TITLE_LENGTH) || url.slice(0, MAX_TITLE_LENGTH) }] : [];
+    }),
+  }));
+}
+
 async function importToSync(client: ConvexClient, data: Category[], replace: boolean): Promise<void> {
-  validateSyncImportCount(data);
-  const bulkData = data.map(cat => ({
+  const safe = sanitizeForImport(data);
+  validateSyncImportCount(safe);
+  const bulkData = safe.map(cat => ({
     name: cat.name,
     bookmarks: cat.bookmarks.map(b => ({
       title: b.title,
@@ -1436,7 +1453,7 @@ export async function importBulk(data: Category[], replace: boolean): Promise<vo
     const retained = replace ? [] : _categories;
     const categoryIds = new Set(retained.map(cat => cat.id));
     const bookmarkIds = new Set(retained.flatMap(cat => cat.bookmarks.map(bk => bk.id)));
-    const imported = data.map(cat => ({
+    const imported = sanitizeForImport(data).map(cat => ({
       ...cat,
       id: localImportId(cat.id, categoryIds),
       bookmarks: cat.bookmarks.map(bk => ({ ...bk, id: localImportId(bk.id, bookmarkIds) })),
