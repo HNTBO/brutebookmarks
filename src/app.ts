@@ -6,10 +6,10 @@ export function renderApp(): void {
   const app = document.querySelector<HTMLDivElement>('#app')!;
   app.innerHTML = `
     <!-- Welcome Gate -->
-    <div id="welcome-gate" class="welcome-gate">
+    <div id="welcome-gate" class="welcome-gate" role="dialog" aria-modal="true" aria-label="Welcome to Brute Bookmarks" aria-describedby="welcome-gate-subtitle">
       <div class="welcome-gate-content">
         <img class="welcome-gate-logo" src="${stackedLogo}" alt="Brute Bookmarks">
-        <p class="welcome-gate-subtitle">Fun. Stylish. Private.</p>
+        <p id="welcome-gate-subtitle" class="welcome-gate-subtitle">Fun. Stylish. Private.</p>
         <div class="welcome-gate-options">
           <button id="gate-local-btn" class="welcome-gate-btn gate-btn-local">
             <span class="gate-btn-label">Use Locally</span>
