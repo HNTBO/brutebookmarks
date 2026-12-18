@@ -1,5 +1,5 @@
 import type { Bookmark, Category, TabGroup, LayoutItem, UserPreferences } from '../types';
-import { isWebUrl, WEB_URL_ERROR } from '../utils/web-url';
+import { clampText, isWebUrl, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, normalizeWebUrl, WEB_URL_ERROR } from '../utils/web-url';
 import { sameBookmarkIcon } from '../shared/bookmark-icon';
 import { getConvexClient } from './convex-client';
 import { api } from '../../convex/_generated/api';
@@ -1233,12 +1233,39 @@ function rebuild(): void {
 }
 
 // --- Migration prompt ---
+/** Local bookmarks the account can't hold (not web links, or links over 2048 characters). */
+export function countUnsyncableBookmarks(data: Category[]): number {
+  return data.reduce((sum, cat) => sum + cat.bookmarks.filter((bk) => !normalizeWebUrl(bk.url)).length, 0);
+}
+
+/** Titles and category names a sync migration has to shorten. */
+export function countShortenedForSync(data: Category[]): number {
+  return data.reduce((sum, cat) => sum
+    + (cat.name.trim().length > MAX_NAME_LENGTH ? 1 : 0)
+    + cat.bookmarks.filter((bk) => normalizeWebUrl(bk.url) && bk.title.trim().length > MAX_TITLE_LENGTH).length, 0);
+}
+
+/** What can't move to the account unchanged, said before the choice (#46). */
+function migrationNote(categories: Category[]): string {
+  const left = countUnsyncableBookmarks(categories);
+  const shortened = countShortenedForSync(categories);
+  const notes: string[] = [];
+  if (left) {
+    notes.push(`${left} ${left === 1 ? 'bookmark isn\'t a web link' : 'bookmarks aren\'t web links'} (or ${left === 1 ? 'is' : 'are'} too long) and can't be synced: ${left === 1 ? 'it' : 'they'} will be removed from this browser too. Export a backup from Settings first to keep ${left === 1 ? 'it' : 'them'}.`);
+  }
+  if (shortened) {
+    notes.push(`${shortened} long ${shortened === 1 ? 'title or category name' : 'titles or category names'} will be shortened.`);
+  }
+  return notes.length ? ` ${notes.join(' ')}` : '';
+}
+
 async function promptMigration(aside: SetAsideLocalLibrary, accountEmpty: boolean): Promise<void> {
   const count = countBookmarks(aside.categories);
   const noun = count === 1 ? 'bookmark' : 'bookmarks';
-  const message = accountEmpty
+  const message = (accountEmpty
     ? `Save your ${count} local ${noun} to your account for cross-device sync?`
-    : `Your account already has bookmarks. Add your ${count} local ${noun} to it as well? If you keep them separate, they stay on this device and come back if you use it locally again.`;
+    : `Your account already has bookmarks. Add your ${count} local ${noun} to it as well? If you keep them separate, they stay on this device and come back if you use it locally again.`)
+    + migrationNote(aside.categories);
   const choice = await styledConfirm(message, 'Local bookmarks', accountEmpty ? 'Save' : 'Add to account', 'Keep separate');
   if (choice === null) return; // Dismissed: ask again next time.
   if (!choice) {
@@ -1864,10 +1891,27 @@ function localImportId(id: string, used: Set<string>): string {
   return next;
 }
 
+/**
+ * Keep only web links and cut names and titles to the server's limits, so one
+ * unusual bookmark (an old local entry, a non-web link) can't fail a whole
+ * import or local-to-sync migration.
+ */
+function sanitizeForImport(data: Category[]): Category[] {
+  return data.map(cat => ({
+    ...cat,
+    name: clampText(cat.name, MAX_NAME_LENGTH) || 'Untitled',
+    bookmarks: cat.bookmarks.flatMap((bk) => {
+      const url = normalizeWebUrl(bk.url);
+      return url ? [{ ...bk, url, title: clampText(bk.title, MAX_TITLE_LENGTH) || url.slice(0, MAX_TITLE_LENGTH) }] : [];
+    }),
+  }));
+}
+
 async function importToSync(client: ConvexClient, data: Category[], replace: boolean, tabGroups: BackupTabGroup[] = []): Promise<void> {
-  validateSyncImportCount(data);
+  const safe = sanitizeForImport(data);
+  validateSyncImportCount(safe);
   // The server keeps this order and these groups (#57).
-  const plan = planImport(data, tabGroups);
+  const plan = planImport(safe, tabGroups);
   const groupIndex = new Map(plan.groups.map((g, index) => [g.key, index]));
   const bulkData = plan.categories.map(cat => ({
     name: cat.name,
@@ -1896,7 +1940,8 @@ export async function importBulk(data: Category[], replace: boolean, tabGroups: 
     const retainedGroups = replace ? [] : _localTabGroups;
     // Keep the backup's groups and order, placed after everything already
     // here when appending (#57).
-    const plan = planImport(data, tabGroups);
+    // Only web links, with names and titles cut to size (#46).
+    const plan = planImport(sanitizeForImport(data), tabGroups);
     const { categories: ordered, groupOrders } = assignImportOrders(plan, maxTopLevelOrder(retained, retainedGroups));
     // Reserve every group id still in use, including ids that existing
     // categories point at although their group is gone: reusing one would

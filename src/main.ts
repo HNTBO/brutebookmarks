@@ -72,6 +72,16 @@ window.addEventListener('hashchange', () => {
   void handleLocalQuickSaveHash();
 });
 
+// Offline app shell (#60): production builds only, so the dev server never
+// serves stale modules. Convex and Clerk traffic is never cached (public/sw.js).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.warn('[Offline] Service worker registration failed:', err);
+    });
+  }, { once: true });
+}
+
 // "Use locally instead" brings back this device's own local library, never
 // a cached account library.
 onLocalModeChosen(() => {

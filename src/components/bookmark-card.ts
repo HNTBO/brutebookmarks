@@ -1,4 +1,5 @@
 import { dragController } from '../features/drag-drop';
+import { isWebUrl } from '../utils/web-url';
 import { getOpenBookmarksInNewTab } from '../features/preferences';
 import { LONG_PRESS_DELAY, DRAG_THRESHOLD, LONG_PRESS_CANCEL_DISTANCE, MENU_SWIPE_DISMISS } from '../utils/interaction-constants';
 
@@ -55,6 +56,8 @@ function isExternalSite(url: string): boolean {
 }
 
 export function openBookmark(url: string, options: BookmarkOpenOptions = {}): void {
+  // Only web links open; anything else stored by older versions is ignored.
+  if (!isWebUrl(url)) return;
   if (options.forceNewTab || getOpenBookmarksInNewTab()
     || (window.matchMedia('(display-mode: standalone)').matches && isExternalSite(url))) {
     window.open(url, '_blank', 'noopener,noreferrer');
