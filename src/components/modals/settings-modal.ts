@@ -1,4 +1,5 @@
-import { getCategories, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon } from '../../data/store';
+import { getCategories, getLayoutItems, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon, runBulkChanges, BulkStoppedError } from '../../data/store';
+import { makeBackup, type BackupTabGroup } from '../../utils/library-backup';
 import { errorMessage } from '../../utils/announce';
 import { getConvexClient } from '../../data/convex-client';
 import { api } from '../../../convex/_generated/api';
@@ -16,7 +17,7 @@ import { cachedFavicons, discoveredIcon, loadFavicon, localFavicon } from '../..
 import type { Bookmark, Category } from '../../types';
 import { getAppMode } from '../../data/local-storage';
 import { getFoundingMemberStats } from '../../data/founding-stats';
-import { pushUndo, runInUndoGroup } from '../../features/undo';
+import { pushUndo } from '../../features/undo';
 import { isImportCapacityError } from '../../shared/import-capacity';
 
 let settingsBusy = false;
@@ -93,8 +94,8 @@ function getDesktopHelpContent(): string {
       <h3>Bookmarks</h3>
       <ul>
         <li><strong>Add</strong> — Click the + card at the end of any category</li>
-        <li><strong>Edit</strong> — Hover near the top-left corner of a card (pen icon)</li>
-        <li><strong>Delete</strong> — Hover near the top-right corner (× icon)</li>
+        <li><strong>Edit</strong> — Hover a card and click its pen button</li>
+        <li><strong>Delete</strong> — Hold Ctrl (⌘ on Mac) and click the same button, which turns into ×</li>
         <li><strong>Open</strong> — Click a card to open the bookmark</li>
         <li><strong>Reorder</strong> — Drag and drop cards within or between categories</li>
         <li><strong>Move</strong> — Use the Category dropdown in the edit modal</li>
@@ -195,7 +196,8 @@ function populateHelpModal(): void {
 }
 
 function exportData(): void {
-  const dataStr = JSON.stringify(getCategories(), null, 2);
+  // Version 2 keeps tab groups; imports still accept the older bare array (#57).
+  const dataStr = JSON.stringify(makeBackup(getLayoutItems()), null, 2);
   const dataBlob = new Blob([dataStr], { type: 'application/json' });
   const url = URL.createObjectURL(dataBlob);
   const link = document.createElement('a');
@@ -234,12 +236,15 @@ function importFromFile(): void {
       reader.onerror = () => { void styledAlert('Could not read the selected file.', 'Import'); };
       reader.onload = async (event) => {
         let importedData: Category[];
+        let importedGroups: BackupTabGroup[] = [];
         try {
           const content = event.target!.result as string;
           const format = detectFormat(content);
 
           if (format === 'json' || format === 'netscape-html') {
-            const { categories, oversizedImages } = format === 'json' ? parseJSON(content) : parseNetscapeHTML(content);
+            const parsed = format === 'json' ? parseJSON(content) : { tabGroups: [], ...parseNetscapeHTML(content) };
+            const { categories, oversizedImages } = parsed;
+            importedGroups = parsed.tabGroups;
             if (oversizedImages > 0) {
               const images = oversizedImages === 1 ? 'image' : 'images';
               const skip = await styledConfirm(
@@ -257,7 +262,7 @@ function importFromFile(): void {
           await styledAlert(error instanceof Error ? error.message : 'Invalid file format.', 'Import');
           return;
         }
-        await executeImport(importedData);
+        await executeImport(importedData, importedGroups);
       };
       reader.readAsText(file);
     }
@@ -292,7 +297,10 @@ async function importFromBrowser(): Promise<void> {
   }
 }
 
-async function executeImport(importedData: Category[]): Promise<void> {
+/** Matches MAX_BULK_DOMAINS in convex/favicons.ts. */
+const BULK_FAVICON_DOMAINS = 200;
+
+async function executeImport(importedData: Category[], tabGroups: BackupTabGroup[] = []): Promise<void> {
   if (importedData.length === 0) {
     await styledAlert('No bookmarks found.', 'Import');
     return;
@@ -311,7 +319,7 @@ async function executeImport(importedData: Category[]): Promise<void> {
   }
 
   try {
-    await importBulk(importedData, replace);
+    await importBulk(importedData, replace, tabGroups);
   } catch (error) {
     const reason = importFailureMessage(error);
     const embeddedCount = importedData.reduce((sum, cat) => sum + cat.bookmarks.filter(b => b.iconPath?.startsWith('data:')).length, 0);
@@ -329,7 +337,7 @@ async function executeImport(importedData: Category[]): Promise<void> {
       bookmarks: cat.bookmarks.map(b => b.iconPath?.startsWith('data:') ? { ...b, iconPath: null, importedFavicon: undefined } : b),
     }));
     try {
-      await importBulk(withoutImages, replace);
+      await importBulk(withoutImages, replace, tabGroups);
     } catch (retryError) {
       await styledAlert(`Retry failed. ${importFailureMessage(retryError)}`, 'Import');
       return;
@@ -386,14 +394,18 @@ async function fetchAllFavicons(): Promise<void> {
     const domains = [...uniqueDomains];
     const candidates = new Map<string, string>();
     if (synced) {
-      btn.textContent = `Finding best favicons... (${domains.length} domains)`;
-      const results = await getConvexClient()!.action(api.favicons.resolveFaviconBulk, {
-        bookmarks: allBookmarks.map(b => ({ bookmarkId: b.id, url: b.url })),
-        forceRefresh: true,
-      });
-      for (const result of results) {
-        const icon = discoveredIcon(result);
-        if (icon) candidates.set(result.bookmarkId, icon);
+      // The server resolves at most BULK_FAVICON_DOMAINS domains per call.
+      for (let start = 0; start < domains.length; start += BULK_FAVICON_DOMAINS) {
+        const batch = new Set(domains.slice(start, start + BULK_FAVICON_DOMAINS));
+        btn.textContent = `Finding best favicons... (${Math.min(start + batch.size, domains.length)} / ${domains.length} domains)`;
+        const results = await getConvexClient()!.action(api.favicons.resolveFaviconBulk, {
+          bookmarks: allBookmarks.filter(b => batch.has(new URL(b.url).hostname)).map(b => ({ bookmarkId: b.id, url: b.url })),
+          forceRefresh: true,
+        });
+        for (const result of results) {
+          const icon = discoveredIcon(result);
+          if (icon) candidates.set(result.bookmarkId, icon);
+        }
       }
     } else {
       btn.textContent = 'Checking favicon cache...';
@@ -421,8 +433,8 @@ async function fetchAllFavicons(): Promise<void> {
       }
     }
     await Promise.all(Array.from({ length: Math.min(6, urls.size) }, validateImages));
-    // One undo step for the whole run, not one per bookmark (#52).
-    await runInUndoGroup(async () => {
+    // One save, one re-render and one undo step for the whole run (#59).
+    const result = await runBulk(async () => {
       for (const [index, bk] of allBookmarks.entries()) {
         if (isConvexMode() !== synced) break;
         const icon = candidates.get(bk.id);
@@ -438,7 +450,9 @@ async function fetchAllFavicons(): Promise<void> {
     settingsBusy = false;
     btn.textContent = 'Fetch Favicons';
     closeSettingsModal();
-    await styledAlert(`Updated favicons for ${updated} bookmark${updated !== 1 ? 's' : ''}.`, 'Favicons');
+    await styledAlert(typeof result === 'string'
+      ? result
+      : bulkSummary(`Updated favicons for ${updated - result} bookmark${updated - result !== 1 ? 's' : ''}.`, result), 'Favicons');
   } catch (e) {
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';
@@ -484,6 +498,23 @@ function computeSmartName(title: string): string {
   return kept.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
+/** Add how many edits were left out because another tab changed those bookmarks. */
+/** Run a bulk change: the number of edits left out, or why it stopped. */
+async function runBulk(fn: () => Promise<void>): Promise<number | string> {
+  try {
+    return await runBulkChanges(fn);
+  } catch (err) {
+    if (err instanceof BulkStoppedError) return err.message;
+    throw err;
+  }
+}
+
+function bulkSummary(done: string, skipped: number): string {
+  if (skipped === 0) return done;
+  const them = skipped === 1 ? '1 bookmark' : `${skipped} bookmarks`;
+  return `${done} ${them} changed in another tab meanwhile, so ${skipped === 1 ? 'it was' : 'they were'} left as saved there.`;
+}
+
 async function smartNameAll(): Promise<void> {
   const btn = document.getElementById('smart-name-btn') as HTMLButtonElement;
   const modalContent = document.querySelector('#settings-modal .modal-content') as HTMLElement;
@@ -496,8 +527,8 @@ async function smartNameAll(): Promise<void> {
     const categories = getCategories();
     let updated = 0;
 
-    // One undo step for the whole run, not one per bookmark (#52).
-    await runInUndoGroup(async () => {
+    // One save, one re-render and one undo step for the whole run (#59).
+    const result = await runBulk(async () => {
       for (const cat of categories) {
         for (const bk of cat.bookmarks) {
           const smart = computeSmartName(bk.title);
@@ -514,7 +545,9 @@ async function smartNameAll(): Promise<void> {
     settingsBusy = false;
     btn.textContent = 'Smart Name';
     closeSettingsModal();
-    await styledAlert(`Renamed ${updated} bookmark${updated !== 1 ? 's' : ''}.`, 'Smart Name');
+    await styledAlert(typeof result === 'string'
+      ? result
+      : bulkSummary(`Renamed ${updated - result} bookmark${updated - result !== 1 ? 's' : ''}.`, result), 'Smart Name');
   } catch (e) {
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';
@@ -541,7 +574,9 @@ async function eraseData(): Promise<void> {
 function syncColumnPicker(): void {
   const cols = getMobileColumns();
   document.querySelectorAll('.column-picker-btn').forEach((btn) => {
-    btn.classList.toggle('active', (btn as HTMLElement).dataset.columns === String(cols));
+    const active = (btn as HTMLElement).dataset.columns === String(cols);
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
 }
 

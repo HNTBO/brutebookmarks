@@ -5,6 +5,8 @@ interface UndoEntry {
 
 interface UndoGroup {
   entries: UndoEntry[];
+  /** Runs the whole replay inside a wrapper, such as one batched save. */
+  wrap?: (run: () => Promise<void>) => Promise<void>;
 }
 
 type StackItem = UndoEntry | UndoGroup;
@@ -14,7 +16,9 @@ const redoStack: StackItem[] = [];
 const MAX_STACK = 50;
 
 let _isUndoing = false;
+let _forgetReplay = false;
 let _groupEntries: UndoEntry[] | null = null;
+let _groupWrap: UndoGroup['wrap'];
 let _afterUndoRedo: (() => void) | null = null;
 
 export function pushUndo(entry: UndoEntry): void {
@@ -28,18 +32,35 @@ export function pushUndo(entry: UndoEntry): void {
   redoStack.length = 0;
 }
 
-export function beginGroup(): void {
+export function beginGroup(wrap?: UndoGroup['wrap']): void {
   _groupEntries = [];
+  _groupWrap = wrap;
 }
 
 export function endGroup(): void {
   if (!_groupEntries) return;
   if (_groupEntries.length > 0) {
-    undoStack.push({ entries: _groupEntries });
+    undoStack.push(_groupWrap ? { entries: _groupEntries, wrap: _groupWrap } : { entries: _groupEntries });
     if (undoStack.length > MAX_STACK) undoStack.shift();
     redoStack.length = 0;
   }
   _groupEntries = null;
+  _groupWrap = undefined;
+}
+
+/**
+ * Called during an undo or redo whose replay could not apply every change
+ * (another tab changed some bookmarks). The step is then dropped instead of
+ * moving to the other stack, and redo history is cleared, so it can never be
+ * replayed over the other tab's work.
+ */
+export function forgetCurrentReplay(): void {
+  if (_isUndoing) _forgetReplay = true;
+}
+
+/** Forget the entries collected so far in the open group (its changes were dropped). */
+export function discardGroupEntries(): void {
+  if (_groupEntries) _groupEntries.length = 0;
 }
 
 export function isUndoing(): boolean {
@@ -52,9 +73,12 @@ export function isUndoing(): boolean {
  * Safe against exceptions (endGroup is always called via finally).
  * Nested calls are flattened — inner runInUndoGroup adds to the outer group.
  */
-export async function runInUndoGroup(fn: () => Promise<void> | void): Promise<void> {
+export async function runInUndoGroup(
+  fn: () => Promise<void> | void,
+  wrap?: UndoGroup['wrap'],
+): Promise<void> {
   const isNested = _groupEntries !== null;
-  if (!isNested) beginGroup();
+  if (!isNested) beginGroup(wrap);
   try {
     await fn();
   } finally {
@@ -73,14 +97,17 @@ async function executeItem(item: StackItem, direction: 'undo' | 'redo'): Promise
     const items = direction === 'undo' ? [...item.entries].reverse() : item.entries;
     let failed = 0;
     let firstError: unknown;
-    for (const entry of items) {
-      try {
-        await (direction === 'undo' ? entry.undo() : entry.redo());
-      } catch (err) {
-        failed++;
-        firstError ??= err;
+    const run = async () => {
+      for (const entry of items) {
+        try {
+          await (direction === 'undo' ? entry.undo() : entry.redo());
+        } catch (err) {
+          failed++;
+          firstError ??= err;
+        }
       }
-    }
+    };
+    await (item.wrap ? item.wrap(run) : run());
     if (failed) {
       const reason = firstError instanceof Error ? firstError.message : String(firstError);
       throw new Error(`${failed} of ${items.length} changes could not be ${direction === 'undo' ? 'undone' : 'redone'} (${reason})`);
@@ -109,9 +136,11 @@ async function step(from: StackItem[], to: StackItem[], direction: 'undo' | 'red
   if (!item) return false;
   const generation = _generation;
   _isUndoing = true;
+  _forgetReplay = false;
   try {
     await executeItem(item, direction);
-    if (generation === _generation) to.push(item);
+    if (_forgetReplay) redoStack.length = 0;
+    else if (generation === _generation) to.push(item);
   } catch (err) {
     // The entry refers to something that no longer exists (deleted on
     // another device, say). Drop it so the rest of the history still works.
@@ -133,7 +162,12 @@ export function redo(): Promise<boolean> {
   return enqueue(() => step(redoStack, undoStack, 'redo'));
 }
 
-/** Forget all history (after erasing everything, nothing can be undone). */
+/**
+ * Forget all undo and redo steps: after erasing everything, and when the
+ * library changes hands (sign-out, account switch, moving to or from local
+ * mode), where replaying an older step could bring one owner's bookmarks
+ * into the other's library.
+ */
 export function clearUndoHistory(): void {
   _generation++;
   undoStack.length = 0;

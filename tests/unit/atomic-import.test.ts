@@ -34,7 +34,8 @@ it('imports a local backup without IDs and keeps valid IDs and appended records 
   const [created, kept] = store.getCategories();
   expect(created.id).toBeTruthy();
   expect(created.bookmarks[0].id).toBeTruthy();
-  expect(kept).toEqual(backup[0]);
+  // Imported categories get their place in the layout (#57).
+  expect(kept).toEqual({ ...backup[0], order: 2 });
   expect(setItem).toHaveBeenCalledTimes(1);
   await store.importBulk(backup, false);
   const appended = store.getCategories()[2];
@@ -61,8 +62,9 @@ it('leaves local state untouched on quota failure and treats later cache cleanup
   try {
     await store.importBulk(backup, true);
     expect(warn).toHaveBeenCalledOnce();
-    expect(store.getCategories()).toEqual(backup);
-    expect(JSON.parse(storage.get('speedDialData')!)).toEqual(backup);
+    const ordered = [{ ...backup[0], order: 1 }];
+    expect(store.getCategories()).toEqual(ordered);
+    expect(JSON.parse(storage.get('speedDialData')!)).toEqual(ordered);
   } finally {
     warn.mockRestore();
   }

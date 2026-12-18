@@ -1,6 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 
-const fontStyles = 'https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Outfit:wght@100;300;400;500;600;700&display=swap';
+const fontStyles = 'https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap';
 const clerkPreload = 'https://cdn.jsdelivr.net/npm/@clerk/clerk-js@5.122.1/dist/clerk.browser.js';
 const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#357"/></svg>';
 
