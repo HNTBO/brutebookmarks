@@ -1,4 +1,5 @@
 import './styles/main.css';
+import { announce, errorMessage } from './utils/announce';
 import { renderApp } from './app';
 import { initializeData, setRenderCallback, setPreferencesCallback, setPreferencesCollector, activateConvex, getSnapshotCacheMeta, hasConvexHydrated, setSyncWatermark, getCategories, getLayoutItems, flushDeferredLocalPersistence, createBookmark as createStoreBookmark, isConvexMode } from './data/store';
 import { applyBookmarkLetterKey, clearBookmarkInitialFilter, getBookmarkInitialFilter, navigateTabbedCategory, renderCategories, renderStartupShell } from './components/categories';
@@ -80,6 +81,16 @@ window.addEventListener('storage', (event) => {
   if (event.key !== null && !LOCAL_LIBRARY_STORAGE_KEYS.includes(event.key)) return;
   reloadLocalLibraryFromStorage();
 });
+
+// Offline app shell (#60): production builds only, so the dev server never
+// serves stale modules. Convex and Clerk traffic is never cached (public/sw.js).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.warn('[Offline] Service worker registration failed:', err);
+    });
+  }, { once: true });
+}
 
 // "Use locally instead" brings back this device's own local library, never
 // a cached account library.
@@ -249,6 +260,18 @@ document.getElementById('categories-container')!.addEventListener('keydown', (e)
   openAddBookmarkModal(addCard.dataset.categoryId!);
 });
 
+/** Undo or redo with feedback: announced for screen readers, failures shown. */
+function runHistoryStep(direction: 'undo' | 'redo'): void {
+  const label = direction === 'undo' ? 'Undo' : 'Redo';
+  void (direction === 'undo' ? undo() : redo()).then((done) => {
+    announce(done ? (direction === 'undo' ? 'Undone' : 'Redone') : `Nothing to ${direction}`);
+  }, (err) => {
+    console.error(`[${label}] failed:`, err);
+    announce(`${label} failed`);
+    void styledAlert(`Couldn't ${direction} that change (${errorMessage(err)}). It was removed from the history, so the next ${label} goes further back.`, label);
+  });
+}
+
 function syncControlAddMode(active: boolean): void {
   document.body.classList.toggle('control-add-mode', active);
   document.querySelectorAll<HTMLElement>('.tab-group-action-btn').forEach((button) => {
@@ -282,12 +305,12 @@ document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       if (e.key === 'z' && !e.shiftKey) {
         e.preventDefault();
-        undo();
+        runHistoryStep('undo');
         return;
       }
       if ((e.key === 'z' && e.shiftKey) || (e.key === 'y' && !e.shiftKey)) {
         e.preventDefault();
-        redo();
+        runHistoryStep('redo');
         return;
       }
     }

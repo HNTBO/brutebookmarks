@@ -1,9 +1,8 @@
 import type { Bookmark, Category } from '../types';
+import { clampText, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, MAX_URL_LENGTH, normalizeWebUrl, type ImportAdjustments } from './web-url';
 import type { BackupTabGroup } from './library-backup';
 
 type Format = 'netscape-html' | 'json' | 'unknown';
-
-const MAX_URL_LENGTH = 2048;
 const MAX_ICON_LENGTH = 50_000; // Convex bookmark iconPath limit, including the data URI header.
 const EMBEDDED_ICON_HEADER = /^data:image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|svg\+xml)(?:;charset=utf-8)?(;base64)?,/i;
 
@@ -38,16 +37,20 @@ export function detectFormat(content: string): Format {
  * Parse Netscape HTML bookmark export format.
  * Used by Chrome, Firefox, Safari, Edge ("Export bookmarks" feature).
  */
-export function parseNetscapeHTML(html: string): { categories: Category[]; oversizedImages: number } {
+export function parseNetscapeHTML(html: string): { categories: Category[]; oversizedImages: number } & ImportAdjustments {
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
   let oversizedImages = 0;
+  let skipped = 0;
+  let truncated = 0;
 
   const categories: Category[] = [];
   const orphanBookmarks: Bookmark[] = [];
 
-  function isSkippableUrl(href: string): boolean {
-    return /^(javascript:|chrome:|about:|edge:|file:|place:)/i.test(href);
+  function limit(value: string, max: number): string {
+    const clamped = clampText(value, max);
+    if (clamped.length < value.trim().length) truncated++;
+    return clamped;
   }
 
   function processFolder(dl: Element, folderName: string | null): void {
@@ -77,16 +80,19 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
 
       const anchor = dt.querySelector(':scope > A');
       if (anchor) {
-        const href = anchor.getAttribute('HREF') || anchor.getAttribute('href') || '';
-        if (!href || href.length > MAX_URL_LENGTH || isSkippableUrl(href)) continue;
+        const href = normalizeWebUrl(anchor.getAttribute('HREF') || anchor.getAttribute('href') || '');
+        if (!href) {
+          skipped++;
+          continue;
+        }
 
-        const title = anchor.textContent?.trim() || '';
+        const title = limit(anchor.textContent?.trim() || '', MAX_TITLE_LENGTH);
         const rawIcon = anchor.getAttribute('ICON');
         if (rawIcon && rawIcon.length > MAX_ICON_LENGTH && EMBEDDED_ICON_HEADER.test(rawIcon)) oversizedImages++;
         const iconPath = embeddedIcon(rawIcon);
         const bookmark: Bookmark = {
           id: 'b' + Date.now() + Math.random().toString(36).slice(2, 6),
-          title: title || href,
+          title: title || limit(href, MAX_TITLE_LENGTH),
           url: href,
           iconPath,
           ...(iconPath && { importedFavicon: true }),
@@ -129,7 +135,9 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
       'other bookmarks': 'Other Bookmarks',
       'other favourites': 'Other Favorites',
     };
-    return map[name.toLowerCase()] || name;
+    // Own keys only: a folder named "constructor" must not hit Object.prototype.
+    const key = name.toLowerCase();
+    return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : name;
   }
 
   // Find the root <DL> — usually the first one
@@ -143,12 +151,17 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
     addCategory('Imported', orphanBookmarks);
   }
 
-  return { categories, oversizedImages };
+  // Cut names only now, so folders that share a long prefix stay apart.
+  for (const category of categories) category.name = limit(category.name, MAX_NAME_LENGTH);
+
+  return { categories, oversizedImages, skipped, truncated };
 }
 
 /**
  * Parse JSON bookmark export (Brute Bookmarks native format).
- * Validates the structure matches Category[], enforces URL schemes and field lengths.
+ * Validates the structure matches Category[]. Links that aren't http(s) or
+ * are too long are skipped (counted, not fatal), and over-long names and
+ * titles are cut to the server's limits.
  */
 /** Tab groups from a version 2 backup; malformed entries are left out. */
 function parseTabGroups(value: unknown): BackupTabGroup[] {
@@ -157,12 +170,14 @@ function parseTabGroups(value: unknown): BackupTabGroup[] {
     .filter((g): g is BackupTabGroup =>
       !!g && typeof g.id === 'string' && typeof g.name === 'string' &&
       typeof g.order === 'number' && Number.isFinite(g.order))
-    .map((g) => ({ id: g.id, name: g.name.slice(0, 200), order: g.order }));
+    .map((g) => ({ id: g.id, name: g.name.slice(0, MAX_NAME_LENGTH), order: g.order }));
 }
 
-export function parseJSON(content: string): { categories: Category[]; tabGroups: BackupTabGroup[]; oversizedImages: number } {
+export function parseJSON(content: string): { categories: Category[]; tabGroups: BackupTabGroup[]; oversizedImages: number } & ImportAdjustments {
   const parsed = JSON.parse(content);
   let oversizedImages = 0;
+  let skipped = 0;
+  let truncated = 0;
 
   // A version 2 backup wraps the categories with their tab groups (#57);
   // older backups are the bare array.
@@ -179,19 +194,29 @@ export function parseJSON(content: string): { categories: Category[]; tabGroups:
     if (typeof cat.name !== 'string' || !Array.isArray(cat.bookmarks)) {
       throw new Error('Invalid category structure');
     }
-    if (cat.name.length > 200) cat.name = cat.name.slice(0, 200);
+    if (cat.name.length > MAX_NAME_LENGTH) {
+      cat.name = cat.name.slice(0, MAX_NAME_LENGTH);
+      truncated++;
+    }
 
     for (const b of cat.bookmarks) {
       if (typeof b.title !== 'string' || typeof b.url !== 'string') {
         throw new Error('Invalid bookmark structure');
       }
-      if (!/^https?:\/\//i.test(b.url)) {
-        throw new Error(`Invalid URL scheme in bookmark "${b.title.slice(0, 50)}" — only http and https are allowed`);
+    }
+    const kept = [];
+    for (const b of cat.bookmarks) {
+      const url = normalizeWebUrl(b.url);
+      if (!url) {
+        skipped++;
+        continue;
       }
-      if (b.url.length > MAX_URL_LENGTH) {
-        throw new Error('Bookmark URL exceeds maximum length');
+      b.url = url;
+      kept.push(b);
+      if (b.title.length > MAX_TITLE_LENGTH) {
+        b.title = b.title.slice(0, MAX_TITLE_LENGTH);
+        truncated++;
       }
-      if (b.title.length > 500) b.title = b.title.slice(0, 500);
       if (b.iconPath !== undefined && b.iconPath !== null) {
         if (typeof b.iconPath !== 'string') {
           b.iconPath = null;
@@ -204,6 +229,7 @@ export function parseJSON(content: string): { categories: Category[]; tabGroups:
       }
       if (b.importedFavicon !== true || !b.iconPath?.startsWith('data:')) delete b.importedFavicon;
     }
+    cat.bookmarks = kept;
   }
 
   for (const cat of data) {
@@ -211,5 +237,5 @@ export function parseJSON(content: string): { categories: Category[]; tabGroups:
     if (cat.order !== undefined && (typeof cat.order !== 'number' || !Number.isFinite(cat.order))) delete cat.order;
   }
 
-  return { categories: data as Category[], tabGroups, oversizedImages };
+  return { categories: data as Category[], tabGroups, oversizedImages, skipped, truncated };
 }

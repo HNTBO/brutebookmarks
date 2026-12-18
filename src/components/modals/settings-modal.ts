@@ -1,5 +1,7 @@
 import { getCategories, getLayoutItems, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon, runBulkChanges, BulkStoppedError } from '../../data/store';
+import { ConvexError } from 'convex/values';
 import { makeBackup, type BackupTabGroup } from '../../utils/library-backup';
+import { errorMessage } from '../../utils/announce';
 import { getConvexClient } from '../../data/convex-client';
 import { api } from '../../../convex/_generated/api';
 import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
@@ -12,6 +14,7 @@ import { styledConfirm, styledAlert } from './confirm-modal';
 import { detectFormat, parseNetscapeHTML, parseJSON } from '../../utils/bookmark-parsers';
 import { isExtensionInstalled, requestBrowserBookmarks } from '../../utils/extension-bridge';
 import { convertBrowserBookmarks } from '../../utils/browser-bookmark-converter';
+import type { ImportAdjustments } from '../../utils/web-url';
 import { cachedFavicons, discoveredIcon, loadFavicon, localFavicon } from '../../data/favicon-lookup';
 import type { Bookmark, Category } from '../../types';
 import { getAppMode } from '../../data/local-storage';
@@ -235,14 +238,16 @@ function importFromFile(): void {
       reader.onerror = () => { void styledAlert('Could not read the selected file.', 'Import'); };
       reader.onload = async (event) => {
         let importedData: Category[];
+        let adjustments: ImportAdjustments = { skipped: 0, truncated: 0 };
         let importedGroups: BackupTabGroup[] = [];
         try {
           const content = event.target!.result as string;
           const format = detectFormat(content);
 
           if (format === 'json' || format === 'netscape-html') {
-            const parsed = format === 'json' ? parseJSON(content) : { tabGroups: [], ...parseNetscapeHTML(content) };
-            const { categories, oversizedImages } = parsed;
+            const parsed = format === 'json' ? parseJSON(content) : { tabGroups: [] as BackupTabGroup[], ...parseNetscapeHTML(content) };
+            const { categories, oversizedImages, skipped, truncated } = parsed;
+            adjustments = { skipped, truncated };
             importedGroups = parsed.tabGroups;
             if (oversizedImages > 0) {
               const images = oversizedImages === 1 ? 'image' : 'images';
@@ -261,7 +266,7 @@ function importFromFile(): void {
           await styledAlert(error instanceof Error ? error.message : 'Invalid file format.', 'Import');
           return;
         }
-        await executeImport(importedData, importedGroups);
+        await executeImport(importedData, adjustments, importedGroups);
       };
       reader.readAsText(file);
     }
@@ -280,14 +285,14 @@ async function importFromBrowser(): Promise<void> {
 
   try {
     const tree = await requestBrowserBookmarks();
-    const importedData = convertBrowserBookmarks(tree);
+    const { categories: importedData, skipped, truncated } = convertBrowserBookmarks(tree);
 
     if (importedData.length === 0) {
-      await styledAlert('No bookmarks found in your browser.', 'Import');
+      await styledAlert(['No bookmarks found in your browser.', adjustmentNote({ skipped, truncated })].filter(Boolean).join(' '), 'Import');
       return;
     }
 
-    await executeImport(importedData);
+    await executeImport(importedData, { skipped, truncated });
   } catch (err) {
     await styledAlert(
       err instanceof Error ? err.message : 'Failed to read browser bookmarks.',
@@ -296,12 +301,27 @@ async function importFromBrowser(): Promise<void> {
   }
 }
 
+/** Sentence describing links an import skipped or shortened, or ''. */
+function adjustmentNote({ skipped, truncated }: ImportAdjustments): string {
+  const notes: string[] = [];
+  if (skipped) notes.push(`Skipped ${skipped} ${skipped === 1 ? 'link that isn\'t a web page (or is too long)' : 'links that aren\'t web pages (or are too long)'}.`);
+  if (truncated) notes.push(`Shortened ${truncated} long ${truncated === 1 ? 'title or folder name' : 'titles or folder names'}.`);
+  return notes.join(' ');
+}
+
 /** Matches MAX_BULK_DOMAINS in convex/favicons.ts. */
 const BULK_FAVICON_DOMAINS = 200;
 
-async function executeImport(importedData: Category[], tabGroups: BackupTabGroup[] = []): Promise<void> {
-  if (importedData.length === 0) {
-    await styledAlert('No bookmarks found.', 'Import');
+async function executeImport(
+  importedData: Category[],
+  adjustments: ImportAdjustments = { skipped: 0, truncated: 0 },
+  tabGroups: BackupTabGroup[] = [],
+): Promise<void> {
+  // Never offer Replace when nothing usable survived: an empty import would
+  // only wipe the library.
+  const incomingBookmarks = importedData.reduce((sum, cat) => sum + cat.bookmarks.length, 0);
+  if (importedData.length === 0 || (incomingBookmarks === 0 && adjustments.skipped > 0)) {
+    await styledAlert(['No bookmarks to import.', adjustmentNote(adjustments)].filter(Boolean).join(' '), 'Import');
     return;
   }
 
@@ -346,7 +366,7 @@ async function executeImport(importedData: Category[], tabGroups: BackupTabGroup
 
   const totalBookmarks = importedData.reduce((sum, cat) => sum + cat.bookmarks.length, 0);
   await styledAlert(
-    `Imported ${importedData.length} ${importedData.length === 1 ? 'category' : 'categories'} with ${totalBookmarks} ${totalBookmarks === 1 ? 'bookmark' : 'bookmarks'}.`,
+    [`Imported ${importedData.length} ${importedData.length === 1 ? 'category' : 'categories'} with ${totalBookmarks} ${totalBookmarks === 1 ? 'bookmark' : 'bookmarks'}.`, adjustmentNote(adjustments)].filter(Boolean).join(' '),
     'Import',
   );
 }
@@ -354,6 +374,11 @@ async function executeImport(importedData: Category[], tabGroups: BackupTabGroup
 function importFailureMessage(error: unknown): string {
   if (isImportCapacityError(error)) {
     return isConvexMode() ? 'The import exceeds the sync storage limit.' : 'This browser has insufficient storage for the import.';
+  }
+  // The server names a bookmark it refused (convex/bookmarks.ts importBulk).
+  if (error instanceof ConvexError && typeof error.data === 'object' && error.data !== null
+    && typeof (error.data as { message?: unknown }).message === 'string') {
+    return (error.data as { message: string }).message;
   }
   return error instanceof Error ? error.message : 'Could not save the import.';
 }
@@ -457,7 +482,9 @@ async function fetchAllFavicons(): Promise<void> {
     modalContent.style.opacity = '';
     settingsBusy = false;
     btn.textContent = 'Fetch Favicons';
-    throw e;
+    // Changes made before the failure stay (one undo step reverts them).
+    console.error('[Favicons] Fetch failed:', e);
+    await styledAlert(`Fetching favicons stopped: ${errorMessage(e)}. Icons already updated are kept; Ctrl+Z reverts them.`, 'Favicons');
   }
 }
 
@@ -550,14 +577,20 @@ async function smartNameAll(): Promise<void> {
     modalContent.style.opacity = '';
     settingsBusy = false;
     btn.textContent = 'Smart Name';
-    throw e;
+    console.error('[Smart Name] failed:', e);
+    await styledAlert(`Smart Name stopped: ${errorMessage(e)}. Names already changed are kept; Ctrl+Z reverts them.`, 'Smart Name');
   }
 }
 
 async function eraseData(): Promise<void> {
   closeSettingsModal();
   if (await styledConfirm('This will permanently erase all your bookmarks.', 'Erase')) {
-    await eraseAllData();
+    try {
+      await eraseAllData();
+    } catch (err) {
+      await styledAlert(`Couldn't erase your bookmarks: ${errorMessage(err)}`, 'Erase');
+      return;
+    }
     await styledAlert('All bookmarks erased.', 'Erase');
   }
 }

@@ -87,14 +87,25 @@ describe('parseJSON', () => {
     expect(() => parseJSON(input)).toThrow('Invalid bookmark structure');
   });
 
-  it('rejects javascript: URLs', () => {
+  it('skips non-web links instead of failing the whole import, and counts them', () => {
     const input = JSON.stringify([
       {
         name: 'Cat',
-        bookmarks: [{ title: 'XSS', url: 'javascript:alert(1)' }],
+        bookmarks: [
+          { title: 'XSS', url: 'javascript:alert(1)' },
+          { title: 'Spaced', url: ' javascript:alert(1)' },
+          { title: 'Tabbed', url: 'java\tscript:alert(1)' },
+          { title: 'Data', url: 'data:text/html,hi' },
+          { title: 'Mail', url: 'mailto:a@b.example' },
+          { title: 'Extension', url: 'chrome-extension://abc/page.html' },
+          { title: 'FTP', url: 'ftp://example.com/' },
+          { title: 'Web', url: '  https://example.com/ok  ' },
+        ],
       },
     ]);
-    expect(() => parseJSON(input)).toThrow('Invalid URL scheme');
+    const result = parseJSON(input);
+    expect(result.categories[0].bookmarks.map((b) => b.url)).toEqual(['https://example.com/ok']);
+    expect(result.skipped).toBe(7);
   });
 
   it('truncates category name longer than 200 characters', () => {
@@ -107,8 +118,9 @@ describe('parseJSON', () => {
         ],
       },
     ]);
-    const result = parseJSON(input).categories;
-    expect(result[0].name).toHaveLength(200);
+    const result = parseJSON(input);
+    expect(result.categories[0].name).toHaveLength(200);
+    expect(result.truncated).toBe(1);
   });
 
   it('truncates bookmark title longer than 500 characters', () => {
@@ -125,7 +137,7 @@ describe('parseJSON', () => {
     expect(result[0].bookmarks[0].title).toHaveLength(500);
   });
 
-  it('throws when bookmark URL exceeds 2048 characters', () => {
+  it('skips a bookmark whose URL exceeds 2048 characters', () => {
     const longUrl = 'https://example.com/' + 'x'.repeat(2048);
     const input = JSON.stringify([
       {
@@ -133,7 +145,9 @@ describe('parseJSON', () => {
         bookmarks: [{ title: 'Test', url: longUrl, iconPath: null }],
       },
     ]);
-    expect(() => parseJSON(input)).toThrow('Bookmark URL exceeds maximum length');
+    const result = parseJSON(input);
+    expect(result.categories[0].bookmarks).toEqual([]);
+    expect(result.skipped).toBe(1);
   });
 
   it('nullifies iconPath when it is not a string', () => {

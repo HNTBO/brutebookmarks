@@ -1,3 +1,5 @@
+import { styledAlert } from '../components/modals/confirm-modal';
+import { errorMessage } from '../utils/announce';
 import {
   getCategories,
   getLayoutItems,
@@ -62,7 +64,11 @@ export function computeMidpoint(
 
 /** Wrap a fire-and-forget mutation call with error logging. */
 function safeMutation(promise: Promise<unknown>): void {
-  promise.catch((err) => console.error('[DragDrop] mutation failed:', err));
+  promise.catch((err) => {
+    console.error('[DragDrop] mutation failed:', err);
+    // The next server update puts the item back; say why (#53).
+    void styledAlert(`Couldn't save that move: ${errorMessage(err)}`, 'Not saved');
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -322,19 +328,25 @@ class DragController {
     const x = e.clientX;
     const y = e.clientY;
 
-    if (this.dragData!.kind === 'bookmark') {
-      this.executeBookmarkDrop(x, y);
-    } else {
-      this.executeLayoutDrop(x, y);
+    try {
+      if (this.dragData!.kind === 'bookmark') {
+        this.executeBookmarkDrop(x, y);
+      } else {
+        this.executeLayoutDrop(x, y);
+      }
+    } catch (err) {
+      // A local save that fails (storage full) has already been rolled back
+      // in the store; say why, and still end the drag below.
+      console.error('[DragDrop] drop failed:', err);
+      void styledAlert(`Couldn't save that move: ${errorMessage(err)}`, 'Not saved');
+    } finally {
+      // Click guard for mouse/pen (prevent URL open after drag)
+      if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+        this.clickGuardActive = true;
+        setTimeout(() => { this.clickGuardActive = false; }, CLICK_GUARD_TIMEOUT);
+      }
+      this.cleanup();
     }
-
-    // Click guard for mouse/pen (prevent URL open after drag)
-    if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
-      this.clickGuardActive = true;
-      setTimeout(() => { this.clickGuardActive = false; }, CLICK_GUARD_TIMEOUT);
-    }
-
-    this.cleanup();
   }
 
   private onTouchMove(e: TouchEvent): void {
@@ -838,6 +850,8 @@ class DragController {
         const origIdx = sourceIndex;
         const [movedBookmark] = sourceCategory.bookmarks.splice(sourceIndex, 1);
         targetCategory.bookmarks.push(movedBookmark);
+        // Save first: history only records moves that were saved.
+        saveData();
         if (!isUndoing()) {
           const tgtCatId = targetCategoryId;
           pushUndo({
@@ -845,7 +859,6 @@ class DragController {
             redo: () => moveBookmarkLocal(bkId, srcCatId, tgtCatId, targetCategory.bookmarks.length - 1, renderCallback),
           });
         }
-        saveData();
         renderCallback();
       }
     }
@@ -1098,6 +1111,8 @@ function performBookmarkDrop(
           ? (sourceIndex < rawTargetIndex ? rawTargetIndex - 1 : rawTargetIndex)
           : (sourceIndex < rawTargetIndex ? rawTargetIndex : rawTargetIndex + 1);
         category.bookmarks.splice(adjustedInsert, 0, movedBookmark);
+        // Save first: history only records moves that were saved.
+        saveData();
         if (!isUndoing()) {
           const afterIds = category.bookmarks.map((b) => b.id);
           const catId = targetCategoryId;
@@ -1106,7 +1121,6 @@ function performBookmarkDrop(
             redo: () => restoreLocalOrder(catId, afterIds, renderCallback),
           });
         }
-        saveData();
         renderCallback();
       }
     } else {
@@ -1124,6 +1138,8 @@ function performBookmarkDrop(
         const insertIndex = dropBefore ? targetIndex : targetIndex + 1;
         const [movedBookmark] = sourceCategory.bookmarks.splice(sourceIndex, 1);
         targetCategory.bookmarks.splice(insertIndex, 0, movedBookmark);
+        // Save first: history only records moves that were saved.
+        saveData();
         if (!isUndoing()) {
           const tgtCatId = targetCategoryId;
           pushUndo({
@@ -1131,7 +1147,6 @@ function performBookmarkDrop(
             redo: () => moveBookmarkLocal(bkId, srcCatId, tgtCatId, insertIndex, renderCallback),
           });
         }
-        saveData();
         renderCallback();
       }
     }
@@ -1207,8 +1222,9 @@ function applyLayoutReorder(layoutData: LayoutDragData, targetIndex: number): vo
     const itemId = layoutData.id;
     const itemType = layoutData.kind;
     pushUndo({
-      undo: () => { if (itemType === 'category') reorderCategory(itemId, oldOrder); else reorderTabGroup(itemId, oldOrder); },
-      redo: () => { if (itemType === 'category') reorderCategory(itemId, newOrder); else reorderTabGroup(itemId, newOrder); },
+      // Return the promise so a failure reaches undo() instead of vanishing.
+      undo: () => (itemType === 'category' ? reorderCategory(itemId, oldOrder) : reorderTabGroup(itemId, oldOrder)),
+      redo: () => (itemType === 'category' ? reorderCategory(itemId, newOrder) : reorderTabGroup(itemId, newOrder)),
     });
   }
 }
