@@ -4,7 +4,7 @@
  * Listens for messages from the web app's content script to receive
  * auth tokens during the connection flow.
  */
-import { storeToken, clearToken, getAppUrl } from '../lib/auth';
+import { storeToken, clearToken, getAppUrl, isAcceptableAppToken } from '../lib/auth';
 import { getFreshChromiumConvexToken } from '../lib/chromium-clerk';
 import { updateActionIconForTheme, type ActionIconGlyph, type ActionIconTheme } from '../lib/action-icon';
 import {
@@ -61,10 +61,13 @@ function getTabOrigin(url: string | undefined): string | null {
 
 async function getOpenBruteBookmarksTabs() {
   const appOrigin = getTabOrigin(await getAppUrl());
+  // The Vite dev server is an app tab only in development builds; in
+  // production another project on that port must never be reloaded or sent
+  // a saved page (#63).
   const allowedOrigins = new Set([
     'https://brutebookmarks.com',
     'https://www.brutebookmarks.com',
-    'http://localhost:5173',
+    ...(import.meta.env.MODE === 'development' ? ['http://localhost:5173'] : []),
   ]);
   if (appOrigin) allowedOrigins.add(appOrigin);
 
@@ -158,6 +161,12 @@ export default defineBackground(() => {
       }
 
       if (message.type === 'BB_AUTH_TOKEN' && message.token) {
+        // Accept only a current token from our own Clerk issuer (#49): a page
+        // script can't plant an arbitrary string as the user's credential.
+        if (!isAcceptableAppToken(message.token)) {
+          sendResponse({ success: false, error: 'Rejected token' });
+          return false;
+        }
         storeToken(message.token).then(() => {
           sendResponse({ success: true });
         });
@@ -165,7 +174,12 @@ export default defineBackground(() => {
       }
 
       if (message.type === 'BB_DISCONNECT') {
-        clearToken().then(() => {
+        // Signing out removes the account's data too: the token and the New
+        // Tab fallback snapshot of the library (harmless when absent).
+        Promise.all([
+          clearToken(),
+          browser.storage.local.remove('bb_ntp_fallback_snapshot'),
+        ]).then(() => {
           sendResponse({ success: true });
         });
         return true;

@@ -79,11 +79,17 @@ export function safeLookup(
 export type SafeFetchOptions = {
   method?: string;
   headers?: HeadersInit;
+  /** One deadline for each hop, covering the response body too (ms). */
   timeout?: number;
+  /** Largest response body accepted, in bytes on the wire. */
+  maxBytes?: number;
 };
 
+/** Default cap on a response body; callers read far less (HTML prefixes, icons, manifests). */
+export const DEFAULT_MAX_BYTES = 1024 * 1024;
+
 /** One request, no redirect handling. Replaced in unit tests. */
-export type Transport = (url: URL, options: { method: string; headers: Headers; timeout: number }) => Promise<Response>;
+export type Transport = (url: URL, options: { method: string; headers: Headers; timeout: number; maxBytes?: number }) => Promise<Response>;
 
 const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
 
@@ -108,7 +114,7 @@ function decodeBody(res: http.IncomingMessage): Readable {
 }
 
 /** Real transport: node http/https with the pinned DNS check. */
-export const nodeTransport: Transport = (url, { method, headers, timeout }) =>
+export const nodeTransport: Transport = (url, { method, headers, timeout, maxBytes = DEFAULT_MAX_BYTES }) =>
   new Promise<Response>((resolve, reject) => {
     const client = url.protocol === "https:" ? https : http;
     const outgoing: Record<string, string> = {};
@@ -129,8 +135,13 @@ export const nodeTransport: Transport = (url, { method, headers, timeout }) =>
       agent: false,
     });
 
+    // One deadline for the whole exchange: a server that sends headers and
+    // then stalls the body can't keep the action alive.
+    let activeResponse: http.IncomingMessage | null = null;
     const timer = setTimeout(() => {
-      req.destroy(new Error("Request timed out"));
+      const error = new Error("Request timed out");
+      if (activeResponse) activeResponse.destroy(error);
+      else req.destroy(error);
     }, timeout);
 
     req.on("error", (err: Error) => {
@@ -139,7 +150,13 @@ export const nodeTransport: Transport = (url, { method, headers, timeout }) =>
     });
 
     req.on("response", (res: http.IncomingMessage) => {
-      clearTimeout(timer);
+      activeResponse = res;
+      res.once("close", () => clearTimeout(timer));
+      let received = 0;
+      res.on("data", (chunk: Buffer) => {
+        received += chunk.length;
+        if (received > maxBytes) res.destroy(new Error("Response too large"));
+      });
       const status = res.statusCode ?? 0;
       const responseHeaders = new Headers();
       for (let i = 0; i + 1 < res.rawHeaders.length; i += 2) {
@@ -194,7 +211,7 @@ export async function followRedirects(
   options: SafeFetchOptions,
   transport: Transport,
 ): Promise<Response> {
-  const { timeout = 4000, headers } = options;
+  const { timeout = 4000, headers, maxBytes } = options;
   let method = (options.method ?? "GET").toUpperCase();
   if (method !== "GET" && method !== "HEAD") {
     throw new Error("Blocked: only GET and HEAD are allowed");
@@ -206,6 +223,7 @@ export async function followRedirects(
       method,
       headers: new Headers(headers),
       timeout,
+      maxBytes,
     });
 
     const location = response.headers.get("location");

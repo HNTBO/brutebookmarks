@@ -183,7 +183,8 @@ test('local bulk refresh skips an icon edited while the provider request was pen
     localStorage.setItem('speedDialData', JSON.stringify(data));
   });
   release();
-  await expect(page.locator('#confirm-modal-message')).toHaveText('Updated favicons for 0 bookmarks.');
+  await expect(page.locator('#confirm-modal-message')).toHaveText(
+    'Updated favicons for 0 bookmarks. 1 bookmark changed in another tab meanwhile, so it was left as saved there.');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('speedDialData')!)[0].bookmarks[0]))
     .toEqual({ id: 'one', title: 'Edited in another tab', url, iconPath: custom });
 });

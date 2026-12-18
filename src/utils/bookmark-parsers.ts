@@ -1,5 +1,6 @@
 import type { Bookmark, Category } from '../types';
 import { clampText, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, MAX_URL_LENGTH, normalizeWebUrl, type ImportAdjustments } from './web-url';
+import type { BackupTabGroup } from './library-backup';
 
 type Format = 'netscape-html' | 'json' | 'unknown';
 const MAX_ICON_LENGTH = 50_000; // Convex bookmark iconPath limit, including the data URI header.
@@ -162,11 +163,27 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
  * are too long are skipped (counted, not fatal), and over-long names and
  * titles are cut to the server's limits.
  */
-export function parseJSON(content: string): { categories: Category[]; oversizedImages: number } & ImportAdjustments {
-  const data = JSON.parse(content);
+/** Tab groups from a version 2 backup; malformed entries are left out. */
+function parseTabGroups(value: unknown): BackupTabGroup[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((g): g is BackupTabGroup =>
+      !!g && typeof g.id === 'string' && typeof g.name === 'string' &&
+      typeof g.order === 'number' && Number.isFinite(g.order))
+    .map((g) => ({ id: g.id, name: g.name.slice(0, MAX_NAME_LENGTH), order: g.order }));
+}
+
+export function parseJSON(content: string): { categories: Category[]; tabGroups: BackupTabGroup[]; oversizedImages: number } & ImportAdjustments {
+  const parsed = JSON.parse(content);
   let oversizedImages = 0;
   let skipped = 0;
   let truncated = 0;
+
+  // A version 2 backup wraps the categories with their tab groups (#57);
+  // older backups are the bare array.
+  const isBackup = !!parsed && !Array.isArray(parsed) && parsed.version === 2 && Array.isArray(parsed.categories);
+  const data = isBackup ? parsed.categories : parsed;
+  const tabGroups = isBackup ? parseTabGroups(parsed.tabGroups) : [];
 
   if (!Array.isArray(data)) {
     throw new Error('Expected an array of categories');
@@ -215,5 +232,10 @@ export function parseJSON(content: string): { categories: Category[]; oversizedI
     cat.bookmarks = kept;
   }
 
-  return { categories: data as Category[], oversizedImages, skipped, truncated };
+  for (const cat of data) {
+    if (cat.groupId !== undefined && typeof cat.groupId !== 'string') delete cat.groupId;
+    if (cat.order !== undefined && (typeof cat.order !== 'number' || !Number.isFinite(cat.order))) delete cat.order;
+  }
+
+  return { categories: data as Category[], tabGroups, oversizedImages, skipped, truncated };
 }

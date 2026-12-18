@@ -1,6 +1,7 @@
 import { query, mutation } from './_generated/server';
 import { v } from 'convex/values';
 import { bumpUserWatermark } from './syncMeta';
+import { MAX_TAB_GROUPS_PER_USER, validateName, validateOrder } from './validation';
 
 export const list = query({
   handler: async (ctx) => {
@@ -19,12 +20,14 @@ export const create = mutation({
   handler: async (ctx, { name }) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
+    validateName(name, 'Tab group name');
     const userId = identity.subject;
 
     const existing = await ctx.db
       .query('tabGroups')
       .withIndex('by_user_order', (q) => q.eq('userId', userId))
       .collect();
+    if (existing.length >= MAX_TAB_GROUPS_PER_USER) throw new Error('Tab group limit reached');
     const maxOrder = existing.reduce((max, g) => Math.max(max, g.order), 0);
 
     const groupId = await ctx.db.insert('tabGroups', {
@@ -42,6 +45,7 @@ export const update = mutation({
   handler: async (ctx, { id, name }) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
+    validateName(name, 'Tab group name');
 
     const group = await ctx.db.get(id);
     if (!group || group.userId !== identity.subject) {
@@ -84,6 +88,7 @@ export const reorder = mutation({
   handler: async (ctx, { id, order }) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
+    validateOrder(order);
 
     const group = await ctx.db.get(id);
     if (!group || group.userId !== identity.subject) {
@@ -104,6 +109,8 @@ export const mergeInto = mutation({
     if (!identity) throw new Error('Not authenticated');
     const userId = identity.subject;
 
+    // Merging a group into itself would delete it under its own categories.
+    if (sourceId === targetId) throw new Error('Cannot merge a tab group into itself');
     const source = await ctx.db.get(sourceId);
     const target = await ctx.db.get(targetId);
     if (!source || source.userId !== userId) throw new Error('Source group not found');
@@ -139,7 +146,14 @@ export const createWithCategories = mutation({
   handler: async (ctx, { name, categoryIds, order }) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
+    validateName(name, 'Tab group name');
+    validateOrder(order);
     const userId = identity.subject;
+    const groupCount = (await ctx.db
+      .query('tabGroups')
+      .withIndex('by_user_order', (q) => q.eq('userId', userId))
+      .take(MAX_TAB_GROUPS_PER_USER)).length;
+    if (groupCount >= MAX_TAB_GROUPS_PER_USER) throw new Error('Tab group limit reached');
 
     // Compute order: use an explicit layout order when splitting out of an
     // existing tab group, otherwise use the grouped categories' position.
