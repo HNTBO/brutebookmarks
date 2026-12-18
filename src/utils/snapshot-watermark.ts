@@ -12,6 +12,8 @@ export interface SnapshotCacheMeta {
   snapshotDigest: string;
   watermarkRevision?: number;
   watermarkUpdatedAt?: number;
+  /** Clerk user ID of the account a sync cache belongs to. Absent for local data. */
+  ownerId?: string;
 }
 
 export interface StartupWatermark {

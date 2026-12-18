@@ -465,18 +465,6 @@ a.btn:visited {
     font-size: 12px;
 }
 
-.btn-ghost {
-    background: transparent;
-    border-color: transparent;
-    color: var(--text-secondary);
-}
-
-.btn-ghost:hover {
-    color: var(--text-primary);
-    background: var(--bg-hover);
-    border-color: var(--border);
-}
-
 .btn-danger {
     background: transparent;
     color: var(--text-primary);
@@ -1857,11 +1845,6 @@ body.dragging {
 /* Source element dimmed while dragging */
 .drag-source-active {
     opacity: 0.3 !important;
-}
-
-.bookmark-card.drag-over {
-    border-color: var(--accent);
-    background: var(--accent-glow);
 }
 
 /* Card drop indicator — floating vertical bar centered in the grid gap */

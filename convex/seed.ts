@@ -1,10 +1,14 @@
 import { mutation } from './_generated/server';
 import { v } from 'convex/values';
 import { bumpUserWatermark } from './syncMeta';
+import { DEFAULT_LAYOUT } from '../src/data/defaults';
 
 export const seedDefaults = mutation({
   args: {
-    items: v.array(
+    // Accepted for older clients and ignored (#48): the sample library is
+    // built here from DEFAULT_LAYOUT, so callers can't insert their own data
+    // (non-web links, oversized names) through this mutation.
+    items: v.optional(v.array(
       v.object({
         type: v.union(v.literal('group'), v.literal('standalone')),
         name: v.string(),
@@ -23,9 +27,10 @@ export const seedDefaults = mutation({
           }),
         ),
       }),
-    ),
+    )),
   },
-  handler: async (ctx, { items }) => {
+  handler: async (ctx) => {
+    const items = DEFAULT_LAYOUT;
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
     const userId = identity.subject;
