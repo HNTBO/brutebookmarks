@@ -5,6 +5,7 @@ import { ConvexError, v } from 'convex/values';
 import { IMPORT_CAPACITY, isTransactionByteLimit, validateSyncImportCount } from '../src/shared/import-capacity';
 import { bumpUserWatermark } from './syncMeta';
 import { sameBookmarkIcon } from '../src/shared/bookmark-icon';
+import { MAX_BOOKMARKS_PER_CATEGORY, MAX_CATEGORIES_PER_USER, MAX_TAB_GROUPS_PER_USER, validateOrder } from './validation';
 
 const MAX_TITLE_LENGTH = 500;
 const MAX_URL_LENGTH = 2048;
@@ -79,6 +80,7 @@ export const create = mutation({
       .query('bookmarks')
       .withIndex('by_category_order', (q) => q.eq('categoryId', categoryId))
       .collect();
+    if (siblings.length >= MAX_BOOKMARKS_PER_CATEGORY) throw new Error('This category is full');
     const maxOrder = siblings.reduce((max, b) => Math.max(max, b.order), 0);
 
     const bookmarkId = await ctx.db.insert('bookmarks', {
@@ -134,6 +136,7 @@ export const update = mutation({
         .query('bookmarks')
         .withIndex('by_category_order', (q) => q.eq('categoryId', categoryId))
         .collect();
+      if (siblings.length >= MAX_BOOKMARKS_PER_CATEGORY) throw new Error('This category is full');
       const maxOrder = siblings.reduce((max, b) => Math.max(max, b.order), 0);
       patch.categoryId = categoryId;
       patch.order = maxOrder + 1;
@@ -195,6 +198,7 @@ export const reorder = mutation({
   handler: async (ctx, { id, order, categoryId }) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
+    validateOrder(order);
     const userId = identity.subject;
 
     const bookmark = await ctx.db.get(id);
@@ -208,6 +212,13 @@ export const reorder = mutation({
       const targetCategory = await ctx.db.get(categoryId);
       if (!targetCategory || targetCategory.userId !== userId) {
         throw new Error('Target category not found');
+      }
+      if (categoryId !== bookmark.categoryId) {
+        const full = (await ctx.db
+          .query('bookmarks')
+          .withIndex('by_category_order', (q) => q.eq('categoryId', categoryId))
+          .take(MAX_BOOKMARKS_PER_CATEGORY)).length >= MAX_BOOKMARKS_PER_CATEGORY;
+        if (full) throw new Error('This category is full');
       }
       patch.categoryId = categoryId;
     }
@@ -272,14 +283,23 @@ export const importBulk = mutation({
       // order they arrive: each ungrouped category and each tab group takes
       // the next top-level order, and a group's categories count from 1.
       let next = 0;
+      let existingCategories = 0;
+      let existingGroups = 0;
       if (!replace) {
         for (const table of ['categories', 'tabGroups'] as const) {
           const rows = await ctx.db.query(table).withIndex('by_user', (q) => q.eq('userId', userId)).collect();
+          if (table === 'categories') existingCategories = rows.length;
+          else existingGroups = rows.length;
           for (const row of rows) {
             if (table === 'tabGroups' || !('groupId' in row && row.groupId)) next = Math.max(next, row.order);
           }
         }
       }
+      // The per-account limits apply to imports as well (#48).
+      if (existingCategories + data.length > MAX_CATEGORIES_PER_USER) throw new Error('Category limit reached');
+      // Groups are created only for the declarations a category uses.
+      const newGroups = new Set(data.flatMap((cat) => (cat.group === undefined ? [] : [cat.group]))).size;
+      if (existingGroups + newGroups > MAX_TAB_GROUPS_PER_USER) throw new Error('Tab group limit reached');
       const groupIds = new Map<number, Id<'tabGroups'>>();
       const groupSizes = new Map<number, number>();
       for (const cat of data) {

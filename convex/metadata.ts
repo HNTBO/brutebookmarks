@@ -23,6 +23,8 @@ function decodeHTMLEntities(text: string): string {
 function domainFallback(url: string): string | null {
   try {
     const hostname = new URL(url).hostname.replace(/^www\./, "");
+    // An IP address has no name to take; show it whole, not "169".
+    if (/^\[|^\d+(\.\d+){3}$/.test(hostname)) return hostname;
     // Capitalize first letter of each part: "github.com" -> "GitHub"
     const name = hostname.split(".")[0];
     return name.charAt(0).toUpperCase() + name.slice(1);
@@ -69,7 +71,7 @@ export const fetchPageTitle = action({
         if (done) break;
         html += decoder.decode(value, { stream: true });
       }
-      reader.cancel();
+      await reader.cancel().catch(() => {});
 
       // Extract <title> via regex
       const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);

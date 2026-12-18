@@ -35,11 +35,14 @@ export const upsertFaviconCache = internalMutation({
 
 // --- Public query (no auth, read-only cache access for local-mode users) ---
 
+// Public and unauthenticated, so each call is bounded (#64).
+const MAX_LOOKUP_DOMAINS = 200;
+
 export const lookupCachedFavicons = query({
   args: { domains: v.array(v.string()) },
   handler: async (ctx, { domains }) => {
     const results: { domain: string; iconUrl: string; source: string }[] = [];
-    for (const domain of domains) {
+    for (const domain of [...new Set(domains)].slice(0, MAX_LOOKUP_DOMAINS)) {
       const cached = await ctx.db
         .query("faviconCache")
         .withIndex("by_domain", (q) => q.eq("domain", domain))

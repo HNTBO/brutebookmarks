@@ -8,6 +8,26 @@ import { parseIconLinks } from "./favicon_candidates";
 
 const FETCH_TIMEOUT = 4000;
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+// Bounds on outbound work per call (#47): each candidate costs up to two
+// requests, and every byte read runs on the operator's Convex bill.
+const MAX_ICON_CANDIDATES = 8;
+const MAX_BULK_DOMAINS = 200;
+const MAX_MANIFEST_BYTES = 64 * 1024;
+const MAX_SVGL_BYTES = 256 * 1024;
+/** A forced refresh of a domain looked up this recently is served from cache. */
+const FORCE_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
+
+/** forceRefresh only bypasses the cache when the entry isn't brand new. */
+function canForceRefresh(cached: { fetchedAt: number } | null): boolean {
+  return !cached || Date.now() - cached.fetchedAt >= FORCE_REFRESH_COOLDOWN_MS;
+}
+
+/** Read at most `limit` bytes of a body as text; more than that is treated as invalid. */
+async function readBoundedText(resp: Response, limit: number): Promise<string | null> {
+  const bytes = await readResponsePrefix(resp, limit + 1);
+  if (bytes.length > limit) return null;
+  return new TextDecoder().decode(bytes);
+}
 const FALLBACK_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // Retry provider fallbacks promptly
 const USER_AGENT = "Mozilla/5.0 (compatible; BruteBookmarks/1.0)";
 const SVGL_API_URL = "https://api.svgl.app";
@@ -24,11 +44,24 @@ function normalizeHostname(hostname: string): string {
   return hostname.toLowerCase().replace(/^www\./, "");
 }
 
+/**
+ * Hosting platforms where every customer gets a subdomain. A site such as
+ * someone.github.io is not GitHub, so it must not get GitHub's brand logo
+ * (#64). For these the customer label is part of the registrable domain.
+ */
+const SHARED_HOST_SUFFIXES = [
+  "github.io", "gitlab.io", "vercel.app", "netlify.app", "pages.dev", "workers.dev",
+  "herokuapp.com", "web.app", "firebaseapp.com", "azurewebsites.net", "cloudfront.net",
+  "blogspot.com", "wordpress.com", "glitch.me", "onrender.com", "fly.dev", "surge.sh",
+];
+
 function getRegistrableDomain(hostname: string): string {
   const normalized = normalizeHostname(hostname);
   const parts = normalized.split(".").filter(Boolean);
   if (parts.length <= 2) return normalized;
-  return parts.slice(-2).join(".");
+  const lastTwo = parts.slice(-2).join(".");
+  if (SHARED_HOST_SUFFIXES.includes(lastTwo)) return parts.slice(-3).join(".");
+  return lastTwo;
 }
 
 function normalizeBrandToken(value: string): string {
@@ -238,8 +271,16 @@ function svglDomainMatches(icon: SvglIcon, domain: string): boolean {
   return hostnames.some((hostname) => getRegistrableDomain(hostname) === targetDomain);
 }
 
+function isSharedHostTenant(domain: string): boolean {
+  const parts = normalizeHostname(domain).split(".").filter(Boolean);
+  return parts.length > 2 && SHARED_HOST_SUFFIXES.includes(parts.slice(-2).join("."));
+}
+
 function svglTitleMatches(icon: SvglIcon, domain: string): boolean {
   if (!icon.title) return false;
+  // stripe.vercel.app is someone's project, not Stripe: only a matching
+  // brand URL may give a shared-host tenant a logo.
+  if (isSharedHostTenant(domain)) return false;
   const domainLabel = getDomainLabel(domain);
   if (!domainLabel || domainLabel.length < 3) return false;
   return normalizeBrandToken(icon.title) === domainLabel;
@@ -267,7 +308,9 @@ async function searchSvglIcon(domain: string): Promise<FaviconResult | null> {
       return null;
     }
 
-    const icons = await resp.json() as SvglIcon[];
+    const text = await readBoundedText(resp, MAX_SVGL_BYTES);
+    if (text === null) return null;
+    const icons = JSON.parse(text) as SvglIcon[];
     if (!Array.isArray(icons)) return null;
 
     const icon = pickSvglIcon(icons, domain);
@@ -310,7 +353,7 @@ async function resolveForDomain(domain: string): Promise<FaviconResult | null> {
     // Page fetch failed — continue to fallback tiers
   }
 
-  const pageIcons = html ? parseIconLinks(html, pageUrl) : [];
+  const pageIcons = html ? parseIconLinks(html, pageUrl).slice(0, MAX_ICON_CANDIDATES) : [];
 
   if (html) {
     // Tier 1: Browser-declared favicons. These are what tabs/sidebars use,
@@ -367,8 +410,8 @@ async function resolveForDomain(domain: string): Promise<FaviconResult | null> {
         const mResp = await fetchWithTimeout(manifestUrl);
         if (!mResp.ok) await discard(mResp);
         if (mResp.ok) {
-          const mText = await mResp.text();
-          const mIcons = parseManifestIcons(mText, manifestUrl);
+          const mText = await readBoundedText(mResp, MAX_MANIFEST_BYTES);
+          const mIcons = mText === null ? [] : parseManifestIcons(mText, manifestUrl).slice(0, MAX_ICON_CANDIDATES);
           for (const icon of mIcons) {
             if (await isValidIcon(icon.href)) {
               return { iconUrl: icon.href, source: "manifest" };
@@ -419,7 +462,8 @@ export const resolveFavicon = action({
 
     // Check cache
     const cached = await ctx.runQuery(internal.faviconCache.getCachedFavicon, { domain });
-    if (!forceRefresh && cached && isFreshCacheEntry(cached)) {
+    const bypassCache = forceRefresh && canForceRefresh(cached);
+    if (!bypassCache && cached && isFreshCacheEntry(cached)) {
       return { iconUrl: cached.iconUrl, source: cached.source };
     }
 
@@ -470,19 +514,18 @@ export const resolveFaviconBulk = action({
       domainMap.get(domain)!.push(bk.bookmarkId);
     }
 
-    // Resolve each unique domain
+    // Resolve each unique domain, at most MAX_BULK_DOMAINS per call; the
+    // client asks again for the rest.
     const domainResults = new Map<string, FaviconResult>();
-    for (const domain of domainMap.keys()) {
-      // Check cache (unless force refresh)
-      if (!forceRefresh) {
-        const cached = await ctx.runQuery(internal.faviconCache.getCachedFavicon, { domain });
-        if (cached && isFreshCacheEntry(cached)) {
-          domainResults.set(domain, {
-            iconUrl: cached.iconUrl,
-            source: cached.source,
-          });
-          continue;
-        }
+    for (const domain of [...domainMap.keys()].slice(0, MAX_BULK_DOMAINS)) {
+      // Check cache (unless a force refresh is allowed for this domain)
+      const cached = await ctx.runQuery(internal.faviconCache.getCachedFavicon, { domain });
+      if (!(forceRefresh && canForceRefresh(cached)) && cached && isFreshCacheEntry(cached)) {
+        domainResults.set(domain, {
+          iconUrl: cached.iconUrl,
+          source: cached.source,
+        });
+        continue;
       }
 
       const result = await resolveForDomain(domain);

@@ -1,4 +1,4 @@
-import { getCategories, getLayoutItems, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon } from '../../data/store';
+import { getCategories, getLayoutItems, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon, runBulkChanges, BulkStoppedError } from '../../data/store';
 import { makeBackup, type BackupTabGroup } from '../../utils/library-backup';
 import { getConvexClient } from '../../data/convex-client';
 import { api } from '../../../convex/_generated/api';
@@ -296,6 +296,9 @@ async function importFromBrowser(): Promise<void> {
   }
 }
 
+/** Matches MAX_BULK_DOMAINS in convex/favicons.ts. */
+const BULK_FAVICON_DOMAINS = 200;
+
 async function executeImport(importedData: Category[], tabGroups: BackupTabGroup[] = []): Promise<void> {
   if (importedData.length === 0) {
     await styledAlert('No bookmarks found.', 'Import');
@@ -390,14 +393,18 @@ async function fetchAllFavicons(): Promise<void> {
     const domains = [...uniqueDomains];
     const candidates = new Map<string, string>();
     if (synced) {
-      btn.textContent = `Finding best favicons... (${domains.length} domains)`;
-      const results = await getConvexClient()!.action(api.favicons.resolveFaviconBulk, {
-        bookmarks: allBookmarks.map(b => ({ bookmarkId: b.id, url: b.url })),
-        forceRefresh: true,
-      });
-      for (const result of results) {
-        const icon = discoveredIcon(result);
-        if (icon) candidates.set(result.bookmarkId, icon);
+      // The server resolves at most BULK_FAVICON_DOMAINS domains per call.
+      for (let start = 0; start < domains.length; start += BULK_FAVICON_DOMAINS) {
+        const batch = new Set(domains.slice(start, start + BULK_FAVICON_DOMAINS));
+        btn.textContent = `Finding best favicons... (${Math.min(start + batch.size, domains.length)} / ${domains.length} domains)`;
+        const results = await getConvexClient()!.action(api.favicons.resolveFaviconBulk, {
+          bookmarks: allBookmarks.filter(b => batch.has(new URL(b.url).hostname)).map(b => ({ bookmarkId: b.id, url: b.url })),
+          forceRefresh: true,
+        });
+        for (const result of results) {
+          const icon = discoveredIcon(result);
+          if (icon) candidates.set(result.bookmarkId, icon);
+        }
       }
     } else {
       btn.textContent = 'Checking favicon cache...';
@@ -425,21 +432,26 @@ async function fetchAllFavicons(): Promise<void> {
       }
     }
     await Promise.all(Array.from({ length: Math.min(6, urls.size) }, validateImages));
-    for (const [index, bk] of allBookmarks.entries()) {
-      if (isConvexMode() !== synced) break;
-      const icon = candidates.get(bk.id);
-      if (icon && icon !== bk.iconPath && loaded.has(icon)) {
-        if (await replaceBookmarkIcon(bk, icon)) updated++;
+    // One save, one re-render and one undo step for the whole run (#59).
+    const result = await runBulk(async () => {
+      for (const [index, bk] of allBookmarks.entries()) {
+        if (isConvexMode() !== synced) break;
+        const icon = candidates.get(bk.id);
+        if (icon && icon !== bk.iconPath && loaded.has(icon)) {
+          if (await replaceBookmarkIcon(bk, icon)) updated++;
+        }
+        btn.textContent = `Updating favicons... (${index + 1}/${allBookmarks.length})`;
       }
-      btn.textContent = `Updating favicons... (${index + 1}/${allBookmarks.length})`;
-    }
+    });
 
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';
     settingsBusy = false;
     btn.textContent = 'Fetch Favicons';
     closeSettingsModal();
-    await styledAlert(`Updated favicons for ${updated} bookmark${updated !== 1 ? 's' : ''}.`, 'Favicons');
+    await styledAlert(typeof result === 'string'
+      ? result
+      : bulkSummary(`Updated favicons for ${updated - result} bookmark${updated - result !== 1 ? 's' : ''}.`, result), 'Favicons');
   } catch (e) {
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';
@@ -483,6 +495,23 @@ function computeSmartName(title: string): string {
   return kept.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
+/** Add how many edits were left out because another tab changed those bookmarks. */
+/** Run a bulk change: the number of edits left out, or why it stopped. */
+async function runBulk(fn: () => Promise<void>): Promise<number | string> {
+  try {
+    return await runBulkChanges(fn);
+  } catch (err) {
+    if (err instanceof BulkStoppedError) return err.message;
+    throw err;
+  }
+}
+
+function bulkSummary(done: string, skipped: number): string {
+  if (skipped === 0) return done;
+  const them = skipped === 1 ? '1 bookmark' : `${skipped} bookmarks`;
+  return `${done} ${them} changed in another tab meanwhile, so ${skipped === 1 ? 'it was' : 'they were'} left as saved there.`;
+}
+
 async function smartNameAll(): Promise<void> {
   const btn = document.getElementById('smart-name-btn') as HTMLButtonElement;
   const modalContent = document.querySelector('#settings-modal .modal-content') as HTMLElement;
@@ -495,22 +524,27 @@ async function smartNameAll(): Promise<void> {
     const categories = getCategories();
     let updated = 0;
 
-    for (const cat of categories) {
-      for (const bk of cat.bookmarks) {
-        const smart = computeSmartName(bk.title);
-        if (smart !== bk.title) {
-          await updateBookmark(bk.id, smart, bk.url, bk.iconPath);
-          updated++;
+    // One save, one re-render and one undo step for the whole run (#59).
+    const result = await runBulk(async () => {
+      for (const cat of categories) {
+        for (const bk of cat.bookmarks) {
+          const smart = computeSmartName(bk.title);
+          if (smart !== bk.title) {
+            await updateBookmark(bk.id, smart, bk.url, bk.iconPath);
+            updated++;
+          }
         }
       }
-    }
+    });
 
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';
     settingsBusy = false;
     btn.textContent = 'Smart Name';
     closeSettingsModal();
-    await styledAlert(`Renamed ${updated} bookmark${updated !== 1 ? 's' : ''}.`, 'Smart Name');
+    await styledAlert(typeof result === 'string'
+      ? result
+      : bulkSummary(`Renamed ${updated - result} bookmark${updated - result !== 1 ? 's' : ''}.`, result), 'Smart Name');
   } catch (e) {
     modalContent.style.pointerEvents = '';
     modalContent.style.opacity = '';
