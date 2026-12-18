@@ -572,6 +572,47 @@ function dedupeLocalTabGroups(): boolean {
   return changed;
 }
 
+/** Storage keys of the local library, for cross-tab change detection. */
+export const LOCAL_LIBRARY_STORAGE_KEYS: readonly string[] = [SPEED_DIAL_DATA_KEY, SPEED_DIAL_GROUPS_KEY];
+
+/**
+ * Another tab saved the local library (#54). Each tab keeps a full copy in
+ * memory and saves the whole library, so without this the next save here
+ * would silently drop the other tab's changes. Load what was saved instead,
+ * and drop this tab's own pending deferred write, which is now older.
+ */
+export const MISSING_CATEGORY_ERROR = 'That category no longer exists. Pick another one.';
+export const MISSING_BOOKMARK_ERROR = 'This bookmark was deleted in another tab, so the changes were not saved. Copy anything you want to keep, then close this form.';
+
+export function reloadLocalLibraryFromStorage(): void {
+  if (_convexActive) return;
+  if (_deferredLocalSaveTimer) {
+    clearTimeout(_deferredLocalSaveTimer);
+    _deferredLocalSaveTimer = null;
+  }
+  const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+  try {
+    const parsed = savedData ? JSON.parse(savedData) : [];
+    if (Array.isArray(parsed)) _categories = parsed;
+  } catch {
+    return; // A half-written value: wait for the next event.
+  }
+  lastLibrarySnapshot = savedData;
+  lastGroupsSnapshot = localStorage.getItem(SPEED_DIAL_GROUPS_KEY);
+  try {
+    const groups = JSON.parse(lastGroupsSnapshot || '[]');
+    if (Array.isArray(groups)) _localTabGroups = groups;
+  } catch {
+    // Keep the groups in memory.
+  }
+  _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
+  // Undo and redo steps describe the library this tab had. Replaying them now
+  // could delete or overwrite what the other tab just saved (#54).
+  clearUndoHistory();
+  rebuildLocalLayout();
+  rerender();
+}
+
 export async function initializeData(): Promise<void> {
   _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
   if (getAppMode() === 'sync') {
@@ -1495,11 +1536,11 @@ export async function createBookmark(
     // Undo and redo restore bookmarks that were already stored, which older
     // local data may hold with other schemes. New bookmarks must be web links.
     if (!isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
-    newId = newLocalId('b');
     const cat = _categories.find((c) => c.id === categoryId);
-    if (cat) {
-      cat.bookmarks.push({ id: newId, title, url, iconPath, importedFavicon });
-    }
+    // Another tab may have deleted the category while the form was open (#54).
+    if (!cat) throw new Error(MISSING_CATEGORY_ERROR);
+    newId = newLocalId('b');
+    cat.bookmarks.push({ id: newId, title, url, iconPath, importedFavicon });
     saveData();
     rerender();
   }
@@ -1565,9 +1606,17 @@ export async function updateBookmark(
         break;
       }
     }
+    // Another tab may have deleted the bookmark (or its category) while its
+    // form was open: say so instead of dropping the edit (#54).
+    if (!bookmark && !isUndoing()) throw new Error(MISSING_BOOKMARK_ERROR);
     // Older local data can hold other schemes; refuse only a new non-web URL.
     // Undo and redo may put back a stored link of another scheme.
     if (bookmark && url !== bookmark.url && !isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
+    // The destination may have been deleted in another tab since the form
+    // opened: check it before touching the source (#54).
+    if (bookmark && categoryId && sourceCat && categoryId !== sourceCat.id && !_categories.some((c) => c.id === categoryId)) {
+      throw new Error(MISSING_CATEGORY_ERROR);
+    }
     const before = bookmark && sourceCat ? bookmarkFields(bookmark, sourceCat.id) : undefined;
     if (bookmark) {
       bookmark.title = title;
