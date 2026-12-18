@@ -1,6 +1,7 @@
 import { getCategories, getLayoutItems, importBulk, eraseAllData, isConvexMode, rerender, updateBookmark, replaceBookmarkIcon, runBulkChanges, BulkStoppedError } from '../../data/store';
 import { ConvexError } from 'convex/values';
 import { makeBackup, type BackupTabGroup } from '../../utils/library-backup';
+import { errorMessage } from '../../utils/announce';
 import { getConvexClient } from '../../data/convex-client';
 import { api } from '../../../convex/_generated/api';
 import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
@@ -481,7 +482,9 @@ async function fetchAllFavicons(): Promise<void> {
     modalContent.style.opacity = '';
     settingsBusy = false;
     btn.textContent = 'Fetch Favicons';
-    throw e;
+    // Changes made before the failure stay (one undo step reverts them).
+    console.error('[Favicons] Fetch failed:', e);
+    await styledAlert(`Fetching favicons stopped: ${errorMessage(e)}. Icons already updated are kept; Ctrl+Z reverts them.`, 'Favicons');
   }
 }
 
@@ -574,14 +577,20 @@ async function smartNameAll(): Promise<void> {
     modalContent.style.opacity = '';
     settingsBusy = false;
     btn.textContent = 'Smart Name';
-    throw e;
+    console.error('[Smart Name] failed:', e);
+    await styledAlert(`Smart Name stopped: ${errorMessage(e)}. Names already changed are kept; Ctrl+Z reverts them.`, 'Smart Name');
   }
 }
 
 async function eraseData(): Promise<void> {
   closeSettingsModal();
   if (await styledConfirm('This will permanently erase all your bookmarks.', 'Erase')) {
-    await eraseAllData();
+    try {
+      await eraseAllData();
+    } catch (err) {
+      await styledAlert(`Couldn't erase your bookmarks: ${errorMessage(err)}`, 'Erase');
+      return;
+    }
     await styledAlert('All bookmarks erased.', 'Erase');
   }
 }

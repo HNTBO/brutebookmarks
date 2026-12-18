@@ -63,16 +63,6 @@ export function discardGroupEntries(): void {
   if (_groupEntries) _groupEntries.length = 0;
 }
 
-/**
- * Forget all undo and redo steps. Used when the library changes hands
- * (sign-out, account switch, moving to or from local mode): replaying an
- * older step could bring one owner's bookmarks into the other's library.
- */
-export function clearUndoHistory(): void {
-  undoStack.length = 0;
-  redoStack.length = 0;
-}
-
 export function isUndoing(): boolean {
   return _isUndoing;
 }
@@ -102,52 +92,86 @@ export function setAfterUndoRedoCallback(cb: () => void): void {
 
 async function executeItem(item: StackItem, direction: 'undo' | 'redo'): Promise<void> {
   if ('entries' in item) {
+    // Run every member even if one fails (its bookmark was deleted on another
+    // device, say), so one gone item doesn't leave the rest half-undone.
     const items = direction === 'undo' ? [...item.entries].reverse() : item.entries;
+    let failed = 0;
+    let firstError: unknown;
     const run = async () => {
       for (const entry of items) {
-        await (direction === 'undo' ? entry.undo() : entry.redo());
+        try {
+          await (direction === 'undo' ? entry.undo() : entry.redo());
+        } catch (err) {
+          failed++;
+          firstError ??= err;
+        }
       }
     };
     await (item.wrap ? item.wrap(run) : run());
+    if (failed) {
+      const reason = firstError instanceof Error ? firstError.message : String(firstError);
+      throw new Error(`${failed} of ${items.length} changes could not be ${direction === 'undo' ? 'undone' : 'redone'} (${reason})`);
+    }
   } else {
     await (direction === 'undo' ? item.undo() : item.redo());
   }
 }
 
-export async function undo(): Promise<void> {
-  const item = undoStack.pop();
-  if (!item) return;
-  _isUndoing = true;
-  _forgetReplay = false;
-  try {
-    await executeItem(item, 'undo');
-    if (_forgetReplay) redoStack.length = 0;
-    else redoStack.push(item);
-  } catch (err) {
-    // Restore item so it's not lost
-    undoStack.push(item);
-    throw err;
-  } finally {
-    _isUndoing = false;
-  }
-  _afterUndoRedo?.();
+// Undo and redo run one at a time: holding Ctrl+Z repeats the key faster
+// than store calls finish, and overlapping runs corrupted both stacks.
+let _queue: Promise<unknown> = Promise.resolve();
+
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const run = _queue.then(task, task);
+  _queue = run.catch(() => undefined);
+  return run;
 }
 
-export async function redo(): Promise<void> {
-  const item = redoStack.pop();
-  if (!item) return;
+// Bumped by clearUndoHistory(): a step still running from before the clear
+// must not put its entry back into the new, empty history.
+let _generation = 0;
+
+async function step(from: StackItem[], to: StackItem[], direction: 'undo' | 'redo'): Promise<boolean> {
+  const item = from.pop();
+  if (!item) return false;
+  const generation = _generation;
   _isUndoing = true;
   _forgetReplay = false;
   try {
-    await executeItem(item, 'redo');
+    await executeItem(item, direction);
     if (_forgetReplay) redoStack.length = 0;
-    else undoStack.push(item);
+    else if (generation === _generation) to.push(item);
   } catch (err) {
-    // Restore item so it's not lost
-    redoStack.push(item);
+    // The entry refers to something that no longer exists (deleted on
+    // another device, say). Drop it so the rest of the history still works.
     throw err;
   } finally {
     _isUndoing = false;
   }
   _afterUndoRedo?.();
+  return true;
+}
+
+/** Undo the latest change. Resolves false when there was nothing to undo. */
+export function undo(): Promise<boolean> {
+  return enqueue(() => step(undoStack, redoStack, 'undo'));
+}
+
+/** Redo the latest undone change. Resolves false when there was nothing to redo. */
+export function redo(): Promise<boolean> {
+  return enqueue(() => step(redoStack, undoStack, 'redo'));
+}
+
+/**
+ * Forget all undo and redo steps: after erasing everything, and when the
+ * library changes hands (sign-out, account switch, moving to or from local
+ * mode), where replaying an older step could bring one owner's bookmarks
+ * into the other's library.
+ */
+export function clearUndoHistory(): void {
+  _generation++;
+  undoStack.length = 0;
+  redoStack.length = 0;
+  // An open group (a bulk action still running) ends with nothing to keep.
+  if (_groupEntries) _groupEntries = [];
 }

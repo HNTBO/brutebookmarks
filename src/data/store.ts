@@ -637,10 +637,52 @@ function loadStoredLibrary(): void {
 }
 
 // --- Legacy save (localStorage fallback when Convex is not active) ---
-export async function saveData(): Promise<void> {
+export function saveData(): void {
   if (_convexActive) return; // Convex handles persistence
-  writeSnapshotCache();
+  // The library is three keys written one after another; keep the complete
+  // previous set so a failure on any of them can be undone as a whole.
+  const previous = {
+    data: localStorage.getItem(SPEED_DIAL_DATA_KEY),
+    groups: localStorage.getItem(SPEED_DIAL_GROUPS_KEY),
+    meta: localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY),
+  };
+  try {
+    writeSnapshotCache();
+  } catch (err) {
+    // Storage full: put storage and memory back to the last complete save,
+    // so the screen never shows a change that won't survive a reload (#53).
+    restoreSavedLibrary(previous);
+    throw err;
+  }
   rebuildLocalLayout();
+}
+
+function restoreSavedLibrary(previous: { data: string | null; groups: string | null; meta: string | null }): void {
+  for (const [key, value] of [
+    [SPEED_DIAL_DATA_KEY, previous.data],
+    [SPEED_DIAL_GROUPS_KEY, previous.groups],
+    [SPEED_DIAL_SNAPSHOT_META_KEY, previous.meta],
+  ] as const) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    } catch {
+      // Restoring the smaller previous value normally fits; keep going.
+    }
+  }
+  lastLibrarySnapshot = previous.data;
+  lastGroupsSnapshot = previous.groups;
+  _snapshotMeta = parseSnapshotMeta(previous.meta);
+  try {
+    const saved = previous.data ? JSON.parse(previous.data) : [];
+    _categories = Array.isArray(saved) ? saved : [];
+    const groups = previous.groups ? JSON.parse(previous.groups) : [];
+    _localTabGroups = Array.isArray(groups) ? groups : [];
+  } catch {
+    // Keep what is in memory if the saved copy can't be read.
+  }
+  rebuildLocalLayout();
+  rerender();
 }
 
 // --- Bulk local changes (#59) ---
@@ -1387,11 +1429,11 @@ export async function updateCategory(id: string, name: string): Promise<void> {
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  let capturedData: { name: string; bookmarks: Bookmark[] } | undefined;
+  let capturedData: { name: string; bookmarks: Bookmark[]; groupId?: string; order?: number } | undefined;
   if (!isUndoing()) {
     const cat = _categories.find((c) => c.id === id);
     if (cat) {
-      capturedData = { name: cat.name, bookmarks: cat.bookmarks.map((b) => ({ ...b })) };
+      capturedData = { name: cat.name, bookmarks: cat.bookmarks.map((b) => ({ ...b })), groupId: cat.groupId, order: cat.order };
     }
   }
   if (_convexActive) {
@@ -1414,7 +1456,10 @@ export async function deleteCategory(id: string): Promise<void> {
     const ref = { currentId: id };
     pushUndo({
       undo: async () => {
-        ref.currentId = await createCategory(data.name);
+        // Back in its tab group (if that still exists) and at its old place.
+        const groupStillThere = data.groupId && getTabGroups().some((g) => g.id === data.groupId);
+        ref.currentId = await createCategory(data.name, groupStillThere ? data.groupId : undefined);
+        if (data.order !== undefined) await reorderCategory(ref.currentId, data.order);
         for (const bk of data.bookmarks) {
           await createBookmark(ref.currentId, bk.title, bk.url, bk.iconPath, bk.importedFavicon);
         }
@@ -1836,6 +1881,8 @@ export async function eraseAllData(): Promise<void> {
     saveData();
     rerender();
   }
+  // Nothing erased can be brought back, so older entries would only fail.
+  clearUndoHistory();
 }
 
 function localImportId(id: string, used: Set<string>): string {
