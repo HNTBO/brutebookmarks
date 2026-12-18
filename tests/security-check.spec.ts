@@ -30,9 +30,8 @@ test.describe('Security checks', () => {
     page.on('console', (msg) => {
       const text = msg.text();
       if (text.toLowerCase().includes('content security policy')) {
-        // frame-ancestors is intentionally in <meta> CSP but browsers ignore it there —
-        // this is a known benign warning, not an actual violation
-        if (text.includes("'frame-ancestors'") && text.includes('ignored')) return;
+        // frame-ancestors now comes only from the vercel.json header (#45),
+        // so any CSP console message is a real problem.
         cspErrors.push(text);
       }
     });
