@@ -55,7 +55,9 @@ export default defineSchema({
     useBruteProfilePicture: v.optional(v.boolean()),
     foundingMemberSince: v.optional(v.float64()),
     updatedAt: v.float64(),
-  }).index('by_user', ['userId']),
+  }).index('by_user', ['userId'])
+    // Counting founding members reads only their rows, not every user (#64).
+    .index('by_founding_member', ['foundingMemberSince']),
 
   syncWatermarks: defineTable({
     userId: v.string(),

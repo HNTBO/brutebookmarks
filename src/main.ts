@@ -1,4 +1,5 @@
 import './styles/main.css';
+import { announce, errorMessage } from './utils/announce';
 import { renderApp } from './app';
 import { initializeData, setRenderCallback, setPreferencesCallback, setPreferencesCollector, activateConvex, getSnapshotCacheMeta, hasConvexHydrated, setSyncWatermark, getCategories, getLayoutItems, flushDeferredLocalPersistence, createBookmark as createStoreBookmark, isConvexMode } from './data/store';
 import { applyBookmarkLetterKey, clearBookmarkInitialFilter, getBookmarkInitialFilter, navigateTabbedCategory, renderCategories, renderStartupShell } from './components/categories';
@@ -12,17 +13,17 @@ import { initCategoryModal, openAddCategoryModal, openEditCategoryModal } from '
 import { initSettingsModal, openSettingsModal } from './components/modals/settings-modal';
 import { dismissTopModal } from './utils/modal-manager';
 import { initScrollbarReveal } from './features/scrollbar-reveal';
-import { initConfirmModal, styledConfirm } from './components/modals/confirm-modal';
+import { initConfirmModal, styledAlert, styledConfirm } from './components/modals/confirm-modal';
 import { initUploadArea, useFavicon, toggleIconSearch, searchIcons, toggleEmojiSearch, searchEmojis, activateCustomUploadMode } from './components/icon-picker';
 import { toggleTheme, syncThemeUI, applyTheme, randomizeAccentHue } from './features/theme';
-import { undo, redo, setAfterUndoRedoCallback, runInUndoGroup } from './features/undo';
+import { undo, redo, setAfterUndoRedoCallback, runInUndoGroup, clearUndoHistory } from './features/undo';
 import { updateCardSize, updatePageWidth, syncPreferencesUI, getCardSize, getPageWidth, applyPreferences, collectPreferences, flushSyncToConvex, cycleBarscale, toggleWireframe, randomizeBarscale, randomizeWireframe, randomizeXY, getWireframe, initBarscaleAndWireframe, getEasterEggs } from './features/preferences';
-import { initClerk, getAuthToken, initExtensionBridge, triggerSignIn } from './auth/clerk';
+import { initClerk, getAuthToken, initExtensionBridge, triggerSignIn, getClerkInstance, onLocalModeChosen } from './auth/clerk';
 import { initConvexClient, setConvexAuth, getConvexClient } from './data/convex-client';
 import { getAppMode, setAppMode } from './data/local-storage';
 import { isWebUrl } from './utils/web-url';
 import { showWelcomeGate, hideWelcomeGate } from './components/welcome-gate';
-import { seedLocalDefaults } from './data/store';
+import { seedLocalDefaults, clearSyncCache, deactivateConvex, endAccountSession, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner, setLocalHandOff, LOCAL_LIBRARY_STORAGE_KEYS, reloadLocalLibraryFromStorage } from './data/store';
 import { ackLocalQuickSaves, initExtensionDetection, onExtensionInstalled, onLocalQuickSave, requestExtensionLocalData, requestLocalQuickSaves, syncExtensionLocalSnapshot } from './utils/extension-bridge';
 import type { BridgeLocalQuickSave, BridgeLocalSnapshot } from './shared/bridge-types';
 import { api } from '../convex/_generated/api';
@@ -69,6 +70,32 @@ onLocalQuickSave(() => {
 window.addEventListener('hashchange', () => {
   if (!appDataInitialized) return;
   void handleLocalQuickSaveHash();
+});
+
+// Local mode with the app open in two tabs: follow the other tab's saves
+// (#54). The storage event only fires in the tabs that didn't write.
+window.addEventListener('storage', (event) => {
+  // Use this tab's own mode: localStorage.clear() in another tab also removes
+  // the stored appMode, and that clear must still reach this tab.
+  if (!appDataInitialized || isConvexMode()) return;
+  if (event.key !== null && !LOCAL_LIBRARY_STORAGE_KEYS.includes(event.key)) return;
+  reloadLocalLibraryFromStorage();
+});
+
+// Offline app shell (#60): production builds only, so the dev server never
+// serves stale modules. Convex and Clerk traffic is never cached (public/sw.js).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.warn('[Offline] Service worker registration failed:', err);
+    });
+  }, { once: true });
+}
+
+// "Use locally instead" brings back this device's own local library, never
+// a cached account library.
+onLocalModeChosen(() => {
+  restoreLocalLibrary();
 });
 
 // Render the HTML shell
@@ -153,6 +180,16 @@ document.getElementById('use-emoji-btn')!.addEventListener('click', toggleEmojiS
 document.getElementById('upload-custom-btn')!.addEventListener('click', activateCustomUploadMode);
 document.getElementById('icon-search-btn')!.addEventListener('click', searchIcons);
 document.getElementById('emoji-search-query')!.addEventListener('input', searchEmojis);
+// The search boxes sit inside the bookmark form: Enter must search, not save
+// and close the form (#56).
+document.getElementById('icon-search-query')!.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  searchIcons();
+});
+document.getElementById('emoji-search-query')!.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') e.preventDefault();
+});
 // Wikimedia and emoji results are role="button" divs: Enter and Space pick them.
 for (const id of ['icon-results', 'emoji-results']) {
   document.getElementById(id)!.addEventListener('keydown', (e) => {
@@ -223,12 +260,32 @@ document.getElementById('categories-container')!.addEventListener('keydown', (e)
   openAddBookmarkModal(addCard.dataset.categoryId!);
 });
 
+/** Undo or redo with feedback: announced for screen readers, failures shown. */
+function runHistoryStep(direction: 'undo' | 'redo'): void {
+  const label = direction === 'undo' ? 'Undo' : 'Redo';
+  void (direction === 'undo' ? undo() : redo()).then((done) => {
+    announce(done ? (direction === 'undo' ? 'Undone' : 'Redone') : `Nothing to ${direction}`);
+  }, (err) => {
+    console.error(`[${label}] failed:`, err);
+    announce(`${label} failed`);
+    void styledAlert(`Couldn't ${direction} that change (${errorMessage(err)}). It was removed from the history, so the next ${label} goes further back.`, label);
+  });
+}
+
 function syncControlAddMode(active: boolean): void {
   document.body.classList.toggle('control-add-mode', active);
   document.querySelectorAll<HTMLElement>('.tab-group-action-btn').forEach((button) => {
     button.title = active
       ? button.dataset.groupId ? 'Add tab to this group' : 'Add tab beside this category'
       : button.dataset.groupId ? 'Edit tab. Hold Ctrl to add a tab' : 'Edit category. Hold Ctrl to add a tab';
+    // Keep the accessible name in step with what a click will do.
+    if (active) {
+      button.dataset.editLabel ??= button.getAttribute('aria-label') ?? '';
+      button.setAttribute('aria-label', button.title);
+    } else if (button.dataset.editLabel !== undefined) {
+      button.setAttribute('aria-label', button.dataset.editLabel);
+      delete button.dataset.editLabel;
+    }
   });
   document.querySelectorAll<HTMLElement>('.bookmark-action-btn').forEach((button) => {
     button.title = active ? 'Delete bookmark' : 'Edit bookmark. Hold Ctrl to delete';
@@ -248,12 +305,12 @@ document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       if (e.key === 'z' && !e.shiftKey) {
         e.preventDefault();
-        undo();
+        runHistoryStep('undo');
         return;
       }
       if ((e.key === 'z' && e.shiftKey) || (e.key === 'y' && !e.shiftKey)) {
         e.preventDefault();
-        redo();
+        runHistoryStep('redo');
         return;
       }
     }
@@ -781,14 +838,11 @@ async function init(): Promise<void> {
 
   const mode = getAppMode();
   if (mode === 'sync') {
-    if (hasRenderableSyncSnapshot()) {
-      renderCategories();
-      markCacheRender();
-    } else {
-      renderStartupShell();
-      markStartup('bb:start:shell-render');
-      measureStartup('bb:start:time-to-shell-render', 'bb:start:init', 'bb:start:shell-render');
-    }
+    // A cached account library is shown only once Clerk confirms who is
+    // signed in (startConvex below). Until then, the loading shell.
+    renderStartupShell();
+    markStartup('bb:start:shell-render');
+    measureStartup('bb:start:time-to-shell-render', 'bb:start:init', 'bb:start:shell-render');
   } else {
     renderCategories();
     markStartup('bb:start:local-render');
@@ -829,12 +883,29 @@ async function init(): Promise<void> {
   initClerk().then((clerk) => {
     if (!clerk) return;
 
-    const startConvex = () => {
+    // Account data leaves this browser when nobody is signed in at load (a
+    // previous session ended). Another tab may have switched this browser to
+    // local mode meanwhile; then the stored library is local data, keep it.
+    if (!clerk.user && getAppMode() === 'sync') clearSyncCache();
+    watchAccount(clerk);
+
+    const startConvex = (userId: string) => {
+      // Another tab may have switched this browser to local mode while Clerk
+      // was loading; then the stored library is local data, leave it alone.
+      if (getAppMode() !== 'sync') return;
+      // Drops a cache written for another account before anything uses it.
+      setCacheOwner(userId);
       if (getConvexClient()) return; // Already initialized
+      // The owner is confirmed: the cached library can be shown now.
+      const cacheRendered = hasRenderableSyncSnapshot() && !hasConvexHydrated();
+      if (cacheRendered) {
+        renderCategories();
+        markCacheRender();
+      }
       const convexClient = initConvexClient();
       if (convexClient) {
         setConvexAuth(() => getAuthToken({ template: 'convex' }));
-        void maybeRenderSyncCache(convexClient, hasRenderableSyncSnapshot());
+        void maybeRenderSyncCache(convexClient, cacheRendered);
         activateConvex();
       }
       initExtensionBridge();
@@ -842,16 +913,57 @@ async function init(): Promise<void> {
 
     if (clerk.user) {
       // Already signed in — activate immediately
-      startConvex();
+      startConvex(clerk.user.id);
     } else {
       // Not signed in — wait for sign-in via overlay
       const unsub = clerk.addListener(({ user }) => {
         if (user && getAppMode() === 'sync') {
           unsub?.();
-          startConvex();
+          startConvex(user.id);
         }
       });
     }
+  });
+}
+
+type ClerkLike = NonNullable<ReturnType<typeof getClerkInstance>>;
+let accountWatchInstalled = false;
+
+/**
+ * Keep the cached account library tied to the signed-in account for the life
+ * of the page. Signing out removes it at once; switching to another account
+ * removes it and reloads, so nothing of the previous account stays on screen
+ * or in Convex subscriptions.
+ */
+function watchAccount(clerk: ClerkLike): void {
+  if (accountWatchInstalled) return;
+  accountWatchInstalled = true;
+  let currentUserId: string | null = clerk.user?.id ?? null;
+  let sessionEndedInThisPage = false;
+  clerk.addListener(({ user }) => {
+    const nextUserId = user?.id ?? null;
+    if (nextUserId === currentUserId) return;
+    const previousUserId = currentUserId;
+    currentUserId = nextUserId;
+    if (previousUserId) {
+      // Sign-out or switch: always stop the old subscriptions; drop the
+      // cached library only while the stored data is still account data.
+      if (getAppMode() === 'sync') {
+        endAccountSession();
+      } else {
+        // Another tab switched this browser to local mode and restored the
+        // device library. Stop the account session and start again from that
+        // library, so the account's bookmarks are neither shown nor saved
+        // over it (#40).
+        deactivateConvex();
+        window.location.reload();
+        return;
+      }
+      sessionEndedInThisPage = true;
+    }
+    if (getAppMode() !== 'sync') return;
+    // A new session after one ended in this page starts from a fresh load.
+    if (nextUserId && sessionEndedInThisPage) window.location.reload();
   });
 }
 
@@ -872,14 +984,49 @@ function unwireAvatarSignIn(): void {
 }
 
 export async function upgradeToSync(): Promise<void> {
+  // Keep the local library under its own key: the account's cache takes over
+  // speedDialData, and rebuild() offers to add the local bookmarks.
+  // A reorder may still be waiting to be saved: include it in the copy.
+  flushDeferredLocalPersistence();
+  try {
+    setAsideLocalLibrary();
+  } catch (err) {
+    console.error('[Sync] Could not set the local library aside:', err);
+    await styledAlert(
+      'This browser is out of storage space, so your local bookmarks can\'t be kept safe while you sign in. Free some space (or export a backup from Settings) and try again.',
+      'Sign in',
+    );
+    return;
+  }
   setAppMode('sync');
 
-  const signedIn = await triggerSignIn();
+  // Until sign-in completes, local edits also update the set-aside copy, so
+  // neither completing nor abandoning sign-in loses them (#40).
+  setLocalHandOff(true);
+  let signedIn: boolean;
+  try {
+    signedIn = await triggerSignIn();
+  } finally {
+    flushDeferredLocalPersistence();
+    setLocalHandOff(false);
+  }
   if (!signedIn) {
     // User abandoned sign-in — revert to local
     setAppMode('local');
+    restoreLocalLibrary();
     return;
   }
+  // From here the library belongs to the account: local undo steps must not
+  // replay into it.
+  clearUndoHistory();
+
+  // Another tab may have picked local mode while this sign-in was open; then
+  // the stored library is that tab's local data and must not be replaced.
+  if (getAppMode() !== 'sync') return;
+
+  const clerk = getClerkInstance();
+  if (clerk?.user) setCacheOwner(clerk.user.id);
+  if (clerk) watchAccount(clerk);
 
   unwireAvatarSignIn();
 

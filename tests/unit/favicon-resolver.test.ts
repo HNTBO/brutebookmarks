@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { resolveFavicon } from '../../convex/favicons';
+import { resolveFavicon, resolveFaviconBulk } from '../../convex/favicons';
 import { safeFetch } from '../../convex/ssrf_guard';
 
 vi.mock('../../convex/ssrf_guard', async importOriginal => ({
@@ -94,4 +94,58 @@ it('never requests private icon, manifest or bookmark URLs taken from page HTML'
     expect(await action._handler(ctx, { url })).toEqual({ source: 'not-found', iconUrl: null });
   }
   expect(requested).toEqual([]);
+});
+
+it('tries at most 8 declared icons from a page that lists hundreds', async () => {
+  const page = '<html><head>' + Array.from({ length: 300 }, (_, i) => `<link rel="icon" href="/i${i}.png">`).join('') + '</head></html>';
+  const requested: string[] = [];
+  vi.mocked(safeFetch).mockImplementation(async (url) => {
+    requested.push(url);
+    if (url === `https://${domain}`) return new Response(page, { headers: { 'content-type': 'text/html' } });
+    return new Response(null, { status: 404 });
+  });
+  const ctx = {
+    auth: { getUserIdentity: async () => ({ subject: 'fixture' }) },
+    runQuery: vi.fn().mockResolvedValue(null),
+    runMutation: vi.fn(),
+  };
+  const action = resolveFavicon as typeof resolveFavicon & {
+    _handler(context: typeof ctx, args: { url: string }): Promise<unknown>;
+  };
+  await action._handler(ctx, { url: `https://${domain}` });
+  const declared = new Set(requested.filter((url) => /\/i\d+\.png$/.test(url)));
+  expect(declared.size).toBeLessThanOrEqual(8);
+});
+
+it('a forced refresh within 10 minutes of the last lookup is served from cache', async () => {
+  vi.mocked(safeFetch).mockClear();
+  vi.mocked(safeFetch).mockImplementation(async () => new Response(null, { status: 404 }));
+  const cached = { source: 'html-favicon', iconUrl: 'https://fixture.example/icon.png', fetchedAt: Date.now() - 60_000 };
+  const ctx = {
+    auth: { getUserIdentity: async () => ({ subject: 'fixture' }) },
+    runQuery: vi.fn().mockResolvedValue(cached),
+    runMutation: vi.fn(),
+  };
+  const action = resolveFavicon as typeof resolveFavicon & {
+    _handler(context: typeof ctx, args: { url: string; forceRefresh?: boolean }): Promise<unknown>;
+  };
+  expect(await action._handler(ctx, { url: `https://${domain}`, forceRefresh: true })).toEqual({ iconUrl: cached.iconUrl, source: cached.source });
+  expect(safeFetch).not.toHaveBeenCalled();
+});
+
+it('bulk lookups resolve at most 200 domains per call', async () => {
+  vi.mocked(safeFetch).mockClear();
+  vi.mocked(safeFetch).mockImplementation(async () => new Response(null, { status: 404 }));
+  const ctx = {
+    auth: { getUserIdentity: async () => ({ subject: 'fixture' }) },
+    runQuery: vi.fn().mockResolvedValue({ source: 'html-favicon', iconUrl: 'https://cached.example/i.png', fetchedAt: Date.now() }),
+    runMutation: vi.fn(),
+  };
+  const bulk = resolveFaviconBulk as typeof resolveFaviconBulk & {
+    _handler(context: typeof ctx, args: { bookmarks: { bookmarkId: string; url: string }[] }): Promise<{ bookmarkId: string }[]>;
+  };
+  const bookmarks = Array.from({ length: 250 }, (_, i) => ({ bookmarkId: `b${i}`, url: `https://site${i}.example/` }));
+  const results = await bulk._handler(ctx, { bookmarks });
+  expect(ctx.runQuery).toHaveBeenCalledTimes(200);
+  expect(results).toHaveLength(200);
 });

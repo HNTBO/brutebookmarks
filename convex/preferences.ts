@@ -1,13 +1,24 @@
-import { query, mutation } from './_generated/server';
+import { query, mutation, type QueryCtx } from './_generated/server';
+import { THEMES, clampNumber, sanitizeAccent } from './validation';
 import { v } from 'convex/values';
 
 const FOUNDING_MEMBER_CAP = 1000;
 
+/**
+ * Founding members so far, reading at most FOUNDING_MEMBER_CAP rows through
+ * the by_founding_member index instead of scanning every user (#64).
+ */
+async function countFoundingMembers(ctx: QueryCtx): Promise<number> {
+  const rows = await ctx.db
+    .query('userPreferences')
+    .withIndex('by_founding_member', (q) => q.gt('foundingMemberSince', 0))
+    .take(FOUNDING_MEMBER_CAP);
+  return rows.length;
+}
+
 export const getFoundingMemberStats = query({
   handler: async (ctx) => {
-    const allPrefs = await ctx.db.query('userPreferences').collect();
-    const count = allPrefs.filter((p) => p.foundingMemberSince !== undefined).length;
-    return { count, cap: FOUNDING_MEMBER_CAP };
+    return { count: await countFoundingMembers(ctx), cap: FOUNDING_MEMBER_CAP };
   },
 });
 
@@ -41,6 +52,12 @@ export const set = mutation({
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error('Not authenticated');
     const userId = identity.subject;
+    // Only known values (#48): the client never sends anything else.
+    if (!(THEMES as readonly string[]).includes(args.theme)) throw new Error('Invalid theme');
+    const accentColorDark = sanitizeAccent(args.accentColorDark);
+    const accentColorLight = sanitizeAccent(args.accentColorLight);
+    const cardSize = clampNumber(args.cardSize, 60, 120);
+    const pageWidth = clampNumber(args.pageWidth, 50, 100);
 
     const existing = await ctx.db
       .query('userPreferences')
@@ -49,12 +66,12 @@ export const set = mutation({
 
     const data = {
       theme: args.theme,
-      accentColorDark: args.accentColorDark,
-      accentColorLight: args.accentColorLight,
+      accentColorDark,
+      accentColorLight,
       wireframeDark: args.wireframeDark,
       wireframeLight: args.wireframeLight,
-      cardSize: args.cardSize,
-      pageWidth: args.pageWidth,
+      cardSize,
+      pageWidth,
       showCardNames: args.showCardNames,
       autofillUrl: args.autofillUrl,
       openBookmarksInNewTab: args.openBookmarksInNewTab,
@@ -67,8 +84,7 @@ export const set = mutation({
       await ctx.db.patch(existing._id, data);
     } else {
       // Check if founding member slots are available
-      const allPrefs = await ctx.db.query('userPreferences').collect();
-      const foundingCount = allPrefs.filter((p) => p.foundingMemberSince !== undefined).length;
+      const foundingCount = await countFoundingMembers(ctx);
 
       await ctx.db.insert('userPreferences', {
         ...data,

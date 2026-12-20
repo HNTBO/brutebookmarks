@@ -284,6 +284,7 @@ function renderBookmarkCards(entries: GridEntry[], showCardNames: boolean): stri
         <div class="bookmark-card ${!showCardNames ? 'hide-title' : ''}"
              tabindex="0"
              role="link"
+             aria-label="${escapeHtml(bookmark.title)}"
              data-bookmark-id="${escapeHtml(bookmark.id)}"
              data-category-id="${escapeHtml(categoryId)}"
              data-index="${index}"
@@ -293,7 +294,7 @@ function renderBookmarkCards(entries: GridEntry[], showCardNames: boolean): stri
             <span class="group-action-icon group-action-edit" aria-hidden="true">✎</span>
             <span class="group-action-icon bookmark-action-delete" aria-hidden="true">×</span>
           </button>
-          <img class="bookmark-icon" src="${escapeHtml(getIconUrl(bookmark))}" alt="${escapeHtml(bookmark.title)}" draggable="false" referrerpolicy="no-referrer">
+          <img class="bookmark-icon" src="${escapeHtml(getIconUrl(bookmark))}" alt="${escapeHtml(bookmark.title)}" draggable="false" referrerpolicy="no-referrer" loading="lazy">
           <div class="bookmark-title">${escapeHtml(bookmark.title)}</div>
         </div>
       `,
@@ -497,7 +498,7 @@ function renderSingleCategory(category: Category, currentCardSize: number, showC
           ${escapeHtml(category.name)}
         </div>
       </div>
-      <button class="category-edit-btn tab-group-action-btn" data-category-id="${escapeHtml(category.id)}" title="Edit category. Hold Ctrl to add a tab">
+      <button class="category-edit-btn tab-group-action-btn" data-category-id="${escapeHtml(category.id)}" title="Edit category. Hold Ctrl to add a tab" aria-label="Edit category ${escapeHtml(category.name)}. Hold Ctrl to add a tab">
         <span class="group-action-icon group-action-edit">✎</span>
         <span class="group-action-icon group-action-add" aria-hidden="true">+</span>
       </button>
@@ -550,7 +551,7 @@ function renderMobileTabGroup(group: TabGroup, currentCardSize: number, showCard
       <div class="tab-bar tab-bar-mobile" role="tablist">
         <div class="tab-ribbon">${tabsHtml(rotated, activeTabId)}</div>
       </div>
-      <button class="category-edit-btn tab-group-action-btn" data-group-id="${escapeHtml(group.id)}" data-action="edit-group" title="Edit tab. Hold Ctrl to add a tab">
+      <button class="category-edit-btn tab-group-action-btn" data-group-id="${escapeHtml(group.id)}" data-action="edit-group" title="Edit tab. Hold Ctrl to add a tab" aria-label="Edit active tab. Hold Ctrl to add a tab">
         <span class="group-action-icon group-action-edit">✎</span>
         <span class="group-action-icon group-action-add" aria-hidden="true">+</span>
       </button>
@@ -598,10 +599,11 @@ function renderMobileTabGroup(group: TabGroup, currentCardSize: number, showCard
 
     // Toggle panels immediately
     groupEl.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('tab-panel-active'));
-    groupEl.querySelector(`[data-tab-panel-id="${catId}"]`)?.classList.add('tab-panel-active');
+    groupEl.querySelector(`[data-tab-panel-id="${CSS.escape(catId)}"]`)?.classList.add('tab-panel-active');
 
     const ribbon = groupEl.querySelector('.tab-ribbon') as HTMLElement;
-    if (!ribbon) { rebuildRibbon(catId); return; }
+    // No slide when the user asked for reduced motion (#66).
+    if (!ribbon || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { rebuildRibbon(catId); return; }
 
     const dir = direction || 'forward';
     sliding = true;
@@ -619,7 +621,7 @@ function renderMobileTabGroup(group: TabGroup, currentCardSize: number, showCard
       }
       // Swap active class immediately (no flash at rebuild)
       ribbon.querySelector('.tab-active')?.classList.remove('tab-active');
-      ribbon.querySelector(`[data-tab-category-id="${catId}"]`)?.classList.add('tab-active');
+      ribbon.querySelector(`[data-tab-category-id="${CSS.escape(catId)}"]`)?.classList.add('tab-active');
       // Slide left
       ribbon.style.transition = 'transform 0.25s ease';
       ribbon.style.transform = `translateX(${-offset}px)`;
@@ -695,7 +697,7 @@ function renderTabGroup(group: TabGroup, currentCardSize: number, showCardNames:
           )
           .join('')}
       </div>
-      <button class="category-edit-btn tab-group-action-btn" data-group-id="${escapeHtml(group.id)}" data-action="edit-group" title="Edit tab. Hold Ctrl to add a tab">
+      <button class="category-edit-btn tab-group-action-btn" data-group-id="${escapeHtml(group.id)}" data-action="edit-group" title="Edit tab. Hold Ctrl to add a tab" aria-label="Edit active tab. Hold Ctrl to add a tab">
         <span class="group-action-icon group-action-edit">✎</span>
         <span class="group-action-icon group-action-add" aria-hidden="true">+</span>
       </button>
@@ -719,7 +721,7 @@ function renderTabGroup(group: TabGroup, currentCardSize: number, showCardNames:
     setActiveTab(group.id, catId);
     updateTabsA11y(groupEl, catId);
     groupEl.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('tab-panel-active'));
-    groupEl.querySelector(`[data-tab-panel-id="${catId}"]`)?.classList.add('tab-panel-active');
+    groupEl.querySelector(`[data-tab-panel-id="${CSS.escape(catId)}"]`)?.classList.add('tab-panel-active');
   }
 
   // Wire tab clicks, keyboard activation, and pointer-based drag for reorder/ungroup
@@ -788,7 +790,7 @@ function renderCategoriesInto(container: HTMLElement): void {
     container.innerHTML = `
       <div class="empty-state">
         <h3>No categories yet</h3>
-        <p>Click "+ Category" to get started</p>
+        <p>Click the "+" button at the top to add a category</p>
       </div>
     `;
     return;

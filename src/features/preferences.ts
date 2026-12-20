@@ -157,6 +157,24 @@ export function updateCardSize(size: number): void {
   syncToConvex();
 }
 
+/**
+ * Show a size while the size controller is dragged, without saving it.
+ * The drag saves the final values once with updateCardSize/updatePageWidth (#59).
+ */
+export function previewCardSize(size: number): void {
+  ensurePrefsInit();
+  if (size === currentCardSize) return;
+  currentCardSize = size;
+  applyCardSizeToDOM();
+}
+
+export function previewPageWidth(width: number): void {
+  ensurePrefsInit();
+  if (width === currentPageWidth) return;
+  currentPageWidth = width;
+  applyPageWidthToDOM();
+}
+
 export function updatePageWidth(width: number): void {
   currentPageWidth = width;
   applyPageWidthToDOM();

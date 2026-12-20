@@ -1,3 +1,5 @@
+import { errorMessage } from '../../utils/announce';
+import { runSave } from '../../utils/save-feedback';
 import {
   getCategories,
   getTabGroups,
@@ -9,7 +11,7 @@ import {
   isConvexMode,
 } from '../../data/store';
 import { registerModal } from '../../utils/modal-manager';
-import { styledConfirm, styledPrompt } from './confirm-modal';
+import { styledAlert, styledConfirm, styledPrompt } from './confirm-modal';
 import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
 
 let editingCategoryId: string | null = null;
@@ -81,13 +83,28 @@ export function closeCategoryModal(): void {
 async function deleteCategoryFromModal(): Promise<void> {
   const categoryId = (document.getElementById('editing-category-id') as HTMLInputElement).value;
   if (categoryId && (await styledConfirm('Delete this category and all its bookmarks?', 'Delete Category'))) {
-    await deleteCategory(categoryId);
+    try {
+      await deleteCategory(categoryId);
+    } catch (err) {
+      console.error('[Category] Delete failed:', err);
+      await styledAlert(`Couldn't delete the category: ${errorMessage(err)}`, 'Not deleted');
+      return; // Keep the form open.
+    }
     closeCategoryModal();
   }
 }
 
 async function saveCategory(event: Event): Promise<void> {
   event.preventDefault();
+  const saved = await runSave(
+    document.getElementById('category-save-btn') as HTMLButtonElement | null,
+    'save the category',
+    () => persistCategory(),
+  );
+  if (saved) closeCategoryModal();
+}
+
+async function persistCategory(): Promise<void> {
   const name = (document.getElementById('category-name') as HTMLInputElement).value;
   const groupSelect = document.getElementById('category-group-select') as HTMLSelectElement;
   const selectedGroupValue = isConvexMode() ? groupSelect.value : '';
@@ -119,7 +136,6 @@ async function saveCategory(event: Event): Promise<void> {
       await createCategory(name, selectedGroupValue || defaultGroupId);
     }
   }
-  closeCategoryModal();
 }
 
 export function initCategoryModal(): void {

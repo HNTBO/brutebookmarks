@@ -1,5 +1,5 @@
 import type { Bookmark, Category, TabGroup, LayoutItem, UserPreferences } from '../types';
-import { isWebUrl, WEB_URL_ERROR } from '../utils/web-url';
+import { clampText, isWebUrl, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, normalizeWebUrl, WEB_URL_ERROR } from '../utils/web-url';
 import { sameBookmarkIcon } from '../shared/bookmark-icon';
 import { getConvexClient } from './convex-client';
 import { api } from '../../convex/_generated/api';
@@ -10,17 +10,22 @@ import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { DEFAULT_LAYOUT } from './defaults';
 import { styledConfirm, styledAlert } from '../components/modals/confirm-modal';
 import { getAppMode } from './local-storage';
-import { pushUndo, isUndoing } from '../features/undo';
+import { pushUndo, isUndoing, runInUndoGroup, discardGroupEntries, forgetCurrentReplay, clearUndoHistory } from '../features/undo';
 import { buildSnapshotDigest } from '../utils/snapshot-watermark';
+import { assignImportOrders, maxTopLevelOrder, planImport, type BackupTabGroup } from '../utils/library-backup';
 import type { SnapshotCacheMeta, StartupWatermark } from '../utils/snapshot-watermark';
 
 const SPEED_DIAL_DATA_KEY = 'speedDialData';
 const SPEED_DIAL_GROUPS_KEY = 'speedDialTabGroups';
 const SPEED_DIAL_SNAPSHOT_META_KEY = 'speedDialSnapshotMeta';
+/** A local-mode library set aside while this device uses an account. */
+const LOCAL_LIBRARY_KEY = 'speedDialLocalLibrary';
 
 // --- State ---
 let _categories: Category[] = [];
 let lastLibrarySnapshot: string | null = null;
+// The stored tab groups as this tab last wrote or read them (#59).
+let lastGroupsSnapshot: string | null = null;
 let _layoutItems: LayoutItem[] = [];
 let _tabGroups: TabGroup[] = [];
 let _localTabGroups: { id: string; name: string; order: number }[] = [];
@@ -30,6 +35,10 @@ let _unsubscribes: (() => void)[] = [];
 let _convexHydrated = false;
 let _snapshotMeta: SnapshotCacheMeta | null = null;
 let _currentWatermark: { revision: number; updatedAt: number } | null = null;
+/** Increments per Convex session; callbacks of older sessions are ignored. */
+let _convexSession = 0;
+/** Signed-in account whose data the sync cache holds. */
+let _cacheOwnerId: string | null = null;
 
 /** Get Convex client or throw if not initialized. Use in mutation helpers. */
 function requireConvexClient() {
@@ -180,6 +189,9 @@ function parseSnapshotMeta(raw: string | null): SnapshotCacheMeta | null {
       if (typeof parsed.watermarkUpdatedAt === 'number') {
         meta.watermarkUpdatedAt = parsed.watermarkUpdatedAt;
       }
+      if (typeof parsed.ownerId === 'string' && parsed.ownerId) {
+        meta.ownerId = parsed.ownerId;
+      }
       return meta;
     }
     return null;
@@ -195,8 +207,20 @@ function persistLibrary(categories: Category[]): void {
 }
 
 function writeSnapshotCache(): void {
+  // An account library is cached only while the browser is still in sync
+  // mode: another tab may have switched to local mode and restored its
+  // library under the same keys.
+  if (_convexActive && getAppMode() !== 'sync') return;
   persistLibrary(_categories);
-  localStorage.setItem(SPEED_DIAL_GROUPS_KEY, JSON.stringify(_localTabGroups));
+  const groups = JSON.stringify(_localTabGroups);
+  localStorage.setItem(SPEED_DIAL_GROUPS_KEY, groups);
+  lastGroupsSnapshot = groups;
+  // While sign-in is open after the local library was set aside, local edits
+  // still happen here: keep the set-aside copy in step so none is lost.
+  if (_localHandOff && !_convexActive) {
+    const aside = readSetAsideLocalLibrary();
+    if (aside) writeSetAsideLocalLibrary({ ...aside, categories: _categories, tabGroups: _localTabGroups, savedAt: Date.now() });
+  }
 
   const meta: SnapshotCacheMeta = {
     version: 1,
@@ -207,8 +231,170 @@ function writeSnapshotCache(): void {
     meta.watermarkRevision = _currentWatermark.revision;
     meta.watermarkUpdatedAt = _currentWatermark.updatedAt;
   }
+  if (_convexActive && _cacheOwnerId) {
+    meta.ownerId = _cacheOwnerId;
+  }
   localStorage.setItem(SPEED_DIAL_SNAPSHOT_META_KEY, JSON.stringify(meta));
   _snapshotMeta = meta;
+}
+
+// --- Account data vs device data ---
+//
+// speedDialData holds either the local-mode library (device data) or, in sync
+// mode, a cache of the signed-in account's library (account data). Account
+// data is tagged with its owner and removed on sign-out. A local library is
+// set aside under its own key while the device uses an account, so the cache
+// never overwrites it and is never mistaken for it.
+
+interface SetAsideLocalLibrary {
+  version: 1;
+  categories: Category[];
+  tabGroups: { id: string; name: string; order: number }[];
+  savedAt: number;
+  /** The user chose to keep these bookmarks out of their account. */
+  keptSeparate?: boolean;
+}
+
+function readSetAsideLocalLibrary(): SetAsideLocalLibrary | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LOCAL_LIBRARY_KEY) || 'null') as Partial<SetAsideLocalLibrary> | null;
+    if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.categories)) return null;
+    return {
+      version: 1,
+      categories: parsed.categories,
+      tabGroups: Array.isArray(parsed.tabGroups) ? parsed.tabGroups : [],
+      savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : 0,
+      keptSeparate: parsed.keptSeparate === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeSetAsideLocalLibrary(library: SetAsideLocalLibrary): void {
+  localStorage.setItem(LOCAL_LIBRARY_KEY, JSON.stringify(library));
+}
+
+function readStoredArray<T>(key: string): T[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function countBookmarks(categories: Category[]): number {
+  return categories.reduce((sum, category) => sum + (Array.isArray(category.bookmarks) ? category.bookmarks.length : 0), 0);
+}
+
+/**
+ * Before a local-mode user signs in, keep their local library under its own
+ * key. The account's cache will take over speedDialData.
+ */
+export function setAsideLocalLibrary(): void {
+  if (getAppMode() !== 'local') return;
+  const categories = readStoredArray<Category>(SPEED_DIAL_DATA_KEY);
+  if (categories.length === 0) return;
+  writeSetAsideLocalLibrary({
+    version: 1,
+    categories,
+    tabGroups: readStoredArray(SPEED_DIAL_GROUPS_KEY),
+    savedAt: Date.now(),
+  });
+}
+
+/**
+ * Entering local mode: bring back the local library that was set aside, or,
+ * when the stored data belongs to an account, start from an empty library
+ * rather than adopting that account's bookmarks.
+ */
+export function restoreLocalLibrary(): void {
+  const aside = readSetAsideLocalLibrary();
+  if (aside) {
+    persistLibrary(aside.categories);
+    lastGroupsSnapshot = JSON.stringify(aside.tabGroups);
+    localStorage.setItem(SPEED_DIAL_GROUPS_KEY, lastGroupsSnapshot);
+    localStorage.removeItem(SPEED_DIAL_SNAPSHOT_META_KEY);
+    localStorage.removeItem(LOCAL_LIBRARY_KEY);
+    _categories = aside.categories;
+    _localTabGroups = aside.tabGroups;
+    _snapshotMeta = null;
+    clearUndoHistory();
+    rebuildLocalLayout();
+    rerender();
+    return;
+  }
+  if (_snapshotMeta?.ownerId) clearSyncCache();
+}
+
+/**
+ * Remove the cached account library from this browser (sign-out, or a
+ * different account signing in). The set-aside local library is device data
+ * and stays.
+ */
+export function clearSyncCache(): void {
+  if (_localStorageTimer) {
+    clearTimeout(_localStorageTimer);
+    _localStorageTimer = null;
+  }
+  localStorage.removeItem(SPEED_DIAL_DATA_KEY);
+  localStorage.removeItem(SPEED_DIAL_GROUPS_KEY);
+  localStorage.removeItem(SPEED_DIAL_SNAPSHOT_META_KEY);
+  lastLibrarySnapshot = null;
+  lastGroupsSnapshot = null;
+  _snapshotMeta = null;
+  _categories = [];
+  _localTabGroups = [];
+  rebuildLocalLayout();
+  rerender();
+}
+
+/**
+ * End the current account session in this page: stop its Convex
+ * subscriptions (so a late update can't re-cache it), forget its owner and
+ * remove its cached library.
+ */
+export function endAccountSession(): void {
+  deactivateConvex();
+  _cacheOwnerId = null;
+  clearSyncCache();
+  clearUndoHistory();
+}
+
+let _localHandOff = false;
+
+/**
+ * Sign-in from local mode is open (set aside → waiting for Clerk). Local
+ * edits made meanwhile also update the set-aside library (#40).
+ */
+export function setLocalHandOff(active: boolean): void {
+  _localHandOff = active;
+}
+
+/** Owner of the cached account library, if it records one. */
+export function getSyncCacheOwner(): string | null {
+  return _snapshotMeta?.ownerId ?? null;
+}
+
+/**
+ * Record which account the sync cache belongs to. A cache written for a
+ * different account is removed first, so it is never shown or merged.
+ */
+export function setCacheOwner(userId: string): void {
+  // Another tab may have stored a different account's cache since this page
+  // loaded: judge ownership on what is stored now.
+  _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
+  const owner = getSyncCacheOwner();
+  // A cache from another account is removed. So is an account cache with no
+  // recorded owner (written by an older version): it could belong to anyone,
+  // so it is never shown; the live data replaces it (#40).
+  const unowned = !owner && getAppMode() === 'sync' && localStorage.getItem(SPEED_DIAL_DATA_KEY) !== null;
+  if ((owner && owner !== userId) || unowned) clearSyncCache();
+  // The owner is confirmed: the cached library may now be loaded and shown,
+  // unless live data has already replaced it.
+  if (_cacheOwnerId !== userId && !_convexHydrated && getAppMode() === 'sync') loadStoredLibrary();
+  _cacheOwnerId = userId;
 }
 
 function scheduleDeferredLocalSnapshotWrite(): void {
@@ -386,7 +572,63 @@ function dedupeLocalTabGroups(): boolean {
   return changed;
 }
 
+/** Storage keys of the local library, for cross-tab change detection. */
+export const LOCAL_LIBRARY_STORAGE_KEYS: readonly string[] = [SPEED_DIAL_DATA_KEY, SPEED_DIAL_GROUPS_KEY];
+
+/**
+ * Another tab saved the local library (#54). Each tab keeps a full copy in
+ * memory and saves the whole library, so without this the next save here
+ * would silently drop the other tab's changes. Load what was saved instead,
+ * and drop this tab's own pending deferred write, which is now older.
+ */
+export const MISSING_CATEGORY_ERROR = 'That category no longer exists. Pick another one.';
+export const MISSING_BOOKMARK_ERROR = 'This bookmark was deleted in another tab, so the changes were not saved. Copy anything you want to keep, then close this form.';
+
+export function reloadLocalLibraryFromStorage(): void {
+  if (_convexActive) return;
+  if (_deferredLocalSaveTimer) {
+    clearTimeout(_deferredLocalSaveTimer);
+    _deferredLocalSaveTimer = null;
+  }
+  const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+  try {
+    const parsed = savedData ? JSON.parse(savedData) : [];
+    if (Array.isArray(parsed)) _categories = parsed;
+  } catch {
+    return; // A half-written value: wait for the next event.
+  }
+  lastLibrarySnapshot = savedData;
+  lastGroupsSnapshot = localStorage.getItem(SPEED_DIAL_GROUPS_KEY);
+  try {
+    const groups = JSON.parse(lastGroupsSnapshot || '[]');
+    if (Array.isArray(groups)) _localTabGroups = groups;
+  } catch {
+    // Keep the groups in memory.
+  }
+  _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
+  // Undo and redo steps describe the library this tab had. Replaying them now
+  // could delete or overwrite what the other tab just saved (#54).
+  clearUndoHistory();
+  rebuildLocalLayout();
+  rerender();
+}
+
 export async function initializeData(): Promise<void> {
+  _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
+  if (getAppMode() === 'sync') {
+    // A cached account library stays in storage until Clerk confirms who is
+    // signed in (setCacheOwner), so no render path can show it before then.
+    _categories = [];
+    _localTabGroups = [];
+    lastLibrarySnapshot = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+    rebuildLocalLayout();
+    return;
+  }
+  loadStoredLibrary();
+}
+
+/** Load the stored library (local data, or a confirmed account's cache) into memory. */
+function loadStoredLibrary(): void {
   const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
   lastLibrarySnapshot = savedData;
   // Whether both stored entries were readable; the automatic repair below
@@ -405,6 +647,7 @@ export async function initializeData(): Promise<void> {
     _categories = [];
   }
   const savedGroups = localStorage.getItem(SPEED_DIAL_GROUPS_KEY);
+  lastGroupsSnapshot = savedGroups;
   if (savedGroups) {
     try {
       const parsed = JSON.parse(savedGroups);
@@ -417,7 +660,6 @@ export async function initializeData(): Promise<void> {
   } else {
     _localTabGroups = [];
   }
-  _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
   // One-time repair for local libraries saved with duplicate IDs. Synced data
   // uses server IDs, so only local mode is touched.
   if (getAppMode() === 'local') {
@@ -436,10 +678,231 @@ export async function initializeData(): Promise<void> {
 }
 
 // --- Legacy save (localStorage fallback when Convex is not active) ---
-export async function saveData(): Promise<void> {
+export function saveData(): void {
   if (_convexActive) return; // Convex handles persistence
-  writeSnapshotCache();
+  // The library is three keys written one after another; keep the complete
+  // previous set so a failure on any of them can be undone as a whole.
+  const previous = {
+    data: localStorage.getItem(SPEED_DIAL_DATA_KEY),
+    groups: localStorage.getItem(SPEED_DIAL_GROUPS_KEY),
+    meta: localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY),
+  };
+  try {
+    writeSnapshotCache();
+  } catch (err) {
+    // Storage full: put storage and memory back to the last complete save,
+    // so the screen never shows a change that won't survive a reload (#53).
+    restoreSavedLibrary(previous);
+    throw err;
+  }
   rebuildLocalLayout();
+}
+
+function restoreSavedLibrary(previous: { data: string | null; groups: string | null; meta: string | null }): void {
+  for (const [key, value] of [
+    [SPEED_DIAL_DATA_KEY, previous.data],
+    [SPEED_DIAL_GROUPS_KEY, previous.groups],
+    [SPEED_DIAL_SNAPSHOT_META_KEY, previous.meta],
+  ] as const) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    } catch {
+      // Restoring the smaller previous value normally fits; keep going.
+    }
+  }
+  lastLibrarySnapshot = previous.data;
+  lastGroupsSnapshot = previous.groups;
+  _snapshotMeta = parseSnapshotMeta(previous.meta);
+  try {
+    const saved = previous.data ? JSON.parse(previous.data) : [];
+    _categories = Array.isArray(saved) ? saved : [];
+    const groups = previous.groups ? JSON.parse(previous.groups) : [];
+    _localTabGroups = Array.isArray(groups) ? groups : [];
+  } catch {
+    // Keep what is in memory if the saved copy can't be read.
+  }
+  rebuildLocalLayout();
+  rerender();
+}
+
+// --- Bulk local changes (#59) ---
+// Each local save serialises the whole library and each re-render rebuilds
+// every card, so a bulk action over hundreds of bookmarks froze the tab.
+// Inside runBulkChanges, single-bookmark edits change memory and are recorded
+// as patches. At the end the batch re-reads the stored library, applies each
+// patch only to a bookmark still as the edit found it, and saves once, so a
+// change another tab saved meanwhile is never overwritten.
+let _bulkDepth = 0;
+let _bulkDirty = false;
+
+interface BookmarkFields {
+  title: string;
+  url: string;
+  iconPath: string | null;
+  importedFavicon?: true;
+  categoryId: string;
+}
+interface BulkPatch {
+  id: string;
+  before: BookmarkFields;
+  after: BookmarkFields;
+}
+let _bulkPatches: BulkPatch[] = [];
+let _bulkSkipped = 0;
+
+function bookmarkFields(bookmark: Bookmark, categoryId: string): BookmarkFields {
+  return {
+    title: bookmark.title,
+    url: bookmark.url,
+    iconPath: bookmark.iconPath ?? null,
+    importedFavicon: bookmark.importedFavicon,
+    categoryId,
+  };
+}
+
+function sameFields(a: BookmarkFields, b: BookmarkFields): boolean {
+  return a.title === b.title && a.url === b.url && a.iconPath === b.iconPath
+    && a.importedFavicon === b.importedFavicon && a.categoryId === b.categoryId;
+}
+
+/** Apply a recorded edit to the library in memory; false if the bookmark changed since. */
+function applyPatch(patch: BulkPatch): boolean {
+  const source = _categories.find((c) => c.bookmarks.some((b) => b.id === patch.id));
+  const bookmark = source?.bookmarks.find((b) => b.id === patch.id);
+  if (!source || !bookmark || !sameFields(bookmarkFields(bookmark, source.id), patch.before)) return false;
+  const target = _categories.find((c) => c.id === patch.after.categoryId);
+  if (!target) return false;
+  bookmark.title = patch.after.title;
+  bookmark.url = patch.after.url;
+  bookmark.iconPath = patch.after.iconPath;
+  if (patch.after.importedFavicon) bookmark.importedFavicon = true;
+  else delete bookmark.importedFavicon;
+  if (target !== source) {
+    source.bookmarks = source.bookmarks.filter((b) => b.id !== patch.id);
+    target.bookmarks.push(bookmark);
+  }
+  return true;
+}
+
+/** A bulk run stopped before saving anything; the message says why. */
+export class BulkStoppedError extends Error {}
+
+const PENDING_CONFLICT_MESSAGE = 'Your bookmarks changed in another tab, so this tab now shows them. Your last reorder in this tab was not saved, and nothing else was changed. Try again.';
+
+/** Whether another tab saved the library or its tab groups since this tab last did. */
+function storedChangedElsewhere(): boolean {
+  return localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot
+    || localStorage.getItem(SPEED_DIAL_GROUPS_KEY) !== lastGroupsSnapshot;
+}
+const UNREADABLE_LIBRARY_MESSAGE = 'The saved library could not be read, so nothing was saved.';
+
+/** The stored library, or null when it is there but unreadable. */
+function readStoredCategories(): Category[] | null {
+  const saved = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+  if (saved === null) return [];
+  try {
+    const parsed = JSON.parse(saved);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Put memory back as it was before the batch's edits, newest first. */
+function revertPatches(patches: BulkPatch[]): void {
+  for (const patch of [...patches].reverse()) {
+    applyPatch({ id: patch.id, before: patch.after, after: patch.before });
+  }
+  rebuildLocalLayout();
+}
+
+/** Replace memory with the stored library, dropping unsaved in-memory edits. */
+function reloadStoredLibrary(categories: Category[]): void {
+  lastLibrarySnapshot = localStorage.getItem(SPEED_DIAL_DATA_KEY);
+  lastGroupsSnapshot = localStorage.getItem(SPEED_DIAL_GROUPS_KEY);
+  _categories = categories;
+  try {
+    const groups = JSON.parse(localStorage.getItem(SPEED_DIAL_GROUPS_KEY) ?? '[]');
+    if (Array.isArray(groups)) _localTabGroups = groups;
+  } catch { /* keep memory */ }
+  rebuildLocalLayout();
+}
+
+async function commitLocalChange(patch?: BulkPatch): Promise<void> {
+  if (_bulkDepth > 0) {
+    if (patch) _bulkPatches.push(patch);
+    _bulkDirty = true;
+    return;
+  }
+  const saved = saveData();
+  rerender();
+  await saved;
+}
+
+async function batched(fn: () => Promise<void>): Promise<void> {
+  if (_bulkDepth === 0 && !_convexActive && _deferredLocalSaveTimer) {
+    // This tab has a change still waiting to be saved. Writing it is safe
+    // only if no other tab saved since: otherwise it would overwrite them, so
+    // drop it (it must not fire later either) and show what is stored.
+    if (storedChangedElsewhere()) {
+      clearTimeout(_deferredLocalSaveTimer);
+      _deferredLocalSaveTimer = null;
+      const stored = readStoredCategories();
+      if (stored) reloadStoredLibrary(stored);
+      rerender();
+      throw new BulkStoppedError(PENDING_CONFLICT_MESSAGE);
+    }
+    flushDeferredLocalPersistence();
+  }
+  _bulkDepth++;
+  try {
+    await fn();
+  } finally {
+    _bulkDepth--;
+    if (_bulkDepth === 0 && _bulkDirty) {
+      _bulkDirty = false;
+      const patches = _bulkPatches;
+      _bulkPatches = [];
+      if (_convexActive) {
+        rerender();
+      } else {
+        // Start again from what is stored (another tab may have saved) and
+        // apply only the edits whose bookmark is still as they found it.
+        const stored = readStoredCategories();
+        if (!stored) {
+          revertPatches(patches);
+          discardGroupEntries();
+          rerender();
+          // eslint-disable-next-line no-unsafe-finally
+          throw new BulkStoppedError(UNREADABLE_LIBRARY_MESSAGE);
+        }
+        reloadStoredLibrary(stored);
+        const skipped = patches.filter((patch) => !applyPatch(patch)).length;
+        _bulkSkipped += skipped;
+        if (skipped > 0) {
+          // Undo would replay edits that were not applied: keep no undo step,
+          // and a replay that skipped edits is not kept for redo either.
+          discardGroupEntries();
+          forgetCurrentReplay();
+        }
+        persistLibrary(_categories);
+        rebuildLocalLayout();
+        rerender();
+      }
+    }
+  }
+}
+
+/**
+ * Run many bookmark edits as one save, one re-render and one undo step.
+ * Resolves to the number of edits left out because another tab changed
+ * those bookmarks meanwhile (then the run has no undo step).
+ */
+export async function runBulkChanges(fn: () => Promise<void>): Promise<number> {
+  _bulkSkipped = 0;
+  await runInUndoGroup(() => batched(fn), batched);
+  return _bulkSkipped;
 }
 
 // --- Preferences callback ---
@@ -572,26 +1035,34 @@ export function activateConvex(): void {
   _convexActive = true;
   _convexHydrated = false;
   console.log('[Store] Activating Convex subscriptions');
+  // Updates from a session that has since ended (sign-out, account switch)
+  // are ignored, even if one is delivered after unsubscribing.
+  const session = ++_convexSession;
+  const live = () => _convexActive && session === _convexSession;
 
   // Subscribe to categories
   _unsubscribes.push(client.onUpdate(api.categories.list, {}, (result) => {
+    if (!live()) return;
     _rawCategories = result;
     scheduleRebuild();
   }));
 
   // Subscribe to tab groups
   _unsubscribes.push(client.onUpdate(api.tabGroups.list, {}, (result) => {
+    if (!live()) return;
     _rawTabGroups = result;
     scheduleRebuild();
   }));
 
   // Subscribe to bookmarks
   _unsubscribes.push(client.onUpdate(api.bookmarks.listAll, {}, (result) => {
+    if (!live()) return;
     _rawBookmarks = result;
     scheduleRebuild();
   }));
 
   _unsubscribes.push(client.onUpdate(api.syncMeta.getWatermark, {}, (result) => {
+    if (!live()) return;
     if (result?.source === 'watermark') {
       _currentWatermark = {
         revision: result.revision,
@@ -603,6 +1074,7 @@ export function activateConvex(): void {
 
   // Subscribe to preferences
   _unsubscribes.push(client.onUpdate(api.preferences.get, {}, (result) => {
+    if (!live()) return;
     if (!result) {
       // No prefs in Convex yet — push current localStorage values as initial state
       if (_prefsCollector) {
@@ -636,6 +1108,12 @@ export function activateConvex(): void {
 
 /** Tear down all Convex subscriptions. */
 export function deactivateConvex(): void {
+  _convexSession++;
+  // A cache write still queued from the ended session must not run.
+  if (_localStorageTimer) {
+    clearTimeout(_localStorageTimer);
+    _localStorageTimer = null;
+  }
   for (const unsub of _unsubscribes) unsub();
   _unsubscribes = [];
   _convexActive = false;
@@ -763,26 +1241,19 @@ function rebuild(): void {
   if (_rawCategories === null || _rawBookmarks === null || _rawTabGroups === null) return;
   _convexHydrated = true;
 
-  // Check migration on first data arrival (only in sync mode)
+  // On first data arrival in sync mode, offer to bring a set-aside local
+  // library into the account. The sync cache is account data and is never
+  // offered: it may belong to someone else or predate an erase.
   if (!_migrationChecked) {
     _migrationChecked = true;
-    if (getAppMode() === 'sync' && _rawCategories.length === 0 && _rawBookmarks.length === 0) {
-      const savedData = localStorage.getItem(SPEED_DIAL_DATA_KEY);
-      if (savedData) {
-        let legacy: Category[];
-        try {
-          const parsed = JSON.parse(savedData);
-          legacy = Array.isArray(parsed) ? parsed : [];
-        } catch {
-          legacy = [];
-        }
-        if (legacy.length > 0) {
-          promptMigration(legacy);
-          return;
-        }
+    if (getAppMode() === 'sync') {
+      const accountEmpty = _rawCategories.length === 0 && _rawBookmarks.length === 0;
+      const aside = readSetAsideLocalLibrary();
+      if (aside && !aside.keptSeparate && aside.categories.length > 0) {
+        void promptMigration(aside, accountEmpty);
+      } else if (accountEmpty) {
+        void promptSeedDefaults();
       }
-      promptSeedDefaults();
-      return;
     }
   }
 
@@ -803,8 +1274,43 @@ function rebuild(): void {
 }
 
 // --- Migration prompt ---
-async function promptMigration(legacy: Category[]): Promise<void> {
-  if (!(await styledConfirm('Save your existing bookmarks to the cloud for cross-device sync?', 'Migration'))) {
+/** Local bookmarks the account can't hold (not web links, or links over 2048 characters). */
+export function countUnsyncableBookmarks(data: Category[]): number {
+  return data.reduce((sum, cat) => sum + cat.bookmarks.filter((bk) => !normalizeWebUrl(bk.url)).length, 0);
+}
+
+/** Titles and category names a sync migration has to shorten. */
+export function countShortenedForSync(data: Category[]): number {
+  return data.reduce((sum, cat) => sum
+    + (cat.name.trim().length > MAX_NAME_LENGTH ? 1 : 0)
+    + cat.bookmarks.filter((bk) => normalizeWebUrl(bk.url) && bk.title.trim().length > MAX_TITLE_LENGTH).length, 0);
+}
+
+/** What can't move to the account unchanged, said before the choice (#46). */
+function migrationNote(categories: Category[]): string {
+  const left = countUnsyncableBookmarks(categories);
+  const shortened = countShortenedForSync(categories);
+  const notes: string[] = [];
+  if (left) {
+    notes.push(`${left} ${left === 1 ? 'bookmark isn\'t a web link' : 'bookmarks aren\'t web links'} (or ${left === 1 ? 'is' : 'are'} too long) and can't be synced: ${left === 1 ? 'it' : 'they'} will be removed from this browser too. Export a backup from Settings first to keep ${left === 1 ? 'it' : 'them'}.`);
+  }
+  if (shortened) {
+    notes.push(`${shortened} long ${shortened === 1 ? 'title or category name' : 'titles or category names'} will be shortened.`);
+  }
+  return notes.length ? ` ${notes.join(' ')}` : '';
+}
+
+async function promptMigration(aside: SetAsideLocalLibrary, accountEmpty: boolean): Promise<void> {
+  const count = countBookmarks(aside.categories);
+  const noun = count === 1 ? 'bookmark' : 'bookmarks';
+  const message = (accountEmpty
+    ? `Save your ${count} local ${noun} to your account for cross-device sync?`
+    : `Your account already has bookmarks. Add your ${count} local ${noun} to it as well? If you keep them separate, they stay on this device and come back if you use it locally again.`)
+    + migrationNote(aside.categories);
+  const choice = await styledConfirm(message, 'Local bookmarks', accountEmpty ? 'Save' : 'Add to account', 'Keep separate');
+  if (choice === null) return; // Dismissed: ask again next time.
+  if (!choice) {
+    writeSetAsideLocalLibrary({ ...aside, keptSeparate: true });
     return;
   }
 
@@ -812,12 +1318,13 @@ async function promptMigration(legacy: Category[]): Promise<void> {
   if (!client) return;
 
   try {
-    await importToSync(client, legacy, false);
+    await importToSync(client, aside.categories, false, aside.tabGroups);
+    localStorage.removeItem(LOCAL_LIBRARY_KEY);
     console.log('[Store] Migration complete');
     // Subscriptions will fire and rebuild automatically
   } catch (error) {
     console.error('[Store] Migration failed:', error);
-    await styledAlert('Migration failed. Your local data is preserved.', 'Migration');
+    await styledAlert('Migration failed. Your local bookmarks are still saved on this device.', 'Migration');
   }
 }
 
@@ -831,7 +1338,8 @@ async function promptSeedDefaults(): Promise<void> {
   if (!client) return;
 
   try {
-    await client.mutation(api.seed.seedDefaults, { items: DEFAULT_LAYOUT });
+    // The server builds the sample library itself (convex/seed.ts).
+    await client.mutation(api.seed.seedDefaults, {});
     console.log('[Store] Seed defaults loaded');
     // Subscriptions will fire and rebuild automatically
   } catch (error) {
@@ -912,6 +1420,9 @@ export async function createCategory(name: string, groupId?: string): Promise<st
       const maxOrder = inGroup.reduce((max, c) => Math.max(max, c.order ?? 0), 0);
       category.groupId = groupId;
       category.order = maxOrder + 1;
+    } else {
+      // Last, as in sync mode; without an order it sorted first (#57).
+      category.order = maxTopLevelOrder(_categories, _localTabGroups) + 1;
     }
     _categories.push(category);
     saveData();
@@ -959,11 +1470,11 @@ export async function updateCategory(id: string, name: string): Promise<void> {
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  let capturedData: { name: string; bookmarks: Bookmark[] } | undefined;
+  let capturedData: { name: string; bookmarks: Bookmark[]; groupId?: string; order?: number } | undefined;
   if (!isUndoing()) {
     const cat = _categories.find((c) => c.id === id);
     if (cat) {
-      capturedData = { name: cat.name, bookmarks: cat.bookmarks.map((b) => ({ ...b })) };
+      capturedData = { name: cat.name, bookmarks: cat.bookmarks.map((b) => ({ ...b })), groupId: cat.groupId, order: cat.order };
     }
   }
   if (_convexActive) {
@@ -986,7 +1497,10 @@ export async function deleteCategory(id: string): Promise<void> {
     const ref = { currentId: id };
     pushUndo({
       undo: async () => {
-        ref.currentId = await createCategory(data.name);
+        // Back in its tab group (if that still exists) and at its old place.
+        const groupStillThere = data.groupId && getTabGroups().some((g) => g.id === data.groupId);
+        ref.currentId = await createCategory(data.name, groupStillThere ? data.groupId : undefined);
+        if (data.order !== undefined) await reorderCategory(ref.currentId, data.order);
         for (const bk of data.bookmarks) {
           await createBookmark(ref.currentId, bk.title, bk.url, bk.iconPath, bk.importedFavicon);
         }
@@ -1022,11 +1536,11 @@ export async function createBookmark(
     // Undo and redo restore bookmarks that were already stored, which older
     // local data may hold with other schemes. New bookmarks must be web links.
     if (!isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
-    newId = newLocalId('b');
     const cat = _categories.find((c) => c.id === categoryId);
-    if (cat) {
-      cat.bookmarks.push({ id: newId, title, url, iconPath, importedFavicon });
-    }
+    // Another tab may have deleted the category while the form was open (#54).
+    if (!cat) throw new Error(MISSING_CATEGORY_ERROR);
+    newId = newLocalId('b');
+    cat.bookmarks.push({ id: newId, title, url, iconPath, importedFavicon });
     saveData();
     rerender();
   }
@@ -1092,9 +1606,18 @@ export async function updateBookmark(
         break;
       }
     }
+    // Another tab may have deleted the bookmark (or its category) while its
+    // form was open: say so instead of dropping the edit (#54).
+    if (!bookmark && !isUndoing()) throw new Error(MISSING_BOOKMARK_ERROR);
     // Older local data can hold other schemes; refuse only a new non-web URL.
     // Undo and redo may put back a stored link of another scheme.
     if (bookmark && url !== bookmark.url && !isUndoing() && !isWebUrl(url)) throw new Error(WEB_URL_ERROR);
+    // The destination may have been deleted in another tab since the form
+    // opened: check it before touching the source (#54).
+    if (bookmark && categoryId && sourceCat && categoryId !== sourceCat.id && !_categories.some((c) => c.id === categoryId)) {
+      throw new Error(MISSING_CATEGORY_ERROR);
+    }
+    const before = bookmark && sourceCat ? bookmarkFields(bookmark, sourceCat.id) : undefined;
     if (bookmark) {
       bookmark.title = title;
       bookmark.url = url;
@@ -1108,8 +1631,10 @@ export async function updateBookmark(
         if (targetCat) targetCat.bookmarks.push(bookmark);
       }
     }
-    saveData();
-    rerender();
+    const placed = bookmark && _categories.find((c) => c.bookmarks.includes(bookmark!));
+    await commitLocalChange(before && bookmark && placed
+      ? { id, before, after: bookmarkFields(bookmark, placed.id) }
+      : undefined);
   }
   if (!isUndoing() && oldTitle !== undefined) {
     const ot = oldTitle, ou = oldUrl!, oi = oldIconPath, oc = oldCategoryId;
@@ -1133,15 +1658,17 @@ export async function replaceBookmarkIcon(
     });
     if (!applied) return false;
   } else {
-    const current = _categories.flatMap(cat => cat.bookmarks).find(b => b.id === id);
-    if (!current || !sameBookmarkIcon(current, expected)) return false;
+    const source = _categories.find(cat => cat.bookmarks.some(b => b.id === id));
+    const current = source?.bookmarks.find(b => b.id === id);
+    if (!source || !current || !sameBookmarkIcon(current, expected)) return false;
     // Local saves serialize the whole library. Skip a stale tab's refresh if
-    // another tab has since saved a newer copy.
-    if (localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot) return false;
+    // another tab has since saved a newer copy. In a bulk run the final save
+    // checks each bookmark against the stored copy instead.
+    if (_bulkDepth === 0 && localStorage.getItem(SPEED_DIAL_DATA_KEY) !== lastLibrarySnapshot) return false;
+    const before = bookmarkFields(current, source.id);
     current.iconPath = iconPath;
     current.importedFavicon = importedFavicon;
-    await saveData();
-    rerender();
+    await commitLocalChange({ id, before, after: bookmarkFields(current, source.id) });
   }
   if (!isUndoing()) {
     const previous = { id, ...expected };
@@ -1403,6 +1930,8 @@ export async function eraseAllData(): Promise<void> {
     saveData();
     rerender();
   }
+  // Nothing erased can be brought back, so older entries would only fail.
+  clearUndoHistory();
 }
 
 function localImportId(id: string, used: Set<string>): string {
@@ -1411,10 +1940,31 @@ function localImportId(id: string, used: Set<string>): string {
   return next;
 }
 
-async function importToSync(client: ConvexClient, data: Category[], replace: boolean): Promise<void> {
-  validateSyncImportCount(data);
-  const bulkData = data.map(cat => ({
+/**
+ * Keep only web links and cut names and titles to the server's limits, so one
+ * unusual bookmark (an old local entry, a non-web link) can't fail a whole
+ * import or local-to-sync migration.
+ */
+function sanitizeForImport(data: Category[]): Category[] {
+  return data.map(cat => ({
+    ...cat,
+    name: clampText(cat.name, MAX_NAME_LENGTH) || 'Untitled',
+    bookmarks: cat.bookmarks.flatMap((bk) => {
+      const url = normalizeWebUrl(bk.url);
+      return url ? [{ ...bk, url, title: clampText(bk.title, MAX_TITLE_LENGTH) || url.slice(0, MAX_TITLE_LENGTH) }] : [];
+    }),
+  }));
+}
+
+async function importToSync(client: ConvexClient, data: Category[], replace: boolean, tabGroups: BackupTabGroup[] = []): Promise<void> {
+  const safe = sanitizeForImport(data);
+  validateSyncImportCount(safe);
+  // The server keeps this order and these groups (#57).
+  const plan = planImport(safe, tabGroups);
+  const groupIndex = new Map(plan.groups.map((g, index) => [g.key, index]));
+  const bulkData = plan.categories.map(cat => ({
     name: cat.name,
+    ...(cat.groupId ? { group: groupIndex.get(cat.groupId)! } : {}),
     bookmarks: cat.bookmarks.map(b => ({
       title: b.title,
       url: b.url,
@@ -1422,30 +1972,60 @@ async function importToSync(client: ConvexClient, data: Category[], replace: boo
       importedFavicon: b.importedFavicon,
     })),
   }));
-  const args = { data: bulkData, replace };
+  // Send tab groups only when there are some, so the request stays the same
+  // as before for imports without groups.
+  const args = { data: bulkData, replace, ...(plan.groups.length ? { tabGroups: plan.groups.map(g => ({ name: g.name })) } : {}) };
   // Oversized arguments can be rejected before the mutation even runs.
   if (getConvexSize([args]) > 16 * 1024 * 1024) throw new ConvexError(IMPORT_CAPACITY);
   await client.mutation(api.bookmarks.importBulk, args);
 }
 
-export async function importBulk(data: Category[], replace: boolean): Promise<void> {
+export async function importBulk(data: Category[], replace: boolean, tabGroups: BackupTabGroup[] = []): Promise<void> {
   if (data.length === 0) throw new Error('No categories to import.');
   if (_convexActive) {
-    await importToSync(requireConvexClient(), data, replace);
+    await importToSync(requireConvexClient(), data, replace, tabGroups);
   } else {
     const retained = replace ? [] : _categories;
+    const retainedGroups = replace ? [] : _localTabGroups;
+    // Keep the backup's groups and order, placed after everything already
+    // here when appending (#57).
+    // Only web links, with names and titles cut to size (#46).
+    const plan = planImport(sanitizeForImport(data), tabGroups);
+    const { categories: ordered, groupOrders } = assignImportOrders(plan, maxTopLevelOrder(retained, retainedGroups));
+    // Reserve every group id still in use, including ids that existing
+    // categories point at although their group is gone: reusing one would
+    // pull those categories into the imported group.
+    const groupIds = new Set([...retainedGroups.map(g => g.id), ...retained.flatMap(c => (c.groupId ? [c.groupId] : []))]);
+    const newGroupId = new Map(plan.groups.map(g => [g.key, localImportId(g.key, groupIds)]));
+    const importedGroups = plan.groups.map(g => ({ id: newGroupId.get(g.key)!, name: g.name, order: groupOrders.get(g.key)! }));
     const categoryIds = new Set(retained.map(cat => cat.id));
     const bookmarkIds = new Set(retained.flatMap(cat => cat.bookmarks.map(bk => bk.id)));
-    const imported = data.map(cat => ({
+    const imported = ordered.map(cat => ({
       ...cat,
       id: localImportId(cat.id, categoryIds),
+      groupId: cat.groupId ? newGroupId.get(cat.groupId) : undefined,
       bookmarks: cat.bookmarks.map(bk => ({ ...bk, id: localImportId(bk.id, bookmarkIds) })),
     }));
     const nextCategories = [...retained, ...imported];
-    const layout = buildLocalLayout(nextCategories);
+    const nextGroups = [...retainedGroups, ...importedGroups];
     // The library is one localStorage value. A quota error leaves both the
-    // previous value and the currently rendered library intact.
-    persistLibrary(nextCategories);
+    // previous values and the currently rendered library intact.
+    const previousGroups = localStorage.getItem(SPEED_DIAL_GROUPS_KEY);
+    const groupsValue = JSON.stringify(nextGroups);
+    const groupsChanged = groupsValue !== (previousGroups ?? '[]');
+    if (groupsChanged) localStorage.setItem(SPEED_DIAL_GROUPS_KEY, groupsValue);
+    try {
+      persistLibrary(nextCategories);
+    } catch (err) {
+      if (groupsChanged) {
+        if (previousGroups === null) localStorage.removeItem(SPEED_DIAL_GROUPS_KEY);
+        else localStorage.setItem(SPEED_DIAL_GROUPS_KEY, previousGroups);
+      }
+      throw err;
+    }
+    if (groupsChanged) lastGroupsSnapshot = groupsValue;
+    _localTabGroups = nextGroups;
+    const layout = buildLocalLayout(nextCategories);
     _categories = nextCategories;
     _layoutItems = layout.layoutItems;
     _tabGroups = layout.tabGroups;
