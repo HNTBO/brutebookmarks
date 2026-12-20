@@ -1,11 +1,12 @@
 import { Extensions } from './Extensions';
 import { LayoutControl, Wireframe, Names } from './Controls';
-import { AbsoluteFill, Track, Sequence, staticFile, Img } from 'remotion';
+import { AbsoluteFill, Freeze, Sequence, useCurrentFrame, staticFile, Img } from 'remotion';
 import { Audio } from '@remotion/media';
 import { DashboardTitles, Opening, Organize } from './Dashboard';
 import { Light, Screen, Cursor } from './Design';
-import { Customize, End, Privacy, Slash, PaperWipe } from './Finish';
-import { cyan, ink, paper } from './motion';
+import { Customize, End, Privacy } from './Finish';
+import { Glass, glassClip } from './Glass';
+import { cyan, ink, paper, progress as p } from './motion';
 
 const style = {
   backgroundColor: ink,
@@ -14,56 +15,87 @@ const style = {
   overflow: 'hidden',
 } as const;
 
-export const Film = () => (
-  <AbsoluteFill style={style}>
-    <Track name="BruteBookmarks">
-      <Sequence name="From phone to browser" durationInFrames={465}>
-        <Opening />
-      </Sequence>
-      <Sequence name="Drag, drop and group" from={465} durationInFrames={495}>
-        <Organize />
-      </Sequence>
-      <Sequence name="Color changes" from={960} durationInFrames={360}>
-        <Customize />
-      </Sequence>
-      <Sequence name="2D controller" from={1320} durationInFrames={300}>
-        <LayoutControl />
-      </Sequence>
-      <Sequence name="Wireframe mode" from={1620} durationInFrames={180}>
-        <Wireframe />
-      </Sequence>
-      <Sequence name="Bookmark names" from={1800} durationInFrames={120}>
-        <Names />
-      </Sequence>
-      <Sequence name="Quick Save and New Tab" from={1920} durationInFrames={720}>
-        <Extensions />
-      </Sequence>
-      <Sequence name="Local mode" from={2640} durationInFrames={120}>
-        <Privacy />
-      </Sequence>
-      <Sequence name="BruteBookmarks" from={2760} durationInFrames={240}>
-        <End />
-      </Sequence>
-    </Track>
-    <Track name="Captions">
-      <Sequence name="Dashboard titles" durationInFrames={960}>
-        <DashboardTitles />
-      </Sequence>
-    </Track>
-    <Track name="Transitions">
-      <Sequence name="Palette" from={944} durationInFrames={33}>
-        <Slash flip />
-      </Sequence>
-      <Sequence name="Extensions" from={1904} durationInFrames={33}>
-        <Slash />
-      </Sequence>
-      <Sequence name="Cyan" from={2626} durationInFrames={15}>
-        <PaperWipe />
-      </Sequence>
-    </Track>
-    <Audio src={staticFile('score.wav')} />
-  </AbsoluteFill>
-);
+// Preroll the incoming first frame beneath the lens. Scene-local beat cues
+// stay on the original timeline, including the two extension interactions.
+const cuts = {
+  color: { at: 960, start: 939, end: 981, flip: true },
+  names: { at: 1800, start: 1769, end: 1819, flip: false },
+  save: { at: 1920, start: 1899, end: 1941, flip: false },
+  privacy: { at: 2640, start: 2620, end: 2660, flip: true },
+};
+type Cut = (typeof cuts)[keyof typeof cuts];
+const sweep = (frame: number, cut: Cut) =>
+  p(frame, cut.start, cut.end, (u) => u - 0.05 * Math.sin(2 * Math.PI * u));
+
+function Reveal({ cut, children }: { cut: Cut; children: React.ReactNode }) {
+  const frame = useCurrentFrame();
+  if (frame < cut.start) return null;
+  return (
+    <AbsoluteFill style={{ clipPath: frame >= cut.end ? undefined : glassClip(sweep(frame, cut), cut.flip) }}>
+      <Freeze frame={cut.at} active={frame < cut.at}>
+        {children}
+      </Freeze>
+    </AbsoluteFill>
+  );
+}
+
+export const Film = () => {
+  const frame = useCurrentFrame();
+  const cut = Object.values(cuts).find((c) => frame >= c.start && frame < c.end);
+  return (
+    <AbsoluteFill style={style}>
+      <Glass progress={cut ? sweep(frame, cut) : 0} flip={cut?.flip}>
+        <Sequence name="From phone to browser" durationInFrames={465}>
+          <Opening />
+        </Sequence>
+        <Sequence name="Drag, drop and group" from={465} durationInFrames={cuts.color.end - 465}>
+          <Organize />
+        </Sequence>
+        <Sequence name="Dashboard titles" durationInFrames={cuts.color.end}>
+          <DashboardTitles />
+        </Sequence>
+        <Reveal cut={cuts.color}>
+          <Sequence name="Color changes" from={cuts.color.at} durationInFrames={360}>
+            <Customize />
+          </Sequence>
+        </Reveal>
+        <Sequence name="2D controller" from={1320} durationInFrames={300}>
+          <LayoutControl />
+        </Sequence>
+        <Sequence name="Wireframe mode" from={1620} durationInFrames={cuts.names.end - 1620}>
+          <Wireframe />
+        </Sequence>
+        <Reveal cut={cuts.names}>
+          <Sequence
+            name="Bookmark names"
+            from={cuts.names.at}
+            durationInFrames={cuts.save.end - cuts.names.at}
+          >
+            <Names />
+          </Sequence>
+        </Reveal>
+        <Reveal cut={cuts.save}>
+          <Sequence
+            name="Quick Save and New Tab"
+            from={cuts.save.at}
+            durationInFrames={cuts.privacy.end - cuts.save.at}
+          >
+            <Extensions />
+          </Sequence>
+        </Reveal>
+        <Reveal cut={cuts.privacy}>
+          <Sequence name="Local mode" from={cuts.privacy.at} durationInFrames={120}>
+            <Privacy />
+          </Sequence>
+        </Reveal>
+        <Sequence name="BruteBookmarks" from={2760} durationInFrames={240}>
+          <End />
+        </Sequence>
+      </Glass>
+      <Audio src={staticFile('score.wav')} />
+    </AbsoluteFill>
+  );
+};
 
 export const Poster = () => (
   <AbsoluteFill style={style}>

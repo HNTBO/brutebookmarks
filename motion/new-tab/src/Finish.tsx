@@ -110,8 +110,9 @@ export function Privacy() {
   const hit = (delay: number) => p(t, delay, delay + 0.31, swift);
   return (
     <AbsoluteFill
-      style={{ background: cyan, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}
+      style={{ background: ink, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}
     >
+      <Light impact={0.79} offset={9} />
       <div
         style={{
           rotate: '-5deg',
@@ -120,7 +121,7 @@ export function Privacy() {
           letterSpacing: -8,
           lineHeight: 1.04,
           scale: String(0.95 + t * 0.045),
-          color: ink,
+          color: paper,
         }}
       >
         <Interactive.Div name="Ad-free" style={{ translate: (1 - hit(-0.03)) * -1580 + 'px 0' }}>
@@ -132,8 +133,8 @@ export function Privacy() {
         <Interactive.Div
           name="Local use"
           style={{
-            background: ink,
-            color: cyan,
+            background: cyan,
+            color: ink,
             padding: '0 24px 12px',
             marginLeft: -24,
             marginTop: 12,
@@ -261,39 +262,5 @@ export function End() {
         </Interactive.Div>
       </div>
     </AbsoluteFill>
-  );
-}
-
-// A short train of hard-edged panels covers editorial cuts at full speed.
-export function Slash({ flip = false }: { flip?: boolean }) {
-  const t = useTime();
-  return (
-    <AbsoluteFill style={{ transform: flip ? 'scaleX(-1)' : 'none' }}>
-      {[cyan, ink, cyan].map((c, i) => (
-        <div
-          key={i}
-          style={{
-            position: 'absolute',
-            top: -200,
-            left: -400,
-            width: 2720,
-            height: 1480,
-            background: c,
-            transform:
-              'translateX(' +
-              (0.5 - p(t, i * 0.033, 0.48 + i * 0.033, (x) => x)) * 5600 +
-              'px) skewX(-15deg)',
-          }}
-        />
-      ))}
-    </AbsoluteFill>
-  );
-}
-
-export function PaperWipe() {
-  const t = useTime();
-  const k = p(t, 0, 0.23);
-  return (
-    <AbsoluteFill style={{ background: cyan, clipPath: 'ellipse(155% ' + k * 194 + '% at 20% 151%)' }} />
   );
 }

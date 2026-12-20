@@ -127,9 +127,8 @@ export function Wireframe() {
   const t = useTime();
   const intro = p(t, 0, 0.34, swift);
   const on = p(t, 0.5, 0.98, swift),
-    off = p(t, 2.5, 2.74);
+    off = p(t, 2.5, 3.08, (u) => u * u * (3 - 2 * u));
   const lift = on - off;
-  const fly = p(t, 2.71, 3);
   const cursorX = 1524 - 136 * p(t, 0.01, 0.46) + 170 * (p(t, 0.6, 1.22) - p(t, 2.03, 2.47));
   const cursorY = 270 - 65 * p(t, 0.01, 0.46) + 172 * (p(t, 0.6, 1.22) - p(t, 2.03, 2.47));
   return (
@@ -145,8 +144,7 @@ export function Wireframe() {
           overflow: 'hidden',
           boxShadow: '0 28px 80px #00091077',
           transformOrigin: '18% 33%',
-          scale: String(1 + lift * 0.035 + fly * 1.3),
-          opacity: 1 - fly,
+          scale: String(1 + lift * 0.035),
         }}
       >
         <Screen name="solid" />
@@ -154,7 +152,7 @@ export function Wireframe() {
           <Screen name="wire" />
         </AbsoluteFill>
       </div>
-      <div style={{ translate: '0 ' + -164 * (1 - intro + fly) + 'px' }}>
+      <div style={{ translate: '0 ' + -164 * (1 - intro) + 'px' }}>
         <Title>
           <Interactive.Span name="Wireframe">Switch to </Interactive.Span>
           <Interactive.Span name="Mode" style={{ color: cyan }}>
@@ -162,7 +160,7 @@ export function Wireframe() {
           </Interactive.Span>
         </Title>
       </div>
-      <div style={{ opacity: 1 - fly }}>
+      <div style={{ opacity: 1 - p(t, 2.65, 2.9) }}>
         <Cursor
           x={cursorX - 8 + lift * 31}
           y={cursorY - 8 - lift * 8}
@@ -175,8 +173,8 @@ export function Wireframe() {
 }
 
 export function Names() {
-  const t = useTime(),
-    enter = p(t, 0, 0.23, swift);
+  const t = useTime();
+  const enter = p(t, 0, 0.41, swift);
   const checked = t < 0.25 || t >= 1.5;
   const tap = t < 1.5 ? t - 0.25 : t - 1.5;
   const drift = p(t, 0.38, 0.76) - p(t, 1.05, 1.47);
@@ -188,8 +186,6 @@ export function Names() {
           position: 'absolute',
           top: 176,
           left: 276,
-          scale: String(0.9 + enter * 0.1),
-          opacity: enter,
         }}
       >
         <Img
@@ -207,7 +203,6 @@ export function Names() {
           width: 1644,
           height: 402,
           overflow: 'hidden',
-          translate: '0 ' + (1 - enter) * 180 + 'px',
         }}
       >
         <div style={{ position: 'absolute', left: -94, top: -717, scale: '3.0', transformOrigin: '0 0' }}>
@@ -229,7 +224,7 @@ export function Names() {
         Show or hide <span style={{ color: cyan }}>names.</span>
       </div>
       <Cursor
-        x={1589 + 138 * drift + 188 * (1 - enter)}
+        x={1589 + 138 * drift + 76 * (1 - enter)}
         y={218 + 79 * drift}
         time={tap}
         pressed={tap >= 0 && tap < 0.12}

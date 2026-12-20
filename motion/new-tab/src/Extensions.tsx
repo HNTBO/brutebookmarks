@@ -235,7 +235,7 @@ function Picker({ t }: { t: number }) {
 export function Extensions() {
   const t = useTime();
   const open = p(t, 7.5, 7.89, swift);
-  const focus = p(t, 8.52, 10.05);
+  const focus = p(t, 8.21, 9.91, (u) => u * u * (3 - 2 * u));
   const follow = p(t, 10.61, 10.98, swift);
   const zoom = mix(0.75, 2.06, focus);
   const cardX = mix(1203.7 * 0.75, 664, focus);
@@ -251,7 +251,7 @@ export function Extensions() {
   const click = t < 3 ? 2 : t < 6 ? 4 : t < 9 ? 7.5 : 10.6;
   return (
     <AbsoluteFill>
-      <Light impact={8.5} />
+      <Light impact={7.48} offset={2.2} />
       {t < 6.16 && <ExtensionTitle t={t} tab={false} />}
       {t >= 6 && <ExtensionTitle t={t} tab />}
       <div
@@ -291,7 +291,7 @@ export function Extensions() {
                 }}
               >
                 <Screen name={t >= 9.66 ? 'with-orbit-hover' : 'with-orbit'} />
-                {t < 8.67 && (
+                {t < 9.6 && (
                   <>
                     <div
                       style={{

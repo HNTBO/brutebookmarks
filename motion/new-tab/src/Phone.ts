@@ -1,3 +1,4 @@
+import { staticFile } from 'remotion';
 import * as T from 'three';
 import { mix, progress as p, swift } from './motion';
 
@@ -21,7 +22,7 @@ const apps = [
   'vimeo-icon',
 ];
 type Art = { id: string; title: string; iconPath: string };
-export type PhoneIcon = { slot: number; texture: T.CanvasTexture; dark: boolean };
+export type PhoneIcon = { slot: number; texture: T.CanvasTexture; title: string };
 
 function print(w: number, h: number, paint: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
@@ -51,23 +52,23 @@ function rect(
   c.fill();
 }
 
-export async function phoneIcons(url: string) {
-  const data: Art[] = await fetch(url).then((r) => r.json());
+export async function phoneIcons(saved: boolean) {
+  const data: Art[] = saved
+    ? [{ id: 'orbit', title: 'Orbit Type', iconPath: staticFile('orbit.svg') }]
+    : await fetch(staticFile('phone.json')).then((r) => r.json());
   const icons = new Map<string, PhoneIcon>();
   await document.fonts.load('600 16px "Outfit Variable"');
   await Promise.all(
-    apps.map(async (id, slot) => {
-      const app = data.find((a) => a.id === id);
-      if (!app) throw Error('Missing phone art for ' + id);
+    data.map(async (app) => {
+      const slot = apps.indexOf(app.id);
       const img = new Image();
       img.src = app.iconPath;
       await img.decode();
-      const dark = ['figma', 'netflix-icon', 'spotify-icon'].includes(id);
       const texture = print(100, 100, (c) => {
-        const dock = slot >= 12;
+        const dock = slot < 0 || slot >= 12;
         const y = dock ? 14 : 3;
         const size = 51;
-        const vb = atob(app.iconPath.split(',')[1]).match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+        const vb = saved ? null : atob(app.iconPath.split(',')[1]).match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
         const aspect = vb ? Number(vb[1]) / Number(vb[2]) : 1;
         const w = size * Math.min(1, aspect),
           h = size * Math.min(1, 1 / aspect);
@@ -82,7 +83,7 @@ export async function phoneIcons(url: string) {
           c.fillText(app.title, 50, 94);
         }
       });
-      icons.set(id, { slot, texture, dark });
+      icons.set(app.id, { slot, texture, title: app.title });
     }),
   );
   return icons;
@@ -222,17 +223,19 @@ export function handset() {
   return group;
 }
 
+// A long lens keeps the handset rectangular even at the side of the frame.
+export const phoneFocal = 6000;
 export function pose(phone: T.Group, t: number) {
   const intro = p(t, -0.16, 0.94, swift);
   const turn = p(t, 2.05, 3.05);
   const glint = p(t, 2.86, 3.04);
   const x = 508 + 58 * (1 - intro) - 34 * p(t, 0, 2.18) - 316 * turn;
   phone.position.set(x, 8 * Math.sin(t * 2.7), 15 + 38 * intro - 178 * turn);
-  const yaw = -Math.atan2(x, 1450 - phone.position.z);
+  const yaw = -Math.atan2(x, phoneFocal - phone.position.z);
   phone.rotation.set(
-    0.13 * (1 - turn),
-    yaw + mix(-0.44, 0.14, p(t, -0.35, 2.2)) * (1 - turn) - (turn * Math.PI) / 2,
-    (-0.135 + 0.086 * intro + 0.048 * t) * (1 - turn),
+    0.022 * (1 - turn),
+    yaw + mix(-0.11, 0.045, p(t, -0.35, 2.2)) * (1 - turn) - (turn * Math.PI) / 2,
+    (-0.056 + 0.019 * intro + 0.021 * t) * (1 - turn),
     'YXZ',
   );
   const k = 0.95 + intro * 0.045 + 0.033 * p(t, 0, 2.15);

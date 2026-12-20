@@ -1,4 +1,4 @@
-import { handset, pose, phoneIcons, slotPosition, type PhoneIcon } from './Phone';
+import { handset, pose, phoneFocal, phoneIcons, slotPosition, type PhoneIcon } from './Phone';
 import { sticker } from './Stickers';
 import { useLayoutEffect, useRef } from 'react';
 import { cancelRender, continueRender, delayRender, random, staticFile } from 'remotion';
@@ -21,8 +21,8 @@ function rig(
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(1920, 1080, false);
   const scene = new T.Scene();
-  const focal = 1450;
-  const camera = new T.PerspectiveCamera((2 * Math.atan(540 / focal) * 180) / Math.PI, 16 / 9, 1, 7000);
+  const focal = finish || saved ? 1450 : phoneFocal;
+  const camera = new T.PerspectiveCamera((2 * Math.atan(540 / focal) * 180) / Math.PI, 16 / 9, 100, 10000);
   camera.position.z = focal;
   const cards = layout.filter((b) => b.w < 130 && b.y < 900);
   const phone = finish || saved ? null : handset();
@@ -30,7 +30,8 @@ function rig(
   const fleet = cards.map((box, i) => {
     const extra = box.id === 'bookmark-card';
     const icon = icons.get(box.id);
-    const g = sticker(img, box, icon);
+    if (!extra && !icon) throw Error('Missing artwork for ' + box.id);
+    const { mesh: g, lettering } = sticker(img, box, icon);
     scene.add(g);
     // Each lane moves at a different depth around the title.
     const lane = i % 3,
@@ -38,8 +39,9 @@ function rig(
     const seed = random('tile' + i);
     // Lift diagonally across the grid. Freeze the take-off transform so
     // detached stickers no longer follow the rotating handset.
-    const slot = icon?.slot ?? i % 16;
-    const launch = icon ? 1.95 + (slot % 4) * 0.085 + Math.floor(slot / 4) * 0.099 : 2.56 + seed * 0.22;
+    const onPhone = icon !== undefined && icon.slot >= 0;
+    const slot = onPhone ? icon.slot : i % 16;
+    const launch = onPhone ? 1.95 + (slot % 4) * 0.085 + Math.floor(slot / 4) * 0.099 : 2.56 + seed * 0.22;
     const start = slotPosition(slot);
     const rotation = new T.Quaternion();
     if (phone) {
@@ -47,22 +49,46 @@ function rig(
       start.applyMatrix4(phone.matrixWorld);
       rotation.copy(phone.quaternion);
     }
-    return { box, g, i, lane, seed, order, extra, icon, slot, launch, start, rotation };
+    return { box, g, i, lane, seed, order, extra, onPhone, slot, launch, start, rotation, lettering };
   });
   function draw(t: number) {
     if (phone) pose(phone, t);
-    for (const { box, g, i, lane, order, seed, extra, icon, slot, launch, start, rotation } of fleet) {
-      const arrival = 4.65 + box.x * 0.00035 + box.y * 0.00025;
+    for (const {
+      box,
+      g,
+      i,
+      lane,
+      order,
+      seed,
+      extra,
+      onPhone,
+      slot,
+      launch,
+      start,
+      rotation,
+      lettering,
+    } of fleet) {
+      const arrival = saved ? 8.53 : 4.65 + box.x * 0.00036 + box.y * 0.00032;
       const settle = p(t, 3.9 + seed * 0.22, arrival);
-      const flatten = p(t, arrival - 0.26, arrival);
+      const flatten = p(t, arrival - 0.32, arrival);
       const uniforms = g.material.uniforms;
+      // One landing cue for both the opening cascade and the Quick Save reprise.
+      if (!extra) {
+        uniforms.caption.value = onPhone && !finish ? 1 - p(t, launch, launch + 0.18) : 0;
+        uniforms.shrink.value = finish ? 0 : p(t, arrival - 0.56, arrival);
+        uniforms.white.value = finish ? 1 : 1 - p(t, arrival - 0.31, arrival - 0.035);
+        const drawStart = arrival + (saved ? 0.12 : 0.045);
+        const drawEnd = drawStart + (saved ? 0.49 : 0.38);
+        uniforms.trace.value = finish ? 0 : p(t, drawStart, drawEnd, (x) => x);
+        lettering(p(t, drawEnd - 0.035, drawEnd + (saved ? 0.33 : 0.35), (x) => x));
+      }
       // Follow the saved bookmark back onto the design row, in dashboard coordinates.
       if (saved) {
-        const land = p(t, 7.88, 8.64);
+        const land = p(t, 7.88, arrival);
         const lift = 1 - land;
         uniforms.phase.value = t * 5;
         uniforms.axis.value = 0.76;
-        uniforms.amount.value = 1 - p(t, 8.28, 8.66);
+        uniforms.amount.value = 1 - flatten;
         uniforms.opacityK.value = p(t, 7.85, 8.04, swift);
         g.position.set(-236 * lift, 195 * lift, 415 * lift);
         g.rotation.set(-0.37 * lift, 0.43 * lift, -0.21 * lift);
@@ -100,12 +126,11 @@ function rig(
         g.visible = t < 2.1;
       } else if (phone) {
         // Translucent additions must not punch a hole through icons still on the phone.
-        g.visible = !!icon || t > launch;
-        g.material.depthWrite = !!icon || t >= launch + 0.32;
+        g.visible = onPhone || t > launch;
+        g.material.depthWrite = onPhone || t >= launch + 0.32;
         g.renderOrder = g.material.depthWrite ? 0 : 1;
         if (!g.visible) continue;
         if (t < launch) {
-          uniforms.web.value = 0;
           uniforms.amount.value = 0;
           g.position.copy(slotPosition(slot)).applyMatrix4(phone.matrixWorld);
           g.quaternion.copy(phone.quaternion);
@@ -115,11 +140,9 @@ function rig(
         const lift = p(t, launch, launch + 0.32);
         const travel = p(t, launch, launch + 0.84 + seed * 0.23, flight);
         const arc = Math.sin(travel * Math.PI);
-        const morph = icon ? p(t, launch + 0.17, launch + 0.79) : 1;
-        uniforms.web.value = morph;
         uniforms.amount.value *= lift;
-        uniforms.opacityK.value = icon ? 1 : lift;
-        const angle = ((slots[i] ?? i) * tau) / 24 + 0.26 * (t - 3.42) + 0.45 * p(t, 3.85, 4.76);
+        uniforms.opacityK.value = onPhone ? 1 : lift;
+        const angle = ((slots[i] ?? i) * tau) / 24 - 0.29 * (t - 3.42) - 0.16 * p(t, 3.85, 4.76);
         const radius = 0.933 + lane * 0.055 + seed * 0.054;
         const depth = 535 - lane * 230 + seed * 150;
         const k = 1 - depth / focal;
@@ -137,7 +160,7 @@ function rig(
           ),
         );
         g.quaternion.copy(rotation).slerp(orientation, travel);
-        g.scale.setScalar(mix(mix(103, 117 + seed * 34, travel), box.w, settle));
+        g.scale.setScalar(mix(mix(103, (187 + seed * 56) * k, travel), box.w, settle));
       }
     }
     renderer.render(scene, camera);
@@ -173,7 +196,7 @@ export function Orbit({ finish = false, saved = false }: { finish?: boolean; sav
     let live = true;
     Promise.all([
       img.decode(),
-      saved || finish ? new Map<string, PhoneIcon>() : phoneIcons(staticFile('phone.json')),
+      phoneIcons(saved),
       fetch(staticFile(saved ? 'orbit-card.json' : 'layout.json')).then((r) => r.json()),
     ])
       .then(([, icons, boxes]) => {

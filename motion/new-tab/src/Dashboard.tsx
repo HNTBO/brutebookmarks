@@ -4,20 +4,33 @@ import { pointer } from './drag-path';
 import { Orbit } from './Orbit';
 import { cyan, heroY, ink, progress as p, swift, useTime } from './motion';
 
-// Carry the push-in through the cut from the 3D landing to the draggable layers.
+const continuousDrift = true;
+const ease = (u: number) => u * u * (3 - 2 * u);
+
+// Keep the plate and cursor on subpixel coordinates even at very low speeds.
+const cameraTransform = (left: number, top: number, zoom: number) =>
+  `translate3d(${left}px, ${top}px, 0) scale(${zoom})`;
+
+// Overlap the moves so the push doesn't come to rest at the cut.
 function framing(t: number) {
-  const closer = p(t, 5.44, 7.36);
-  const punch = p(t, 7.32, 8.29);
+  const closer = p(t, 5.4, 7.6, ease);
+  const punch = p(t, 7.16, 8.88, ease);
+  const track = p(t, 8.98, 10.96, ease);
+  const scroll = p(t, 11.35, 12.44, ease);
+  const close = p(t, 13.5, 14.93, ease);
+  // Ease into a steady creep after the stickers have landed.
+  const elapsed = Math.max(0, Math.min(t, 16) - 5.4);
+  const drift = continuousDrift ? 0.006 * (elapsed < 0.5 ? elapsed ** 2 : elapsed - 0.25) : 0;
   return {
-    zoom: 1 + 0.055 * closer + 0.867 * punch,
-    left: 240 - 39.6 * closer - 205.4 * punch,
-    top: heroY - 24.75 * closer - 259.25 * punch,
+    zoom: 1 + 0.055 * closer + 0.867 * punch + 0.052 * track - 0.104 * scroll + 1.33 * close + drift,
+    left: 240 - 39.6 * closer - 205.4 * punch + 55 * track - 48 * scroll + 66 * close - 420 * drift,
+    top: heroY - 24.75 * closer - 259.25 * punch - 36 * track - 407 * scroll - 462 * close - 420 * drift,
   };
 }
 
 // Fade the header before it passes behind the captions during the push-in.
 function HeaderShade({ t }: { t: number }) {
-  if (t < 7.09 || t > 8.3) return null;
+  if (t < 7.09 || t > 8.88) return null;
   return (
     <div
       style={{
@@ -44,22 +57,30 @@ export function Opening() {
       <div
         style={{
           position: 'absolute',
-          top,
-          left,
+          top: 0,
+          left: 0,
           width: 1440,
           height: 900,
           transformOrigin: '0 0',
-          scale: String(zoom),
+          transform: cameraTransform(left, top + (1 - open) * 140, zoom),
           boxShadow: '0px 28px 80px #00091066',
           opacity: open,
-          translate: '0 ' + (1 - open) * 140 + 'px',
           overflow: 'hidden',
         }}
       >
-        <Screen name={t < 5.4 ? 'plate' : 'base'} />
+        <Screen name={t < 6.45 ? 'plate' : 'base'} />
         <HeaderShade t={t} />
       </div>
-      {t < 5.4 && <Orbit />}
+      {t < 6.45 && (
+        <AbsoluteFill
+          style={{
+            transformOrigin: '0 0',
+            transform: cameraTransform(left - 240 * zoom, top - heroY * zoom, zoom),
+          }}
+        >
+          <Orbit />
+        </AbsoluteFill>
+      )}
       {t < 4.33 && <Hook />}
     </AbsoluteFill>
   );
@@ -71,7 +92,6 @@ export function DashboardTitles() {
   const t = useTime();
   const enter = p(t, 4.36, 4.98, swift);
   const position = p(t, 7.36, 8.12) + p(t, 11.4, 12.12);
-  const exit = p(t, 15.81, 16.1);
   return (
     <div
       style={{
@@ -80,7 +100,6 @@ export function DashboardTitles() {
         width: '100%',
         height: 159,
         overflow: 'hidden',
-        translate: -exit * 1800 + 'px 0',
       }}
     >
       <AbsoluteFill style={{ background: ink, opacity: p(t, 7.17, 7.48) }} />
@@ -115,25 +134,18 @@ export function DashboardTitles() {
 export function Organize() {
   const t = useTime() + 7.75;
   const { zoom, left, top } = framing(t);
-  const track = p(t, 9.12, 10.76);
-  const scroll = p(t, 11.55, 12.25);
-  const close = p(t, 13.63, 14.56);
-  const out = p(t, 15.81, 16.1);
-  const scale = zoom + 0.052 * track - 0.104 * scroll + 1.33 * close;
-  const tx = left + 55 * track - 48 * scroll + 66 * close;
-  const ty = top - 36 * track - 407 * scroll - 462 * close;
   const { x, y, name } = pointer(Math.round(t * 60));
-  const mx = tx + x * scale;
-  const my = ty + y * scale;
+  const mx = left + x * zoom;
+  const my = top + y * zoom;
   const press = t >= 15 ? 15 : t >= 13.5 ? 13.5 : t >= 12.5 ? 12.5 : t >= 10.5 ? 10.5 : 9;
   return (
-    <AbsoluteFill style={{ background: ink, transform: 'translateX(' + -out * 1800 + 'px)' }}>
+    <AbsoluteFill style={{ background: ink }}>
       <div
         style={{
           position: 'absolute',
-          left: tx,
-          top: ty,
-          scale: String(scale),
+          left: 0,
+          top: 0,
+          transform: cameraTransform(left, top, zoom),
           transformOrigin: '0 0',
           width: 1440,
           height: 900,
@@ -143,14 +155,14 @@ export function Organize() {
         <Screen name={name === 'base' ? 'base' : 'drag/' + name} />
         <HeaderShade t={t} />
       </div>
-      <div style={{ opacity: p(t, 8.12, 8.37, swift) }}>
+      <AbsoluteFill style={{ opacity: p(t, 8.12, 8.37, swift), transform: cameraTransform(mx, my, 1) }}>
         <Cursor
-          x={mx}
-          y={my}
+          x={0}
+          y={0}
           time={t - press}
           pressed={(t >= 9 && t < 10.5) || (t >= 12.5 && t < 13.5) || (t >= 15 && t < 15.13)}
         />
-      </div>
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 }

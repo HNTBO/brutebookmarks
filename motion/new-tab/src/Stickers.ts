@@ -2,11 +2,39 @@ import type { PhoneIcon } from './Phone';
 import type { Box } from './motion';
 import * as T from 'three';
 
-// A single sheet carries the whole bookmark, including the card fill and label.
+// Measure the same font as the dashboard, snapping each advance to a low-ink
+// column so the type-on reveals whole letters from the captured browser pixels.
+function letterStops(ctx: CanvasRenderingContext2D, title: string) {
+  ctx.font = '500 24px "Outfit Variable"';
+  const metrics = ctx.measureText(title);
+  const width = metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight;
+  const pixels = ctx.getImageData(0, 192, 256, 52).data;
+  const ink = Array.from({ length: 256 }, (_, x) => {
+    // Exclude the card border, which is brighter than its fill.
+    if (x < 10 || x > 245) return 0;
+    let sum = 0;
+    for (let y = 0; y < 52; y++) sum += Math.max(0, pixels[4 * (y * 256 + x)] - 60);
+    return sum;
+  });
+  const first = ink.findIndex((v) => v > 100);
+  const last = 255 - [...ink].reverse().findIndex((v) => v > 100);
+  const stops = [0];
+  for (let i = 1; i < title.length; i++) {
+    const u = (ctx.measureText(title.slice(0, i)).width + metrics.actualBoundingBoxLeft) / width;
+    const edge = Math.round(first + (last - first) * u);
+    let best = edge;
+    for (let x = edge - 4; x <= edge + 4; x++) {
+      if (ink[x] + Math.abs(x - edge) * 55 < ink[best] + Math.abs(best - edge) * 55) best = x;
+    }
+    stops.push(best / 256);
+  }
+  return [...stops, 1];
+}
+
 export function sticker(img: HTMLImageElement, box: Box, icon?: PhoneIcon) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(img, box.x * 2, box.y * 2, box.w * 2, box.h * 2, 0, 0, 256, 256);
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
@@ -19,9 +47,12 @@ export function sticker(img: HTMLImageElement, box: Box, icon?: PhoneIcon) {
     uniforms: {
       printMap: { value: texture },
       iconMap: { value: icon?.texture ?? texture },
-      iconY: { value: icon && icon.slot < 12 ? 0.61 : 0.5 },
-      mat: { value: new T.Color(icon?.dark ? '#12121b' : '#ffffff') },
-      web: { value: 1 },
+      iconY: { value: icon && icon.slot >= 0 && icon.slot < 12 ? 0.61 : 0.5 },
+      shrink: { value: 0 },
+      white: { value: 1 },
+      caption: { value: 0 },
+      trace: { value: icon ? 0 : 1 },
+      textEdge: { value: icon ? 0 : 1 },
       backing: { value: new T.Color('#044050') },
       cutEdge: { value: new T.Color('#147389') },
       amount: { value: 1 },
@@ -39,9 +70,9 @@ export function sticker(img: HTMLImageElement, box: Box, icon?: PhoneIcon) {
         float u=dot(position.xy,dir);
         // Roll the free corner over a cylinder. Its arc length equals the
         // original paper length so the artwork never stretches at the fold.
-        float hinge=.31+.076*sin(phase);
+        float hinge=.21+.053*sin(phase);
         float freeEdge=max(u-hinge,0.);
-        float curvature=amount*(7.1+.65*cos(phase));
+        float curvature=amount*(8.4+.65*cos(phase));
         float theta=freeEdge*curvature;
         vec3 pos=position;
         if(curvature>.0001){
@@ -59,36 +90,44 @@ export function sticker(img: HTMLImageElement, box: Box, icon?: PhoneIcon) {
       }`,
     fragmentShader: `
       uniform sampler2D printMap,iconMap;
-      uniform float web,iconY;
-      uniform vec3 mat;
+      uniform float shrink,iconY,white,caption,trace,textEdge;
       uniform vec3 backing, cutEdge;
       uniform float opacityK,amount;
       varying vec2 tex;
       varying vec3 surfaceNormal, worldPoint;
       void main(){
-        // One deforming surface. Grow the card under the phone artwork
-        // while the large app glyph shrinks into its bookmark position.
         vec4 paint=texture2D(printMap,tex);
-        if(web<1.){
-          // Keep the glyph opaque throughout the flight. Its rounded app
-          // background unfolds into the full square as the name reappears.
-          float center=mix(iconY,.55,web);
-          vec2 pos=tex-vec2(.5,center);
-          vec2 uv=pos/(1.-.475*web)+vec2(.5,iconY);
-          vec4 glyph=texture2D(iconMap,uv);
-          float r=.18*(1.-web);
-          vec2 d=abs(tex-vec2(.5,mix(iconY,.5,web)))-mix(.36,.5,web)+r;
-          float sd=length(max(d,0.))+min(max(d.x,d.y),0.)-r;
+        if(trace<1.){
+          // The white stock peels off before a separate frame draws around
+          // the landed mark. The rounded icon never morphs into a square.
+          float size=1.-.49*shrink;
+          vec2 pos=tex-vec2(.5,mix(iconY,.526,shrink));
+          vec2 uv=pos/size+vec2(.5,iconY);
+          vec4 glyph=texture2D(iconMap,clamp(uv,0.,1.));
+          if(iconY>.55&&uv.y<.22)glyph.a*=caption;
+          vec2 d=abs(pos/size)-.18;
+          float sd=length(max(d,0.))+min(max(d.x,d.y),0.)-.18;
           float aa=max(fwidth(sd),.001);
-          float coverage=1.-smoothstep(-aa*.5,aa*.5,sd);
-          vec3 bg=mix(mat,texture2D(printMap,vec2(.15,.43)).rgb,smoothstep(.04,.77,web));
-          if(iconY>.55&&uv.y<.22)glyph.a*=1.-smoothstep(.0,.32,web);
-          vec3 face=mix(bg,glyph.rgb,glyph.a);
-          float label=1.-smoothstep(.2,.3,tex.y);
-          float reveal=mix(smoothstep(.86,1.,web),smoothstep(.58,.93,web),label);
-          paint=vec4(mix(face,paint.rgb,reveal),max(coverage,glyph.a));
+          float stock=white*(1.-smoothstep(-aa*.5,aa*.5,sd));
+          float alpha=glyph.a+stock*(1.-glyph.a);
+          vec3 face=(glyph.rgb*glyph.a+vec3(stock)*(1.-glyph.a))/max(.001,alpha);
+          if(trace>0.){
+            vec2 q=vec2(tex.x,1.-tex.y);
+            vec2 dist=min(q,1.-q);
+            float path=dist.y<dist.x ? (q.y<.5?q.x:3.-q.x) : (q.x>.5?1.+q.y:4.-q.y);
+            float line=1.-smoothstep(.012,.024,min(dist.x,dist.y));
+            float tip=trace*4.12;
+            line*=(1.-smoothstep(tip-.09,tip,path))*(1.-smoothstep(.72,1.,trace));
+            float fill=smoothstep(.22,.94,trace);
+            vec3 card=tex.y<.26?texture2D(printMap,vec2(tex.x,.32)).rgb:paint.rgb;
+            face=mix(mix(card,face,alpha*(1.-fill)),vec3(.003,.81,.97),line);
+            alpha=max(max(alpha,fill),line);
+          }
+          paint=vec4(face,alpha);
+        } else if(tex.y<.26&&tex.y>.055&&tex.x>textEdge&&tex.x<.97){
+          paint=texture2D(printMap,vec2(tex.x,.32));
         }
-        if(paint.a<.08)discard;
+        if(paint.a<.02)discard;
         vec3 N=normalize(surfaceNormal)*(gl_FrontFacing?1.:-1.);
         vec3 V=normalize(cameraPosition-worldPoint);
         // Fixed upper-left key. The reflection depends on where the sheet
@@ -110,5 +149,9 @@ export function sticker(img: HTMLImageElement, box: Box, icon?: PhoneIcon) {
   });
   const mesh = new T.Mesh(geometry, material);
   mesh.frustumCulled = false;
-  return mesh;
+  const stops = icon ? letterStops(ctx, icon.title) : [1];
+  function lettering(fraction: number) {
+    material.uniforms.textEdge.value = stops[Math.floor(fraction * (stops.length - 1))];
+  }
+  return { mesh, lettering };
 }
