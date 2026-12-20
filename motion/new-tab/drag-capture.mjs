@@ -1,3 +1,4 @@
+import { tabView } from './src/detail-crops.ts';
 import { mkdir } from 'node:fs/promises';
 import { strict as assert } from 'node:assert';
 import { pointer } from './src/drag-path.ts';
@@ -44,13 +45,23 @@ export async function captureDrags(page) {
     '.group-drop-target[data-category-id="Design"]',
   );
   await page.waitForSelector('.tab-active[data-tab-category-id="Design"]');
-  await still('group');
-  await move(873);
-  await still('tab');
-  await move(900);
-  await page.mouse.down();
-  await page.mouse.up();
+  assert.equal(await page.locator('.tab[data-tab-category-id="Play"]').count(), 1);
+}
+
+// Reopen the same grouped layout at a higher density for the 3.2× push-in.
+export async function captureTabs(page) {
+  await mkdir('public/drag', { recursive: true });
+  const shot = async (name, frame) => {
+    const { x, y } = pointer(frame);
+    await page.mouse.move(x, y);
+    const image = await page.screenshot({ path: 'public/drag/' + name + '.png', clip: tabView });
+    assert.equal(image.readUInt32BE(16), tabView.width * 7, 'Expected a high resolution tab crop');
+  };
+  await page.waitForSelector('.tab-active[data-tab-category-id="Design"]');
+  await shot('group', 810);
+  await shot('tab', 873);
+  const { x, y } = pointer(900);
+  await page.mouse.click(x, y);
   await page.waitForSelector('.tab-active[data-tab-category-id="Play"]');
-  await move(946);
-  await still('play');
+  await shot('play', 946);
 }

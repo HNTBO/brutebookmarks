@@ -21,7 +21,7 @@ export async function capturePopup(browser) {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   });
 
-  const page = await browser.newPage({ viewport: { width: 360, height: 600 }, deviceScaleFactor: 3 });
+  const page = await browser.newPage({ viewport: { width: 360, height: 600 }, deviceScaleFactor: 6 });
   try {
     await page.route('**/*', (route) => route.abort());
     await page.setContent(html.replace(/<link[^>]*>|<script[^>]*><\/script>/g, ''));

@@ -37,7 +37,7 @@ export function Controller({ x, y }: Pick<Size, 'x' | 'y'>) {
   );
 }
 
-// Sample the original 2× browser art once per frame. The wordmark and category
+// Sample the browser artwork once per frame. The wordmark and category
 // tabs keep their size as the bars stretch and the bookmark grid reflows.
 function paint(ctx: CanvasRenderingContext2D, img: HTMLImageElement, size: Size) {
   const { width, edge, gap } = size;
@@ -45,8 +45,9 @@ function paint(ctx: CanvasRenderingContext2D, img: HTMLImageElement, size: Size)
   ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = ink;
   ctx.fillRect(0, 0, 1600, 940);
+  const dpr = img.naturalWidth / 1440;
   const crop = (sx: number, sy: number, w: number, h: number, x: number, y: number, dw = w, dh = h) =>
-    ctx.drawImage(img, sx * 2, sy * 2, w * 2, h * 2, x, y, dw, dh);
+    ctx.drawImage(img, sx * dpr, sy * dpr, w * dpr, h * dpr, x, y, dw, dh);
   ctx.fillStyle = padColor;
   ctx.fillRect(width - toolbarWidth, 40, toolbarWidth, 100);
 

@@ -14,8 +14,8 @@ export function pointer(frame: number) {
     const drag = leg(9, 10.32, t);
     const name = frame < 518 ? 'base' : frame < 540 ? 'hover' : frame < 620 ? 'card-' + frame : 'insert';
     return point(
-      651 + 465 * approach - 557 * drag,
-      308 + 242 * approach + 273 * drag - 51 * Math.sin(Math.PI * drag),
+      651 + 465 * approach - 585 * drag,
+      308 + 242 * approach + 228 * drag - 25 * Math.sin(Math.PI * drag),
       name,
     );
   }
@@ -25,8 +25,8 @@ export function pointer(frame: number) {
     const drag = leg(12.5, 13.29, t);
     const name = frame < 750 ? 'moved' : frame < 798 ? 'category-' + frame : 'merge';
     return point(
-      94 + 210 * leave - 173 * arrive + 169 * drag,
-      581 - 22 * leave + 139 * arrive - 178 * drag,
+      66 + 238 * leave - 173 * arrive + 169 * drag,
+      536 + 23 * leave + 139 * arrive - 178 * drag,
       name,
     );
   }

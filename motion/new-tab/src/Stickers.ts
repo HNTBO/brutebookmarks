@@ -1,3 +1,4 @@
+import { savedCard } from './detail-crops';
 import type { PhoneIcon } from './Phone';
 import type { Box } from './motion';
 import * as T from 'three';
@@ -8,34 +9,52 @@ function letterStops(ctx: CanvasRenderingContext2D, title: string) {
   ctx.font = '500 24px "Outfit Variable"';
   const metrics = ctx.measureText(title);
   const width = metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight;
-  const pixels = ctx.getImageData(0, 192, 256, 52).data;
-  const ink = Array.from({ length: 256 }, (_, x) => {
+  const size = ctx.canvas.width;
+  const px = (n: number) => Math.round((n * size) / 256);
+  const height = px(52);
+  const pixels = ctx.getImageData(0, px(192), size, height).data;
+  const ink = Array.from({ length: size }, (_, x) => {
     // Exclude the card border, which is brighter than its fill.
-    if (x < 10 || x > 245) return 0;
+    if (x < px(10) || x > size - 1 - px(10)) return 0;
     let sum = 0;
-    for (let y = 0; y < 52; y++) sum += Math.max(0, pixels[4 * (y * 256 + x)] - 60);
+    for (let y = 0; y < height; y++) sum += Math.max(0, pixels[4 * (y * size + x)] - 60);
     return sum;
   });
   const first = ink.findIndex((v) => v > 100);
-  const last = 255 - [...ink].reverse().findIndex((v) => v > 100);
+  const last = size - 1 - [...ink].reverse().findIndex((v) => v > 100);
   const stops = [0];
   for (let i = 1; i < title.length; i++) {
     const u = (ctx.measureText(title.slice(0, i)).width + metrics.actualBoundingBoxLeft) / width;
     const edge = Math.round(first + (last - first) * u);
     let best = edge;
-    for (let x = edge - 4; x <= edge + 4; x++) {
+    for (let x = edge - px(4); x <= edge + px(4); x++) {
       if (ink[x] + Math.abs(x - edge) * 55 < ink[best] + Math.abs(best - edge) * 55) best = x;
     }
-    stops.push(best / 256);
+    stops.push(best / size);
   }
   return [...stops, 1];
 }
 
 export function sticker(img: HTMLImageElement, box: Box, icon?: PhoneIcon) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
+  // Match the projected bookmark in the UHD close-up.
+  const closeup = box.id === 'orbit';
+  const size = closeup ? 1152 : 256;
+  canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(img, box.x * 2, box.y * 2, box.w * 2, box.h * 2, 0, 0, 256, 256);
+  const source = closeup ? savedCard : { x: 0, y: 0, width: 1440 };
+  const dpr = img.naturalWidth / source.width;
+  ctx.drawImage(
+    img,
+    (box.x - source.x) * dpr,
+    (box.y - source.y) * dpr,
+    box.w * dpr,
+    box.h * dpr,
+    0,
+    0,
+    size,
+    size,
+  );
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;

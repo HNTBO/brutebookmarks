@@ -234,10 +234,10 @@ function key(at, v, transpose = 1, pan = 0) {
 }
 
 // A sheet sweeps in from the left, its trailing edge flutters as it lands.
-function paper(at) {
+function paper(at, gain = 1) {
   for (const [offset, pan, level] of [[-0.085, -0.51, 0.88], [0, 0.43, 0.68]]) {
     const rustle = grain(290, offset ? 5600 : 3600);
-    play(at + offset, 0.126, level, (t) => {
+    play(at + offset, 0.126, level * gain, (t) => {
       const envelope = sin(PI * t / 0.126) ** 2;
       const flutter = 0.82 + 0.18 * sin(tau * (57 * t - 160 * t * t));
       const flap = sin(tau * (204 * t - 484 * t * t));
@@ -411,8 +411,11 @@ for (const [i, n] of [
 
 // UI foley: grab, travel, land, group, switch.
 const logo = 46;
-for (const t of [4, 8, 12, 16, logo]) swoop(t + 0.2, 0.22, 0.42, 0.3, false);
-for (const t of [8, 12, 16, 22, logo]) swoop(t - 0.01, 0.54, 0.37, -0.67);
+// The titles push to the right. The glass cut and the camera move back left.
+for (const t of [4, 8, 12, 16, logo]) swoop(t + 0.2, 0.22, t === logo ? 0.26 : 0.34, 0.3, false);
+for (const [at, pan] of [[7.78, 0.67], [11.65, 0.67], [15.99, -0.67], [21.99, -0.67], [logo - 0.01, 0]]) {
+  swoop(at, 0.54, 0.37, pan);
+}
 for (const [at, n] of [
   [9, 81],
   [10.5, 76],
@@ -424,9 +427,17 @@ for (const [at, n] of [
   if (at !== 9) swoop(at - 0.02, 0.26, 0.31, 0.75, false);
 }
 for (const [i, n] of [71, 74, 76, 80, 85].entries()) {
-  swoop(16 + i + 1, 0.245, 0.32, i % 2 ? 0.71 : -0.71);
-  key(17 + i, 0.64, 0.88 + i * 0.16);
-  chime(17 + i, n, 0.96);
+  // The short upward bend starts with the swatch and resolves into its chime.
+  const pan = [-0.46, -0.31, -0.17, 0.04, -0.46][i];
+  const at = 17 + i;
+  const f = pitch(n);
+  swoop(at + 0.26, 0.245, 0.094, 0.68, false);
+  key(at, 0.46, 0.88 + i * 0.16, pan);
+  play(at + 0.006, 0.21, 0.318, (t) => {
+    const phase = tau * f * (t - 0.0135 * (1 - decay(t, 0.025)));
+    return (sin(phase) + 0.14 * sin(phase * 2)) * clamp(t / 0.003) * decay(t, 0.043);
+  }, pan, 0.14);
+  chime(at + 0.075, n, 0.82, pan * 0.2);
 }
 
 // A short dominant chord introduces the size control, Quick Save and the privacy copy.
@@ -469,9 +480,9 @@ chime(26.5, 85, 0.84);
 // Wireframe, then names. Give the two switches distinct pairs of earcons.
 for (const [at, from, to] of [
   [27.5, 78, 81],
-  [29.5, 81, 78],
-  [30.25, 76, 71],
-  [31.5, 71, 76],
+  [29.25, 81, 78],
+  [30.5, 76, 71],
+  [31.25, 71, 76],
 ]) {
   const up = to > from;
   swoop(at, 0.22, 0.28, up ? 0.6 : -0.6, up);
@@ -483,7 +494,7 @@ for (const [i, n] of [
   [0, 76], [3, 73], [6, 69], [8, 71], [11, 73], [14, 74],
   [17, 78], [22, 74], [24, 71], [28, 68], [31, 71], [33, 76],
 ]) lead(27 + swing(i), n, 0.13, 0.88, -2);
-swoop(31.99, 0.54, 0.37, -0.67);
+swoop(31.99, 0.54, 0.37, 0.67);
 
 // Quick Save: drop to half time so the toolbar, category and save each read clearly.
 for (let bar = 16; bar < 19; bar++) {
@@ -522,7 +533,7 @@ paper(39.61);
 swoop(40.48, 0.3, 0.32, 0.64, false);
 key(40.5, 0.74, 0.69);
 key(42.6, 0.75, 1.42, -0.2);
-swoop(42.79, 0.17, 0.32, -0.7);
+swoop(42.87, 0.17, 0.29, 0.6);
 for (const [i, n] of [[0, 71], [3, 68], [7, 71], [10, 76], [12, 80]]) {
   lead(42 + swing(i), n, 0.139, 0.94, -1.5);
 }
@@ -551,6 +562,15 @@ kick(logo + 2, 0.87);
 key(logo + 2, 0.76, 0.75);
 bass(logo + 2, 30, 0.67, 0.64);
 chord(logo + 2, fs, 0.405, 0.119);
+
+// Keep these surface sounds on a separate noise sequence from the band.
+seed = 749034;
+key(12.5, 0.44, 1.32, -0.44);
+swoop(22.78, 0.28, 0.23, -0.78, false);
+swoop(26.77, 0.28, 0.2, 0.78);
+swoop(29.92, 0.36, 0.22, 0.69);
+paper(46.22, 0.51);
+paper(47.37, 0.35);
 
 // Duck instruments on downbeats without interrupting the ambience or the UI cues.
 const gain = new Float32Array(frames).fill(1);

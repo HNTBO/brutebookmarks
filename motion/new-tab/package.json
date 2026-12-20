@@ -8,6 +8,7 @@
     "capture": "node capture.mjs",
     "assets": "node capture.mjs && node score.mjs",
     "check": "tsc --noEmit",
+    "master": "remotion render src/index.tsx BruteBookmarks out/BruteBookmarks-4K.mp4 --scale=2 --crf=14 --x264-preset=slow --audio-bitrate=320k --concurrency=2 --gl=angle",
     "render": "remotion render src/index.tsx BruteBookmarks out/BruteBookmarks.mp4 --crf=15 --audio-bitrate=320k --concurrency=5 --gl=angle"
   },
   "dependencies": {

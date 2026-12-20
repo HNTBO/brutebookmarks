@@ -1,5 +1,6 @@
+import { tabView } from './detail-crops';
 import { AbsoluteFill, Interactive } from 'remotion';
-import { Cursor, Light, Hook, Screen, Title } from './Design';
+import { Cursor, Light, Hook, dockAt, Screen, Title } from './Design';
 import { pointer } from './drag-path';
 import { Orbit } from './Orbit';
 import { cyan, heroY, ink, progress as p, swift, useTime } from './motion';
@@ -23,7 +24,7 @@ function framing(t: number) {
   const drift = continuousDrift ? 0.006 * (elapsed < 0.5 ? elapsed ** 2 : elapsed - 0.25) : 0;
   return {
     zoom: 1 + 0.055 * closer + 0.867 * punch + 0.052 * track - 0.104 * scroll + 1.33 * close + drift,
-    left: 240 - 39.6 * closer - 205.4 * punch + 55 * track - 48 * scroll + 66 * close - 420 * drift,
+    left: 240 - 39.6 * closer - 205.4 * punch + 101 * track - 94 * scroll + 66 * close - 420 * drift,
     top: heroY - 24.75 * closer - 259.25 * punch - 36 * track - 407 * scroll - 462 * close - 420 * drift,
   };
 }
@@ -46,7 +47,7 @@ function HeaderShade({ t }: { t: number }) {
 
 export function Opening() {
   const t = useTime();
-  const open = p(t, 4.06, 4.71, swift);
+  const open = p(t, 4.095, 4.45, ease);
   const { zoom, left, top } = framing(t);
   const border = 1 - p(t, 7.25, 7.8);
   return (
@@ -62,26 +63,39 @@ export function Opening() {
           width: 1440,
           height: 900,
           transformOrigin: '0 0',
-          transform: cameraTransform(left, top + (1 - open) * 140, zoom),
+          transform: cameraTransform(left, top + (1 - dockAt(t)) * 377, zoom),
           boxShadow: '0px 28px 80px #00091066',
           opacity: open,
           overflow: 'hidden',
         }}
       >
         <Screen name={t < 6.45 ? 'plate' : 'base'} />
+        {t < 4.6 && (
+          <div
+            style={{
+              position: 'absolute',
+              top: 40,
+              left: 40,
+              height: 100,
+              background: ink,
+              width: 1090 + 270 * (1 - p(t, 4.35, 4.6, ease)),
+            }}
+          />
+        )}
         <HeaderShade t={t} />
       </div>
       {t < 6.45 && (
         <AbsoluteFill
           style={{
             transformOrigin: '0 0',
+            zIndex: 1,
             transform: cameraTransform(left - 240 * zoom, top - heroY * zoom, zoom),
           }}
         >
           <Orbit />
         </AbsoluteFill>
       )}
-      {t < 4.33 && <Hook />}
+      {t < 4.6 && <Hook />}
     </AbsoluteFill>
   );
 }
@@ -162,6 +176,8 @@ export function Organize() {
   const { x, y, name } = pointer(Math.round(t * 60));
   const mx = left + x * zoom;
   const my = top + y * zoom;
+  // Give the real drag proxy room for its label during the pickup.
+  const cursorScale = 1 - 0.31 * (p(t, 8.98, 9.18, ease) - p(t, 10.5, 10.72, ease));
   const press = t >= 15 ? 15 : t >= 13.5 ? 13.5 : t >= 12.5 ? 12.5 : t >= 10.5 ? 10.5 : 9;
   return (
     <AbsoluteFill style={{ background: ink }}>
@@ -178,14 +194,23 @@ export function Organize() {
           clipPath: t >= 11.15 ? 'inset(392px 0 0)' : undefined,
         }}
       >
-        <Screen name={name === 'base' ? 'base' : 'drag/' + name} />
+        <Screen
+          name={name === 'base' ? 'base' : 'drag/' + name}
+          bounds={['group', 'tab', 'play'].includes(name) ? tabView : undefined}
+        />
         <HeaderShade t={t} />
       </div>
       {t >= 11.15 && t < 11.82 && <DailyExit t={t} />}
-      <AbsoluteFill style={{ opacity: p(t, 8.12, 8.37, swift), transform: cameraTransform(mx, my, 1) }}>
+      <AbsoluteFill
+        style={{
+          opacity: p(t, 8.12, 8.37, swift),
+          transformOrigin: '0 0',
+          transform: cameraTransform(mx, my, cursorScale),
+        }}
+      >
         <Cursor
-          x={0}
-          y={0}
+          x={-8}
+          y={-8}
           time={t - press}
           pressed={(t >= 9 && t < 10.5) || (t >= 12.5 && t < 13.5) || (t >= 15 && t < 15.13)}
         />

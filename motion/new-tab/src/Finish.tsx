@@ -1,265 +1,292 @@
-import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
-import { Cursor, Light, Screen } from './Design';
-import { cyan, ink, paper, progress as p, swift, useTime } from './motion';
+import { AbsoluteFill, Img, Interactive, Sequence, staticFile } from 'remotion';
+import { Light } from './Design';
+import { cyan, ink, mix, paper, progress as p, smooth, swift, useTime } from './motion';
 import { Orbit } from './Orbit';
 
-const skins = [
-  { name: 'group', accent: cyan },
-  { name: 'light', accent: '#002b36' },
-  { name: 'violet', accent: '#bc97ff' },
-  { name: 'lime', accent: '#baff29' },
-  { name: 'group', accent: cyan },
-];
+// The same cyan shape takes us from the privacy promise into the actual
+// bookmark. Dimensions come from the Outfit lockup and the 128-unit SVG.
+const promise = { left: -644, width: 1112, height: 202.32, y: 196.32 };
+const mark = { width: (54.493 / 128) * 460, height: (70.023 / 128) * 460, notch: 28.009 / 70.023 };
+const pose = (t: number) => {
+  const lift = p(t, 1.61, 2.025, smooth);
+  const pull = p(t, 1.788, 2.145, smooth);
+  const rise = p(t, 1.76, 2.225, smooth);
+  const spring = p(t, 2.05, 2.3, smooth) - p(t, 2.3, 2.645, smooth);
+  const grow = 0.95 + Math.min(t, 1.79) * 0.045;
+  const dock = p(t, 2.72, 3.27);
+  const angle = mix(-5, 5, lift) + spring * 2 - 5 * dock;
+  const size = 2.04 + spring * 0.114 - 1.04 * dock;
+  const x = (promise.left + promise.width / 2) * (1 - lift) * grow;
+  const y = promise.y * (1 - lift) * grow;
+  return {
+    grow,
+    dock,
+    size,
+    angle,
+    x,
+    y,
+    w: mix(promise.width * grow, mark.width * size, pull),
+    h: mix(promise.height * grow, mark.height * size, rise),
+    notch: p(t, 1.91, 2.225, smooth) * mark.notch,
+  };
+};
 
-function Look({ index, t }: { index: number; t: number }) {
-  const skin = skins[index];
-  const bg = index === 1 ? '#fdf6e3' : ink;
-  const fg = index === 1 ? ink : paper;
-  const reveal = index === 0 ? 1 : p(t, index + 0.83, index + 1.23);
-  const x = 130 - 160 * p(t, 0, 6);
+function Privacy({ t }: { t: number }) {
+  const { grow } = pose(t);
+  const hit = (delay: number) => p(t, delay, delay + 0.31, swift);
+  const fold = (start: number) => p(t, start, start + 0.35, smooth);
+  const ads = fold(1.545),
+    tracking = fold(1.46);
   return (
-    <AbsoluteFill
+    <div
       style={{
-        background: bg,
-        color: fg,
-        clipPath: 'polygon(0 0,' + (reveal * 145 - 20) + '% 0,' + reveal * 145 + '% 100%,0 100%)',
+        position: 'absolute',
+        top: '50%',
+        left: '50%',
+        width: 1240,
+        height: 595,
+        marginLeft: -620,
+        marginTop: -297.5,
+        fontWeight: 900,
+        fontSize: 183,
+        letterSpacing: -8,
+        lineHeight: 1.04,
+        whiteSpace: 'nowrap',
+        transform: 'rotate(-5deg) scale(' + grow + ')',
       }}
     >
-      <Light accent={skin.accent} light={index === 1} impact={index === 4 ? -2 : index + 1} />
-      <div
+      <Interactive.Div
+        name="Ad-free"
         style={{
-          position: 'absolute',
-          top: 105,
-          left: 870 + x,
-          width: 1440,
-          height: 900,
-          overflow: 'hidden',
-          transformOrigin: '0 50%',
-          transform: 'perspective(3600px) rotateY(-16deg) rotateZ(-6deg) scale(1.05)',
-
-          boxShadow: '0px 38px 96px ' + (index === 1 ? '#4028064d' : '#00090fb3'),
-        }}
-      >
-        <Screen name={skin.name} />
-      </div>
-      <div
-        style={{
-          position: 'absolute',
-          top: 300,
-          left: 108,
-          fontWeight: 900,
-          letterSpacing: -7,
-          fontSize: 154,
-          lineHeight: 0.92,
-          translate: (1 - p(t, -0.12, 0.53, swift) + p(t, 5.63, 6)) * -870 + 'px 0',
-        }}
-      >
-        <Interactive.Div name="Personalization">MAKE IT</Interactive.Div>
-        <Interactive.Div name="Accent" style={{ color: skin.accent }}>
-          YOURS.
-        </Interactive.Div>
-        <div style={{ display: 'flex', gap: 28, marginTop: 70, marginLeft: 8 }}>
-          {skins.slice(0, 4).map(({ accent }, i) => (
-            <div
-              key={accent}
-              style={{
-                width: 98,
-                height: 98,
-                background: accent,
-                outline:
-                  index % 4 === i
-                    ? '4px solid ' + fg
-                    : i === 1 && index !== 1
-                      ? '2px solid #5e8792'
-                      : undefined,
-                outlineOffset: 7,
-              }}
-            />
-          ))}
-        </div>
-      </div>
-    </AbsoluteFill>
-  );
-}
-
-export function Customize() {
-  const t = useTime();
-  const index = Math.max(0, Math.min(4, Math.floor(t - 0.83)));
-  const click = Math.max(1, Math.floor(t + 0.02));
-  const select = p(t, 1.18, 1.98) + p(t, 2.38, 2.98) + p(t, 3.38, 3.98) - 3 * p(t, 4.27, 4.98);
-  const enter = p(t, 0.42, 0.99, swift);
-  return (
-    <AbsoluteFill style={{ background: ink }}>
-      {skins.map((skin, i) =>
-        i >= index - 1 && i <= index ? <Look key={skin.name + i} index={i} t={t} /> : null,
-      )}
-      <div style={{ opacity: enter * (1 - p(t, 5.25, 5.6)) }}>
-        <Cursor
-          x={176 + 126 * select + 460 * (1 - enter)}
-          y={712 + 330 * (1 - enter) + 36 * Math.sin(select * Math.PI)}
-          time={t - click}
-          pressed={Math.abs(t - click) < 0.12}
-        />
-      </div>
-    </AbsoluteFill>
-  );
-}
-
-export function Privacy() {
-  const t = useTime();
-  const hit = (delay: number) => p(t, delay, delay + 0.31, swift);
-  return (
-    <AbsoluteFill
-      style={{ background: ink, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}
-    >
-      <Light impact={0.79} offset={9} />
-      <div
-        style={{
-          rotate: '-5deg',
-          fontWeight: 900,
-          fontSize: 183,
-          letterSpacing: -8,
-          lineHeight: 1.04,
-          scale: String(0.95 + t * 0.045),
-          color: paper,
-        }}
-      >
-        <Interactive.Div name="Ad-free" style={{ translate: (1 - hit(-0.03)) * -1580 + 'px 0' }}>
-          NO ADS.
-        </Interactive.Div>
-        <Interactive.Div name="Tracking" style={{ translate: (1 - hit(0.34)) * 1980 + 'px 0' }}>
-          NO TRACKING.
-        </Interactive.Div>
-        <Interactive.Div
-          name="Local use"
-          style={{
-            background: cyan,
-            color: ink,
-            padding: '0 24px 12px',
-            marginLeft: -24,
-            marginTop: 12,
-            width: 'fit-content',
-            translate: (1 - hit(0.75)) * -1700 + 'px 0',
-          }}
-        >
-          NO SIGN-UP.
-        </Interactive.Div>
-      </div>
-    </AbsoluteFill>
-  );
-}
-
-export function End() {
-  const t = useTime();
-  const title = p(t, 1.06, 1.57, swift);
-  const mark = p(t, 0.12, 0.69, swift);
-  const dock = p(t, 0.72, 1.27);
-  const options = p(t, 1.2, 1.67, swift);
-  const cta = p(t, 1.46, 2.05, swift);
-  return (
-    <AbsoluteFill>
-      <Light impact={0.43} />
-      {t < 2.1 && <Orbit finish />}
-      <Img
-        src={staticFile('brand.svg')}
-        style={{
-          position: 'absolute',
-          width: 460,
-          height: 460,
-          left: 730,
-          top: 310 - 327 * dock,
+          transformOrigin: '356px 50%',
+          opacity: 1 - p(ads, 0.78, 1, smooth),
           transform:
-            'rotate(' +
-            (-18 * (1 - mark) + 5 * (1 - dock)) +
-            'deg) scale(' +
-            mark * (2.04 - 1.04 * dock) +
+            'translate(' +
+            ((1 - hit(-0.03)) * -1580 + ads * 158) +
+            'px,' +
+            ads * 255 +
+            'px) scale(' +
+            (1 - 0.38 * ads) +
             ')',
         }}
-      />
-      <div
+      >
+        NO ADS.
+      </Interactive.Div>
+      <Interactive.Div
+        name="Tracking"
         style={{
-          position: 'absolute',
-          top: 372,
-          left: 0,
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          flexDirection: 'column',
+          opacity: 1 - p(tracking, 0.83, 1, smooth),
+          transform:
+            'translate(' +
+            ((1 - hit(0.34)) * 1980 - tracking * 77) +
+            'px,' +
+            tracking * 145 +
+            'px) scale(' +
+            (1 - 0.37 * tracking) +
+            ')',
         }}
       >
-        <Interactive.Div
-          name="Wordmark"
-          style={{
-            backgroundColor: cyan,
-            color: ink,
-            fontSize: 135,
-            lineHeight: 1.16,
-            fontWeight: 700,
-            letterSpacing: -3,
-            padding: '0px 34px 6px',
-            scale: String(title),
-            whiteSpace: 'nowrap',
-          }}
-        >
-          BRUTE<span style={{ opacity: 0.7 }}>BOOKMARKS</span>
-        </Interactive.Div>
-        <Interactive.Div
-          name="Brand signature"
-          style={{
-            fontWeight: 600,
-            fontSize: 68,
-            marginTop: 21,
-            opacity: options,
-            translate: '0 ' + (1 - options) * 35 + 'px',
-          }}
-        >
-          Your home screen <span style={{ color: cyan }}>for the web.</span>
-        </Interactive.Div>
-        <Interactive.Div
-          name="Chrome extensions"
-          style={{
-            fontWeight: 700,
-            fontSize: 46,
-            letterSpacing: -1,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            marginTop: 25,
-            opacity: options,
-            translate: '0 ' + (1 - options) * 45 + 'px',
-          }}
-        >
-          <Img width={80} height={80} src={staticFile('quick.svg')} />
-          Quick Save
-          <span style={{ width: 2, height: 52, background: '#49707a', margin: '0 25px 0 38px' }} />
-          <Img width={80} height={80} src={staticFile('newtab.svg')} />
-          New Tab
-        </Interactive.Div>
-        <Interactive.Div
-          name="Call to action"
-          style={{
-            fontSize: 58,
-            fontWeight: 650,
-            letterSpacing: -1.6,
-            marginTop: 42,
-            backgroundColor: paper,
-            color: ink,
-            padding: '11px 33px 16px',
+        NO TRACKING.
+      </Interactive.Div>
+    </div>
+  );
+}
 
-            scale: String(cta),
+function Signature({ t }: { t: number }) {
+  const { grow, dock, size, angle, x, y, w, h, notch } = pose(t);
+  const press = p(t, 1.63, 1.85, smooth);
+  const enter = p(t, 0.75, 1.06, swift);
+  const pivot = 'rotate(' + angle + 'deg) translate(' + ((1 - enter) * -1700 * grow + x) + 'px,' + y + 'px)';
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: 960,
+        top: 540 - 327 * dock,
+        width: 0,
+        height: 0,
+        transform: pivot,
+      }}
+    >
+      {t < 2.25 ? (
+        <div
+          style={{
+            position: 'absolute',
+            left: -w / 2,
+            top: -h / 2,
+            width: w,
+            height: h,
+            overflow: 'hidden',
+            background: cyan,
+            clipPath: 'polygon(0 0,100% 0,100% 100%,50% ' + (100 - 100 * notch) + '%,0 100%)',
           }}
         >
-          brutebookmarks.com
-          <svg
-            style={{ marginLeft: 25, translate: 6 * Math.sin(t * 7) + 'px 0' }}
-            width={42}
-            height={42}
-            viewBox="0 0 42 42"
-          >
-            <path d="M1 21H39M21 3L39 21 21 39" stroke={ink} strokeWidth={5} fill="none" />
-          </svg>
-        </Interactive.Div>
-      </div>
+          {press < 1 && (
+            <Interactive.Div
+              name="Local use"
+              style={{
+                position: 'absolute',
+                left: '50%',
+                top: '50%',
+                width: promise.width,
+                height: promise.height,
+                marginLeft: -promise.width / 2,
+                marginTop: -promise.height / 2,
+                fontWeight: 900,
+                fontSize: 183,
+                lineHeight: 1.04,
+                letterSpacing: -8,
+                whiteSpace: 'nowrap',
+                paddingLeft: 24,
+                color: ink,
+                transform: 'scale(' + grow + ') translateY(' + press * 205 + 'px)',
+              }}
+            >
+              NO SIGN-UP.
+            </Interactive.Div>
+          )}
+        </div>
+      ) : (
+        <Img
+          src={staticFile('brand.svg')}
+          width={460}
+          height={460}
+          style={{ position: 'absolute', left: -230, top: -230, scale: String(size) }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Lockup() {
+  const t = useTime();
+  const title = p(t, 1.07, 1.39, smooth);
+  const print = (delay: number) => ({
+    display: 'inline-block',
+    translate: `0 ${110 * (1 - p(t, 1.33 + delay, 1.583 + delay, smooth))}%`,
+  });
+  const strap = p(t, 1.425, 1.845, swift);
+  const options = p(t, 1.525, 1.93, swift);
+  const cta = p(t, 1.655, 1.99, smooth);
+  const push = p(t, 1.935, 2.14, smooth);
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: 372,
+        left: 0,
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        flexDirection: 'column',
+      }}
+    >
+      <Interactive.Div
+        name="Wordmark"
+        style={{
+          position: 'relative',
+          overflow: 'hidden',
+          color: ink,
+          fontSize: 135,
+          lineHeight: 1.16,
+          fontWeight: 700,
+          letterSpacing: -3,
+          padding: '0px 34px 6px',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: cyan,
+            transform: 'scale(' + title + ',' + (0.1 + 0.9 * title) + ')',
+          }}
+        />
+        <span style={print(0)}>BRUTE</span>
+        <span style={{ ...print(0.045), opacity: 0.7 }}>BOOKMARKS</span>
+      </Interactive.Div>
+      <Interactive.Div
+        name="Brand signature"
+        style={{
+          fontWeight: 600,
+          fontSize: 68,
+          marginTop: 21,
+          opacity: strap,
+          translate: '0 ' + (1 - strap) * 35 + 'px',
+        }}
+      >
+        Your home screen <span style={{ color: cyan }}>for the web.</span>
+      </Interactive.Div>
+      <Interactive.Div
+        name="Chrome extensions"
+        style={{
+          fontWeight: 700,
+          fontSize: 46,
+          letterSpacing: -1,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          marginTop: 25,
+          opacity: options,
+          translate: '0 ' + (1 - options) * 45 + 'px',
+        }}
+      >
+        <Img width={80} height={80} src={staticFile('quick.svg')} />
+        Quick Save
+        <span style={{ width: 2, height: 52, background: '#49707a', margin: '0 25px 0 38px' }} />
+        <Img width={80} height={80} src={staticFile('newtab.svg')} />
+        New Tab
+      </Interactive.Div>
+      <Interactive.Div
+        name="Call to action"
+        style={{
+          fontSize: 58,
+          fontWeight: 650,
+          letterSpacing: -1.6,
+          marginTop: 42,
+          backgroundColor: paper,
+          color: ink,
+          padding: '11px 33px 16px',
+
+          opacity: cta,
+          transform:
+            'translateY(' + 29 * (1 - cta) + 'px) scale(' + (0.86 + 0.172 * cta - 0.032 * push) + ')',
+        }}
+      >
+        brutebookmarks.com
+        <svg
+          style={{
+            marginLeft: 25,
+            translate: 16 * (p(t, 1.88, 2.1, smooth) - p(t, 2.1, 2.38, smooth)) - 21 * (1 - cta) + 'px 0',
+          }}
+          width={42}
+          height={42}
+          viewBox="0 0 42 42"
+        >
+          <path d="M1 21H39M21 3L39 21 21 39" stroke={ink} strokeWidth={5} fill="none" />
+        </svg>
+      </Interactive.Div>
+    </div>
+  );
+}
+
+export function Finish() {
+  const t = useTime();
+  return (
+    <AbsoluteFill style={{ background: ink, overflow: 'hidden' }}>
+      {t < 2.22 && <Light impact={0.79} offset={9} />}
+      <AbsoluteFill style={{ opacity: p(t, 1.44, 2.22, smooth) }}>
+        <Light impact={2.43} offset={-2} />
+      </AbsoluteFill>
+      {t < 1.91 && <Privacy t={t} />}
+      <Sequence from={112} durationInFrames={83}>
+        <Orbit finish />
+      </Sequence>
+      <Signature t={t} />
+      <Sequence from={120}>
+        <Lockup />
+      </Sequence>
     </AbsoluteFill>
   );
 }

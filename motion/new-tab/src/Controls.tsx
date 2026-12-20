@@ -1,6 +1,7 @@
+import { nameRow } from './detail-crops';
 import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
 import { captionType, Cursor, Light, Screen, Title } from './Design';
-import { cyan, ink, paper, mix, progress as p, swift, useTime } from './motion';
+import { cyan, ink, paper, mix, progress as p, smooth, waveEase, swift, useTime } from './motion';
 import { padLeft, sizeAt, toolbarWidth } from './size-path';
 import { Controller, ResizePlate } from './ResizePlate';
 
@@ -14,22 +15,23 @@ function Axis({ vertical = false }: { vertical?: boolean }) {
 
 export function LayoutControl() {
   const t = useTime();
-  const enter = p(t, 0, 0.62, swift),
-    exit = p(t, 4.52, 4.98);
-  const size = sizeAt(t - 1, enter);
+  const enter = p(t, 0, 0.5, smooth),
+    expand = p(t, 0.5, 0.96, smooth),
+    exit = p(t, 4.52, 4.98, smooth);
+  const size = sizeAt(t - 1, expand);
   const zoom = mix(1.05, 0.79, enter) + 0.21 * exit;
-  const panelX = mix(840, 598, enter) - 358 * exit;
-  const panelY = mix(105, 194, enter) - 45 * exit;
-  const width = 1440 + 160 * (enter - exit);
-  const height = 900 + 40 * (enter - exit);
+  const panelX = mix(840, 598, enter) + 63.2 * (enter - expand) - 358 * exit;
+  const panelY = mix(105, 194, enter) + 15.8 * (enter - expand) - 45 * exit;
+  const width = 1440 + 160 * (expand - exit);
+  const height = 900 + 40 * (expand - exit);
   const inset = (width - size.width) / 2;
   const toolbarX = inset + size.width - toolbarWidth;
-  const ease = (u: number) => u * u * (3 - 2 * u);
-  const mag = p(t, 0.44, 0.87, ease) - p(t, 4.5, 4.96, ease);
-  const scale = mix(zoom, 1.75, mag);
+  const mag = p(t, 0.504, 0.932, smooth) - p(t, 4.5, 4.96, smooth);
+  const bow = 4 * mag * (1 - mag);
+  const scale = mix(zoom, 1.75, mag) + 0.1 * bow;
   const ctrlX = mix(panelX + toolbarX * zoom, 76, mag);
-  const ctrlY = mix(panelY + 40 * zoom, 416, mag);
-  const grab = p(t, 0.67, 1, swift);
+  const ctrlY = mix(panelY + 40 * zoom, 416, mag) - 44 * bow;
+  const grab = p(t, 0.718, 1, smooth);
   const aimedX = ctrlX + (padLeft + size.x) * scale;
   const aimedY = ctrlY + size.y * scale;
   return (
@@ -48,19 +50,20 @@ export function LayoutControl() {
           boxShadow: '0px 30px 90px #00091088',
         }}
       >
-        <div style={{ position: 'absolute', transform: `translate3d(${inset}px,0,0)` }}>
-          <ResizePlate size={size} />
-        </div>
-        {/* Keep just one control visible while the magnified copy docks. */}
-        <div
-          style={{
-            position: 'absolute',
-            transform: `translate3d(${toolbarX}px,40px,0)`,
-            opacity: mag === 0 ? 1 : p(mag, 0.22, 0.46, ease),
-          }}
-        >
-          <Controller x={size.x} y={size.y} />
-        </div>
+        {/* Keep the actual 3× artwork until it faces the camera. The first
+            level frame is identical to the input of the resizing canvas. */}
+        {expand === 0 ? (
+          <Screen name="group" />
+        ) : (
+          <>
+            <div style={{ position: 'absolute', transform: `translate3d(${inset}px,0,0)` }}>
+              <ResizePlate size={size} />
+            </div>
+            <div style={{ position: 'absolute', transform: `translate3d(${toolbarX}px,40px,0)` }}>
+              <Controller x={size.x} y={size.y} />
+            </div>
+          </>
+        )}
       </div>
       <div
         style={{
@@ -89,7 +92,7 @@ export function LayoutControl() {
             position: 'absolute',
             transform: `translate3d(${ctrlX}px,${ctrlY}px,0) scale(${scale})`,
             transformOrigin: '0 0',
-            boxShadow: `0 8px 36px rgba(0,8,18,${mag / 3})`,
+            boxShadow: `0 ${8 + bow * 16}px 36px rgba(0,8,18,${mag / 3 + bow * 0.36})`,
           }}
         >
           <Controller x={size.x} y={size.y} />
@@ -119,11 +122,11 @@ export function LayoutControl() {
 export function Wireframe() {
   const t = useTime();
   const intro = p(t, 0, 0.34, swift);
-  const on = p(t, 0.5, 0.98, swift),
-    off = p(t, 2.5, 3.08, (u) => u * u * (3 - 2 * u));
+  const on = p(t, 0.5, 0.99, waveEase),
+    off = p(t, 2.25, 2.64, waveEase);
   const lift = on - off;
-  const cursorX = 1524 - 136 * p(t, 0.01, 0.46) + 170 * (p(t, 0.6, 1.22) - p(t, 2.03, 2.47));
-  const cursorY = 270 - 65 * p(t, 0.01, 0.46) + 172 * (p(t, 0.6, 1.22) - p(t, 2.03, 2.47));
+  const cursorX = 1524 - 136 * p(t, 0.01, 0.46) + 170 * (p(t, 0.6, 1.22) - p(t, 1.73, 2.21));
+  const cursorY = 270 - 65 * p(t, 0.01, 0.46) + 172 * (p(t, 0.6, 1.22) - p(t, 1.73, 2.21));
   return (
     <AbsoluteFill>
       <Light impact={0.5} offset={11} />
@@ -153,27 +156,66 @@ export function Wireframe() {
           </Interactive.Span>
         </Title>
       </div>
-      <div style={{ opacity: 1 - p(t, 2.65, 2.9) }}>
+      <div style={{ opacity: 1 - p(t, 2.45, 2.76) }}>
         <Cursor
           x={cursorX - 8 + lift * 31}
           y={cursorY - 8 - lift * 8}
-          pressed={(t >= 0.5 && t < 0.62) || (t >= 2.5 && t < 2.62)}
-          time={t >= 2.5 ? t - 2.5 : t - 0.5}
+          pressed={(t >= 0.5 && t < 0.62) || (t >= 2.25 && t < 2.37)}
+          time={t >= 2.25 ? t - 2.25 : t - 0.5}
         />
       </div>
     </AbsoluteFill>
   );
 }
 
+// Reassemble the magnified Chrome capture. Removing a name recenters
+// its icon exactly three CSS pixels lower. Offset the four responses by
+// two frames each and reverse the cascade as the names come back.
+function NameRow({ t }: { t: number }) {
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: -94,
+        top: -717,
+        width: 1440,
+        height: 940,
+        scale: '3',
+        transformOrigin: '0 0',
+      }}
+    >
+      <Screen name="row-unnamed" bounds={nameRow} />
+      {[98, 236, 374, 513].map((center, i) => {
+        const hide = 0.5 + (3 - i) / 30,
+          show = 1.25 + i / 30;
+        const k = p(t, hide, hide + 0.186, smooth) - p(t, show, show + 0.21, smooth);
+        if (k === 1) return null;
+        const crop = (top: number, bottom: number) =>
+          `inset(${top}px ${1440 - center - 44}px ${940 - bottom}px ${center - 44}px)`;
+        return (
+          <div key={center}>
+            <AbsoluteFill style={{ clipPath: crop(280, 325), translate: `0 ${3 * k}px` }}>
+              <Screen name="row-named" bounds={nameRow} />
+            </AbsoluteFill>
+            <AbsoluteFill style={{ clipPath: crop(335, 353), opacity: 1 - k, translate: `0 ${7 * k}px` }}>
+              <Screen name="row-named" bounds={nameRow} />
+            </AbsoluteFill>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Names() {
   const t = useTime();
-  const enter = p(t, 0, 0.41, swift);
-  const checked = t < 0.25 || t >= 1.5;
-  const tap = t < 1.5 ? t - 0.25 : t - 1.5;
-  const drift = p(t, 0.38, 0.76) - p(t, 1.05, 1.47);
+  const enter = p(t, 0, 0.457, smooth);
+  const checked = t < 0.5 || t >= 1.25;
+  const tap = t < 1.25 ? t - 0.5 : t - 1.25;
+  const drift = p(t, 0.59, 0.902, smooth) - p(t, 0.934, 1.235, smooth) + 0.62 * p(t, 1.36, 1.777, smooth);
   return (
     <AbsoluteFill>
-      <Light impact={1.5} offset={14} />
+      <Light impact={1.25} offset={14} />
       <div
         style={{
           position: 'absolute',
@@ -198,9 +240,7 @@ export function Names() {
           overflow: 'hidden',
         }}
       >
-        <div style={{ position: 'absolute', left: -94, top: -717, scale: '3.0', transformOrigin: '0 0' }}>
-          <Screen name={checked ? 'group' : 'unnamed'} />
-        </div>
+        <NameRow t={t} />
       </div>
       <div
         style={{
@@ -210,18 +250,19 @@ export function Names() {
           textAlign: 'center',
           fontSize: 76,
           ...captionType,
-
           color: paper,
         }}
       >
         Show or hide <span style={{ color: cyan }}>names.</span>
       </div>
-      <Cursor
-        x={1589 + 138 * drift + 76 * (1 - enter)}
-        y={218 + 79 * drift}
-        time={tap}
-        pressed={tap >= 0 && tap < 0.12}
-      />
+      <div style={{ opacity: 1 - p(t, 1.52, 1.78, smooth) }}>
+        <Cursor
+          x={1588 + 138 * drift + 96 * (1 - enter)}
+          y={215 + 79 * drift + 81 * (1 - enter)}
+          time={tap}
+          pressed={Math.abs(tap) < 0.085}
+        />
+      </div>
     </AbsoluteFill>
   );
 }

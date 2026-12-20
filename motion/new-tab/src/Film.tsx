@@ -1,10 +1,19 @@
+import { Orbit, type Cover } from './Orbit';
 import { Extensions } from './Extensions';
 import { LayoutControl, Wireframe, Names } from './Controls';
-import { AbsoluteFill, Freeze, Sequence, useCurrentFrame, staticFile, Img } from 'remotion';
+import {
+  AbsoluteFill,
+  Freeze,
+  Sequence,
+  useCurrentFrame,
+  useRemotionEnvironment,
+  staticFile,
+} from 'remotion';
 import { Audio } from '@remotion/media';
 import { DashboardTitles, Opening, Organize } from './Dashboard';
 import { Light, Screen, Cursor } from './Design';
-import { Customize, End, Privacy } from './Finish';
+import { Customize } from './Customize';
+import { Finish } from './Finish';
 import { Glass, glassClip } from './Glass';
 import { cyan, ink, paper, progress as p } from './motion';
 
@@ -39,7 +48,7 @@ function Reveal({ cut, children }: { cut: Cut; children: React.ReactNode }) {
   );
 }
 
-export const Film = () => {
+function Picture() {
   const frame = useCurrentFrame();
   const cut = Object.values(cuts).find((c) => frame >= c.start && frame < c.end);
   return (
@@ -84,33 +93,81 @@ export const Film = () => {
           </Sequence>
         </Reveal>
         <Reveal cut={cuts.privacy}>
-          <Sequence name="Local mode" from={cuts.privacy.at} durationInFrames={120}>
-            <Privacy />
+          <Sequence name="Privacy and signature" from={cuts.privacy.at} durationInFrames={360}>
+            <Finish />
           </Sequence>
         </Reveal>
-        <Sequence name="BruteBookmarks" from={2760} durationInFrames={240}>
-          <End />
-        </Sequence>
       </Glass>
-      <Audio src={staticFile('score.wav')} />
     </AbsoluteFill>
   );
+}
+
+// A short virtual shutter integrates the fast moves between frames. The
+// text pushes need more samples than the stickers to avoid repeated edges.
+// Keep the Studio timeline and the stationary holds at a single sample.
+function exposure(frame: number) {
+  const between = (a: number, b: number) => frame >= a * 60 && frame < b * 60;
+  if (between(7.36, 8.12) || between(11.19, 12.01)) return { samples: 17, span: 0.105 };
+  const bands = Object.values(cuts).some((c) => frame >= c.start && frame < c.end);
+  if (bands || between(22.5, 22.94) || between(26.5, 26.98)) return { samples: 11, span: 0.135 };
+  if (between(1.86, 5.25) || between(39.5, 41.92) || between(45.44, 47.26)) return { samples: 5, span: 0.18 };
+  if (between(22, 22.5) || between(37.66, 38.39) || between(42.6, 43.23)) return { samples: 5, span: 0.115 };
+  return null;
+}
+
+function ExposedPicture() {
+  const frame = useCurrentFrame();
+  const { isRendering } = useRemotionEnvironment();
+  const shutter = isRendering ? exposure(frame) : null;
+  if (!shutter) return <Picture />;
+  const { samples, span } = shutter;
+  return (
+    <>
+      {Array.from({ length: samples }, (_, i) => {
+        const at = frame + span * ((i + 0.5) / samples - 0.5);
+        // Each new opaque picture contributes one equal share to the mean.
+        return (
+          <AbsoluteFill key={i} style={{ opacity: 1 / (i + 1) }}>
+            <Freeze frame={at}>
+              <Picture />
+            </Freeze>
+          </AbsoluteFill>
+        );
+      })}
+    </>
+  );
+}
+
+// Only the picture is sampled. The 48 kHz score plays once, at normal speed.
+export const Film = () => (
+  <AbsoluteFill style={style}>
+    <ExposedPicture />
+    <Audio src={staticFile('score.wav')} />
+  </AbsoluteFill>
+);
+
+// Leave room at the center of the thumbnail for the play button.
+const cover: Cover = {
+  'google-gmail': [761, 154, 236, -0.29, -1.02, -0.22],
+  'spotify-icon': [312, 156, 162, 0.42, 0.38, 0.56],
+  figma: [961, 884, 317, -0.24, 0.81, -0.16],
+  'youtube-icon': [564, 901, 205, -0.15, 2.51, 0.35],
+  'google-drive': [205, 957, 173, 0.32, -0.78, -0.15],
 };
 
 export const Poster = () => (
   <AbsoluteFill style={style}>
-    <Light />
+    <Light offset={2.25} />
     <div
       style={{
         position: 'absolute',
-        top: 142,
-        left: 889,
+        left: 1090,
+        top: 140,
         width: 1440,
-        height: 900,
+        height: 915,
         overflow: 'hidden',
         transformOrigin: '0 50%',
-        transform: 'perspective(3600px) rotateY(-16deg) rotateZ(-7deg) scale(1.075)',
-
+        transform: 'perspective(3600px) rotateY(-16deg) rotateZ(-6deg) scale(1.028)',
         boxShadow: '0 35px 100px #00070db3',
       }}
     >
@@ -119,37 +176,37 @@ export const Poster = () => (
     <div
       style={{
         position: 'absolute',
-        left: 91,
-        top: 209,
-        fontSize: 110,
+        left: 64,
+        top: 284,
+        scale: 0.844,
+        transformOrigin: '0 50%',
+        rotate: '-3deg',
+        fontSize: 135,
         lineHeight: 0.94,
-        fontWeight: 810,
-        letterSpacing: -3,
+        fontWeight: 830,
+        letterSpacing: -5,
+        whiteSpace: 'nowrap',
       }}
     >
+      <div style={{ marginLeft: 14 }}>YOUR HOME</div>
+      <div style={{ fontWeight: 880, fontSize: 220, letterSpacing: -8 }}>SCREEN</div>
       <div
         style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 13,
-          fontSize: 64,
-          letterSpacing: -1,
-          marginBottom: 47,
+          fontSize: 122,
+          letterSpacing: -4,
+          marginTop: 14,
+          padding: '13px 22px 24px',
+          color: ink,
+          background: cyan,
+          boxShadow: '15px 15px 0 ' + ink,
         }}
       >
-        <Img src={staticFile('brand.svg')} width={84} height={84} />
-        BruteBookmarks
+        FOR THE WEB.
       </div>
-      YOUR HOME
-      <br />
-      SCREEN
-      <br />
-      <span style={{ color: cyan }}>
-        FOR THE
-        <br />
-        WEB.
-      </span>
     </div>
-    <Cursor x={1340} y={690} time={1} />
+    <div style={{ filter: 'drop-shadow(12px 24px 23px #00091074)' }}>
+      <Orbit cover={cover} />
+    </div>
+    <Cursor x={1025} y={909} time={1} />
   </AbsoluteFill>
 );

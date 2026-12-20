@@ -1,5 +1,5 @@
 import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
-import { cyan, ink, paper, progress as p, swift, useTime } from './motion';
+import { cyan, ink, paper, progress as p, mix, smooth, swift, useTime } from './motion';
 
 // Broad pools of light turn with the stickers, then wash out as the wordmark docks.
 export function Light({
@@ -65,94 +65,174 @@ export function Light({
   );
 }
 
-export function Screen({ name }: { name: string }) {
+export function Screen({
+  name,
+  bounds = { x: 0, y: 0, width: 1440, height: 940 },
+}: {
+  name: string;
+  bounds?: { x: number; y: number; width: number; height: number };
+}) {
   return (
     <Img
       src={staticFile(name + '.png')}
-      style={{ display: 'block', width: 1440, height: 940, position: 'absolute', top: 0, left: 0 }}
+      style={{
+        display: 'block',
+        width: bounds.width,
+        height: bounds.height,
+        position: 'absolute',
+        top: bounds.y,
+        left: bounds.x,
+      }}
     />
   );
 }
 
+// The first title, the question and the BruteBookmarks toolbar all
+// share one cyan strip. The captured header is the last pose of the strip.
+export const dockAt = (t: number) => p(t, 3.94, 4.45, smooth);
+
 export function Hook() {
   const t = useTime();
-  const turn = p(t, 1.9, 2.38);
-  const enter = p(t, 2.16, 2.83, swift);
-  const finish = p(t, 3.86, 4.3);
+  const enter = p(t, -0.093, 0.33, swift);
+  const turn = p(t, 1.9, 2.52, smooth);
+  const upper = p(t, 1.88, 2.155, smooth);
+  const ask = p(t, 2.094, 2.39, smooth);
+  const answer = p(t, 2.086, 2.532, smooth);
+  const fold = p(t, 3.8, 4.075, smooth);
+  const dock = dockAt(t);
+  const roll = p(t, 3.978, 4.23, smooth);
+  const brand = p(t, 4.175, 4.467, smooth);
+  const w = mix(mix(1032, 1072, turn), 1090, dock);
+  const h = mix(mix(156.56, 148.16, turn), 100, dock);
+  const scale = mix(1 + turn * 0.03 * Math.min(0.99, Math.max(0, t - 2.7)), 1, dock);
+  const tilt = mix(-3 - turn + 1.75 * Math.sin(Math.PI * turn), 0, dock);
+  const x = mix(mix(612, 965, turn) - 108 * (1 - enter), 825, dock);
+  const y = mix(mix(589, 616, turn) + 23 * Math.sin(Math.PI * turn) + 64 * (1 - enter), 239, dock);
   return (
-    <AbsoluteFill>
-      {turn < 1 && (
+    <div
+      style={{
+        position: 'absolute',
+        left: x,
+        top: y,
+        width: 0,
+        height: 0,
+        transform: `rotate(${tilt}deg) scale(${scale})`,
+        whiteSpace: 'nowrap',
+        fontWeight: 830,
+        letterSpacing: -5,
+        fontSize: 127,
+        lineHeight: 1.08,
+        zIndex: t < 3.64 ? 2 : 0,
+      }}
+    >
+      {fold < 1 && (
         <div
           style={{
             position: 'absolute',
-            top: 395,
-            left: 116,
-            rotate: '-3deg',
-            fontWeight: 820,
-            letterSpacing: -4.8,
-            lineHeight: 1.04,
-            fontSize: 139,
-            translate: -1240 * turn + 'px 0',
+            bottom: h / 2,
+            left: -620,
+            width: 1240,
+            height: 154,
+            overflow: 'hidden',
           }}
         >
-          <Interactive.Div
-            name="Phone"
-            style={{
-              fontSize: 103,
-              letterSpacing: -2.3,
-              translate: (1 - p(t, -0.19, 0.33, swift)) * -187 + 'px 0',
-            }}
-          >
-            YOUR PHONE HAS A
-          </Interactive.Div>
+          {upper < 1 && (
+            <Interactive.Div
+              name="Phone"
+              style={{
+                position: 'absolute',
+                bottom: 8,
+                left: 620 - w / 2 + 23,
+                fontWeight: 820,
+                fontSize: 103,
+                lineHeight: 1.04,
+                letterSpacing: -2.3,
+                transform: `translate(${-53 * (1 - enter)}px,${151 * upper}px)`,
+              }}
+            >
+              YOUR PHONE HAS A
+            </Interactive.Div>
+          )}
+          {ask > 0 && (
+            <Interactive.Div
+              name="Question"
+              style={{
+                position: 'absolute',
+                left: '50%',
+                bottom: 0,
+                background: ink,
+                padding: '0 29px 11px',
+                transform: `translate(-50%,${(1 - ask + fold) * 151}px)`,
+              }}
+            >
+              WHY SHOULDN’T
+            </Interactive.Div>
+          )}
+        </div>
+      )}
+      <div
+        style={{
+          position: 'absolute',
+          left: -w / 2,
+          top: -h / 2,
+          width: w,
+          height: h,
+          background: cyan,
+          color: ink,
+          overflow: 'hidden',
+          textAlign: 'center',
+          transformOrigin: 'left center',
+          scale: String(0.85 + 0.15 * enter),
+        }}
+      >
+        {answer < 0.5 && (
           <Interactive.Div
             name="Home screen"
             style={{
-              color: ink,
-              background: cyan,
-              width: 'fit-content',
-              padding: '0 24px 12px',
-              marginLeft: -23,
-              marginTop: 8,
-              transformOrigin: 'left center',
-              scale: String(p(t, 0.04, 0.48, swift)),
+              position: 'absolute',
+              width: '100%',
+              fontSize: 139,
+              fontWeight: 820,
+              lineHeight: 1.04,
+              letterSpacing: -4.8,
+              transform: `perspective(2200px) rotateX(${180 * answer}deg)`,
             }}
           >
             HOME SCREEN.
           </Interactive.Div>
-        </div>
-      )}
-      {enter > 0 && (
-        <AbsoluteFill
-          style={{
-            justifyContent: 'center',
-            alignItems: 'center',
-            rotate: -4 + 8 * (1 - enter) + 'deg',
-            scale: String((0.78 + 0.22 * enter + 0.03 * (t - 2.7)) * (1 - finish)),
-            opacity: enter,
-            fontWeight: 830,
-            letterSpacing: -5,
-            fontSize: 127,
-            lineHeight: 1.08,
-          }}
-        >
-          <Interactive.Div name="Question" style={{ background: ink, padding: '0 29px 11px' }}>
-            WHY SHOULDN’T
-          </Interactive.Div>
+        )}
+        {answer >= 0.5 && roll < 1 && (
           <Interactive.Div
             name="Browser"
             style={{
-              background: cyan,
-              color: ink,
-              padding: '0 29px 11px',
-              scale: String(p(t, 2.34, 2.83, swift)),
+              position: 'absolute',
+              width: '100%',
+              transform: `translateY(${-159 * roll}px) perspective(2200px) rotateX(${180 * (answer - 1)}deg)`,
             }}
           >
             YOUR BROWSER?
           </Interactive.Div>
-        </AbsoluteFill>
-      )}
-    </AbsoluteFill>
+        )}
+        {brand > 0 && (
+          <div
+            style={{
+              position: 'absolute',
+              top: h * (1 - brand),
+              left: 0,
+              width: 1090,
+              height: 100,
+              overflow: 'hidden',
+              transformOrigin: '0 0',
+              transform: `scale(${w / 1090},${h / 100})`,
+            }}
+          >
+            <div style={{ position: 'absolute', top: -40, left: -40 }}>
+              <Screen name="plate" />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -197,7 +277,7 @@ export function Cursor({
         left: x,
         top: y,
         scale: String(pressed ? 0.84 : 1),
-        transformOrigin: '0 0',
+        transformOrigin: '8px 8px',
       }}
     >
       {time >= 0 && time < 0.43 && (
@@ -205,6 +285,8 @@ export function Cursor({
           style={{
             position: 'absolute',
             borderRadius: '50%',
+            left: 8,
+            top: 8,
             width: r * 160,
             height: r * 160,
             translate: '-50% -50%',

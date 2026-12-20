@@ -33,6 +33,13 @@ function ease(t: number, start: number, end: number) {
   return x * x * x * (10 + x * (6 * x - 15));
 }
 
+// Give the ending the same 24 positions, so the icons emerge from
+// behind the mark in the order they circled the opening question.
+export function orbitAngle(id: string, turn: number) {
+  const phase = (departures[id][0] * Math.PI) / 12 + turn;
+  return phase + 0.156 * Math.sin(2 * phase);
+}
+
 type Point = { x: number; y: number };
 export function flight(
   t: number,
@@ -47,8 +54,7 @@ export function flight(
   // Three's positive Y points up. Increasing phase therefore turns the ring
   // counterclockwise. Compensate for the ellipse so neighbours stay apart.
   const [slot, peelX, peelY, frames] = departures[id];
-  const phase = (slot * Math.PI) / 12 + 0.39 * (t - 4.43) - 0.565;
-  const a = phase + 0.156 * Math.sin(2 * phase);
+  const a = orbitAngle(id, 0.39 * (t - 4.43) - 0.565);
   const radius = 0.976 + (i % 3) * 0.016 + 0.022 * seed;
   const rx = 846 * radius * Math.cos(a);
   const ry = 419 * radius * Math.sin(a);

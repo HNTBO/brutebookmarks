@@ -1,6 +1,6 @@
 import { capturePopup } from './popup-capture.mjs';
-import { captureDrags } from './drag-capture.mjs';
-import { captureControls } from './custom-capture.mjs';
+import { captureDrags, captureTabs } from './drag-capture.mjs';
+import { captureControls, captureDetails } from './custom-capture.mjs';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { icons } from '@iconify-json/logos';
@@ -96,7 +96,7 @@ async function capture(name, { moved = false, group = false, theme = 'dark', acc
     groupId: group && [1, 2].includes(i) ? 'tabs' : undefined,
     bookmarks: items.map(bookmark),
   }));
-  if (name === 'with-orbit') {
+  if (name === 'with-orbit' || name === 'details') {
     const design = categories.find((c) => c.id === 'Design');
     design.bookmarks.push({
       title: 'Orbit Type',
@@ -114,7 +114,11 @@ async function capture(name, { moved = false, group = false, theme = 'dark', acc
       JSON.stringify(apps.map(({ id, title, iconPath }) => ({ id, title, iconPath }))),
     );
   }
-  const page = await browser.newPage({ viewport: { width: 1440, height: 940 }, deviceScaleFactor: 2 });
+  // Match the source sampling to the deepest zoom in each shot.
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 940 },
+    deviceScaleFactor: { details: 10, tabs: 7, 'with-orbit': 5, base: 4 }[name] ?? 3,
+  });
   await page.route('**/*', (route) => {
     const url = route.request().url();
     if (url.startsWith('https://fonts.googleapis.com'))
@@ -177,6 +181,12 @@ async function capture(name, { moved = false, group = false, theme = 'dark', acc
       ['Figma', 'figma', 'Design', 'Play', 'category-header', 'tab-group-header'].includes(b.id),
     ),
   );
+  if (name === 'details' || name === 'tabs') {
+    if (name === 'details') await captureDetails(page);
+    else await captureTabs(page);
+    await page.close();
+    return;
+  }
   await page.screenshot({ path: 'public/' + name + '.png' });
   if (name === 'with-orbit') {
     const item = page.locator('.bookmark-card[data-bookmark-id="orbit"]');
@@ -184,8 +194,6 @@ async function capture(name, { moved = false, group = false, theme = 'dark', acc
     console.log('Orbit card', rect);
     assert.ok(Math.abs(rect.x - 1145.6) < 1 && Math.abs(rect.y - 496.2) < 1);
     await writeFile('public/orbit-card.json', JSON.stringify(boxes.filter((b) => b.id === 'orbit')));
-    await item.hover();
-    await page.screenshot({ path: 'public/with-orbit-hover.png' });
   }
   if (name === 'base') {
     await writeFile('public/layout.json', JSON.stringify(boxes));
@@ -203,6 +211,8 @@ try {
   const grouped = { moved: true, group: true };
   await capturePopup(browser);
   await capture('with-orbit', grouped);
+  await capture('details', grouped);
+  await capture('tabs', grouped);
   await capture('base');
   await capture('group', grouped);
   await capture('light', { ...grouped, theme: 'light' });
