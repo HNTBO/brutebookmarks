@@ -1,4 +1,5 @@
 import { handset, pose, phoneFocal, phoneIcons, slotPosition, type PhoneIcon } from './Phone';
+import { flight } from './flight';
 import { sticker } from './Stickers';
 import { useLayoutEffect, useRef } from 'react';
 import { cancelRender, continueRender, delayRender, random, staticFile } from 'remotion';
@@ -6,10 +7,6 @@ import * as T from 'three';
 import { Box, heroY, mix, progress as p, swift, useTime } from './motion';
 
 const tau = 2 * Math.PI;
-const flight = (x: number) => 1 - (1 - x) ** 2 * (1 + 1.6 * x);
-// Clockwise slots around the question. Daily exits high, Play exits low.
-// The add buttons have no position in the orbit.
-const slots = [10, 9, 8, 7, 6, 5, 4, 3, 2, -1, 11, 12, 13, 14, 1, 0, 23, -1, 15, 16, 17, 18, 19, 20, 21, 22];
 function rig(
   canvas: HTMLCanvasElement,
   img: HTMLImageElement,
@@ -41,15 +38,37 @@ function rig(
     // detached stickers no longer follow the rotating handset.
     const onPhone = icon !== undefined && icon.slot >= 0;
     const slot = onPhone ? icon.slot : i % 16;
-    const launch = onPhone ? 1.95 + (slot % 4) * 0.085 + Math.floor(slot / 4) * 0.099 : 2.56 + seed * 0.22;
+    const launch = onPhone ? 1.95 + (slot % 4) * 0.076 + Math.floor(slot / 4) * 0.083 : 2.46 + seed * 0.16;
     const start = slotPosition(slot);
     const rotation = new T.Quaternion();
+    let startSize = 100;
+    const target = { x: box.x + box.w / 2 - 720, y: 540 - heroY - box.y - box.h / 2 };
     if (phone) {
       pose(phone, launch);
       start.applyMatrix4(phone.matrixWorld);
+      const screenScale = 1 / (1 - start.z / focal);
+      start.x *= screenScale;
+      start.y *= screenScale;
+      startSize = 100 * phone.scale.x * screenScale;
       rotation.copy(phone.quaternion);
     }
-    return { box, g, i, lane, seed, order, extra, onPhone, slot, launch, start, rotation, lettering };
+    return {
+      box,
+      g,
+      i,
+      lane,
+      seed,
+      order,
+      extra,
+      onPhone,
+      slot,
+      launch,
+      start,
+      startSize,
+      target,
+      rotation,
+      lettering,
+    };
   });
   function draw(t: number) {
     if (phone) pose(phone, t);
@@ -65,11 +84,12 @@ function rig(
       slot,
       launch,
       start,
+      startSize,
+      target,
       rotation,
       lettering,
     } of fleet) {
       const arrival = saved ? 8.53 : 4.65 + box.x * 0.00036 + box.y * 0.00032;
-      const settle = p(t, 3.9 + seed * 0.22, arrival);
       const flatten = p(t, arrival - 0.32, arrival);
       const uniforms = g.material.uniforms;
       // One landing cue for both the opening cascade and the Quick Save reprise.
@@ -99,7 +119,7 @@ function rig(
         g.visible = !finish && flatten > 0;
         uniforms.amount.value = 0;
         uniforms.opacityK.value = flatten;
-        g.position.set(box.x + box.w / 2 - 720, 540 - heroY - box.y - box.h / 2, 0);
+        g.position.set(target.x, target.y, 0);
         g.scale.set(box.w, box.h, 1);
         continue;
       }
@@ -108,8 +128,6 @@ function rig(
       uniforms.amount.value = (finish ? 1 : 1 - flatten) * (0.89 + 0.11 * Math.cos(i + t * 3));
       uniforms.opacityK.value = 1;
       const theta = (order * tau) / 9 + lane * 0.25 + seed * 0.18;
-      const endX = box.x + box.w / 2 - 720,
-        endY = 540 - heroY - box.y - box.h / 2;
       if (finish) {
         const burst = p(t, 0.21 + seed * 0.15, 1.24 + seed * 0.34, swift);
         const angle = theta + burst * 0.75 + t * 0.08;
@@ -127,7 +145,7 @@ function rig(
       } else if (phone) {
         // Translucent additions must not punch a hole through icons still on the phone.
         g.visible = onPhone || t > launch;
-        g.material.depthWrite = onPhone || t >= launch + 0.32;
+        g.material.depthWrite = onPhone || t >= launch + 0.255;
         g.renderOrder = g.material.depthWrite ? 0 : 1;
         if (!g.visible) continue;
         if (t < launch) {
@@ -138,29 +156,27 @@ function rig(
           continue;
         }
         const lift = p(t, launch, launch + 0.32);
-        const travel = p(t, launch, launch + 0.84 + seed * 0.23, flight);
-        const arc = Math.sin(travel * Math.PI);
+        const { x, y, travel, settle, bow } = flight(t, box.id, i, seed, launch, start, arrival, target);
         uniforms.amount.value *= lift;
-        uniforms.opacityK.value = onPhone ? 1 : lift;
-        const angle = ((slots[i] ?? i) * tau) / 24 - 0.29 * (t - 3.42) - 0.16 * p(t, 3.85, 4.76);
-        const radius = 0.933 + lane * 0.055 + seed * 0.054;
+        uniforms.opacityK.value = onPhone ? 1 : p(t, launch + 0.075, launch + 0.255);
         const depth = 535 - lane * 230 + seed * 150;
-        const k = 1 - depth / focal;
-        const px = radius * Math.cos(angle) * 869 * k,
-          py = radius * Math.sin(angle) * 438 * k;
-        const x = mix(start.x, px, travel) - arc * (115 + seed * 92);
-        const y = mix(start.y, py, travel) + arc * (slot < 8 ? 1 : -1) * 103;
-        const z = mix(start.z, depth, travel) + arc * 175 + Math.sin(lift * Math.PI) * 88;
-        g.position.set(mix(x, endX, settle), mix(y, endY, settle), mix(z, 0, settle));
+        const z = (mix(start.z, depth, travel) + bow * 210 + Math.sin(lift * Math.PI) * 88) * (1 - settle);
+        // Keep the routes in screen coordinates. Z controls the perspective
+        // of a curled sticker without steering its printed icon off-course.
+        const k = 1 - z / focal;
+        g.position.set(x * k, y * k, z);
         const orientation = new T.Quaternion().setFromEuler(
           new T.Euler(
-            (0.52 * Math.sin(i + t * 2) + arc * 0.58) * (1 - settle),
-            (0.58 * Math.cos(i + t * 1.3) - arc * 0.85) * (1 - settle),
-            (0.39 * Math.sin(seed * 9 + t) + 0.46 * arc) * (1 - settle),
+            (0.52 * Math.sin(i + t * 2) + bow * 0.53) * (1 - settle),
+            (0.58 * Math.cos(i + t * 1.3) - bow * 0.68) * (1 - settle),
+            (0.39 * Math.sin(seed * 9 + t) + 0.38 * bow) * (1 - settle),
           ),
         );
-        g.quaternion.copy(rotation).slerp(orientation, travel);
-        g.scale.setScalar(mix(mix(103, (187 + seed * 56) * k, travel), box.w, settle));
+        g.quaternion.copy(rotation).slerp(
+          orientation,
+          p(t, launch, launch + 0.62, (u) => u * u * (3 - 2 * u)),
+        );
+        g.scale.setScalar(mix(mix(startSize, 172 + seed * 38, travel), box.w, settle) * k);
       }
     }
     renderer.render(scene, camera);

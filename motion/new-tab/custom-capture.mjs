@@ -1,8 +1,27 @@
-import { sizeAt, lastSample } from './src/size-path.ts';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { poses, group, rowCounts, toolbarWidth, padLeft } from './src/size-path.ts';
 import assert from 'node:assert/strict';
 
 export async function captureControls(page) {
+  const source = await page.locator('.bookmark-card:visible').evaluateAll((cards) =>
+    cards.map((card) => {
+      const { x, y, width } = card.getBoundingClientRect();
+      return { x, y, width, add: card.classList.contains('add-bookmark') };
+    }),
+  );
+  for (const [row, count] of rowCounts.entries()) {
+    for (let i = 0; i <= count; i++) {
+      const card = source.shift();
+      assert.ok(
+        card &&
+          card.add === (i === count) &&
+          Math.abs(card.x - (40 + i * (group.edge + group.gap))) < 0.08 &&
+          Math.abs(card.y - (248 + row * (group.edge + 132))) < 0.08 &&
+          Math.abs(card.width - group.edge) < 0.08,
+        'Unexpected grouped card crop at row ' + row + ', column ' + i,
+      );
+    }
+  }
+  assert.equal(source.length, 0);
   const shot = (name) => page.screenshot({ path: 'public/' + name + '.png' });
   await page.locator('#settings-btn').click();
   const names = page.locator('#show-card-names');
@@ -23,22 +42,28 @@ export async function captureControls(page) {
   await page.locator('#settings-modal-close').click();
   await page.setViewportSize({ width: 1600, height: 940 });
   await page.addStyleTag({ content: 'footer {visibility:hidden}' });
-  await mkdir('public/size', { recursive: true });
+  // Check the actual CSS grid and 2D handle at each stop of the film's
+  // continuous drag. All the moving artwork comes from the 2× grouped plate.
+  const padX = (pose) => 800 + pose.width / 2 - toolbarWidth + padLeft;
   await page.locator('#size-handle').hover();
   await page.mouse.down();
-  for (let i = 0; i <= lastSample; i++) {
-    const current = sizeAt(i),
-      prev = sizeAt(Math.max(0, i - 1));
-    await page.mouse.move(prev.left + current.x, 40 + current.y);
+  let prev = poses[0];
+  for (const pose of poses) {
+    await page.mouse.move(padX(prev) + pose.x, 40 + pose.y);
     const handle = await page.locator('#size-handle').boundingBox();
     assert.ok(
-      Math.abs(handle.x + 8 - current.left - current.x) < 1.5 &&
-        Math.abs(handle.y + 8 - current.y - 40) < 1.5,
-      'Unexpected controller position at sample ' + i + ' ' + JSON.stringify({ handle, current }),
+      Math.abs(handle.x + 8 - padX(pose) - pose.x) < 1.5 && Math.abs(handle.y + 8 - 40 - pose.y) < 1.5,
+      'Unexpected controller position at ' + pose.t + 's ' + JSON.stringify({ handle, pose }),
     );
-    const lastRow = await page.locator('.bookmark-card:visible').last().boundingBox();
-    assert.ok(lastRow.y + lastRow.height < 920, 'Last row clipped at sample ' + i);
-    await page.screenshot({ path: 'public/size/' + i + '.png', scale: 'css' });
+    const cards = page.locator('.bookmark-card:visible');
+    const first = await cards.first().boundingBox();
+    const last = await cards.last().boundingBox();
+    assert.ok(
+      Math.abs(first.width - pose.edge) < 0.06 && Math.abs(first.x - (800 - pose.width / 2)) < 0.06,
+      'Grid changed at ' + pose.t + 's',
+    );
+    assert.ok(last.y + last.height < 920, 'Last row clipped at ' + pose.t + 's');
+    prev = pose;
   }
   await page.mouse.up();
   await page.setViewportSize({ width: 1440, height: 940 });

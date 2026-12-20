@@ -178,24 +178,6 @@ export function Title({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Burst({ t }: { t: number }) {
-  const k = p(t, 0, 0.62, swift);
-  if (t < 0 || t > 0.62) return null;
-  return (
-    <svg style={{ position: 'absolute', inset: 0 }} width={1920} height={1080}>
-      {Array.from({ length: 42 }, (_, i) => (
-        <path
-          key={i}
-          transform={'translate(960 540) rotate(' + (i * 360) / 42 + ')'}
-          d={'M ' + (190 + k * 1000) + ' 0 h ' + (90 + (i % 5) * 60) * (1 - k)}
-          stroke={i % 3 === 0 ? paper : cyan}
-          strokeWidth={3 + (i % 5)}
-        />
-      ))}
-    </svg>
-  );
-}
-
 export function Cursor({
   x,
   y,

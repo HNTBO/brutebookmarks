@@ -1,12 +1,8 @@
 import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
 import { captionType, Cursor, Light, Screen, Title } from './Design';
-import { cyan, paper, mix, progress as p, swift, useTime } from './motion';
-import { sizeAt, lastSample } from './size-path';
-
-// Chrome's .header-controls includes two button columns around the drag surface.
-const leftColumn = 36;
-const padWidth = 200;
-const toolbarWidth = leftColumn + padWidth + 34;
+import { cyan, ink, paper, mix, progress as p, swift, useTime } from './motion';
+import { padLeft, sizeAt, toolbarWidth } from './size-path';
+import { Controller, ResizePlate } from './ResizePlate';
 
 function Axis({ vertical = false }: { vertical?: boolean }) {
   return (
@@ -18,45 +14,53 @@ function Axis({ vertical = false }: { vertical?: boolean }) {
 
 export function LayoutControl() {
   const t = useTime();
-  const sample = Math.min(lastSample, Math.max(0, Math.round((t - 1) * 30)));
-  const { left, x, y } = sizeAt(sample);
-  const src = staticFile('size/' + sample + '.png');
   const enter = p(t, 0, 0.62, swift),
-    exit = p(t, 4.52, 5);
+    exit = p(t, 4.52, 4.98);
+  const size = sizeAt(t - 1, enter);
   const zoom = mix(1.05, 0.79, enter) + 0.21 * exit;
-  const panelX = mix(840, 598, enter) - 438 * exit,
-    panelY = mix(105, 194, enter) - 45 * exit;
-  const mag = p(t, 0.38, 0.84, swift) - p(t, 4.42, 4.91);
+  const panelX = mix(840, 598, enter) - 358 * exit;
+  const panelY = mix(105, 194, enter) - 45 * exit;
+  const width = 1440 + 160 * (enter - exit);
+  const height = 900 + 40 * (enter - exit);
+  const inset = (width - size.width) / 2;
+  const toolbarX = inset + size.width - toolbarWidth;
+  const ease = (u: number) => u * u * (3 - 2 * u);
+  const mag = p(t, 0.44, 0.87, ease) - p(t, 4.5, 4.96, ease);
   const scale = mix(zoom, 1.75, mag);
-  const ctrlX = mix(panelX + (left - leftColumn) * zoom, 76, mag);
+  const ctrlX = mix(panelX + toolbarX * zoom, 76, mag);
   const ctrlY = mix(panelY + 40 * zoom, 416, mag);
   const grab = p(t, 0.67, 1, swift);
-  const aimedX = ctrlX + (leftColumn + x) * scale;
-  const aimedY = ctrlY + y * scale;
+  const aimedX = ctrlX + (padLeft + size.x) * scale;
+  const aimedY = ctrlY + size.y * scale;
   return (
     <AbsoluteFill>
       <Light impact={1} offset={6} />
       <div
         style={{
           position: 'absolute',
-          top: panelY - (1 - zoom) * 470 * enter,
-          left: panelX + 80 * exit,
           transformOrigin: '0 50%',
-          transform:
-            'perspective(3600px) rotateY(' +
-            -16 * (1 - enter) +
-            'deg) rotateZ(' +
-            -6 * (1 - enter) +
-            'deg) scale(' +
-            zoom +
-            ')',
-          width: 1600 - exit * 160,
-          height: 940 - exit * 40,
+          transform: `translate3d(${panelX}px,${panelY - (((1 - zoom) * height) / 2) * enter}px,0)
+             perspective(3600px) rotateY(${-16 * (1 - enter)}deg) rotateZ(${-6 * (1 - enter)}deg) scale(${zoom})`,
+          width,
+          height,
           overflow: 'hidden',
+          background: ink,
           boxShadow: '0px 30px 90px #00091088',
         }}
       >
-        <Img src={src} width={1600} height={940} style={{ marginLeft: -80 * exit }} />
+        <div style={{ position: 'absolute', transform: `translate3d(${inset}px,0,0)` }}>
+          <ResizePlate size={size} />
+        </div>
+        {/* Keep just one control visible while the magnified copy docks. */}
+        <div
+          style={{
+            position: 'absolute',
+            transform: `translate3d(${toolbarX}px,40px,0)`,
+            opacity: mag === 0 ? 1 : p(mag, 0.22, 0.46, ease),
+          }}
+        >
+          <Controller x={size.x} y={size.y} />
+        </div>
       </div>
       <div
         style={{
@@ -79,37 +83,26 @@ export function LayoutControl() {
           <Interactive.Span name="Vertical axis">Card size</Interactive.Span>
         </div>
       </div>
+      {mag > 0 && (
+        <div
+          style={{
+            position: 'absolute',
+            transform: `translate3d(${ctrlX}px,${ctrlY}px,0) scale(${scale})`,
+            transformOrigin: '0 0',
+            boxShadow: `0 8px 36px rgba(0,8,18,${mag / 3})`,
+          }}
+        >
+          <Controller x={size.x} y={size.y} />
+        </div>
+      )}
       <div
         style={{
           position: 'absolute',
-          opacity: p(t, 0.36, 0.41) * (1 - p(t, 4.84, 4.94)),
-          top: ctrlY,
-          left: ctrlX,
-          width: toolbarWidth,
-          height: 100,
-          scale: String(scale),
-          overflow: 'hidden',
-          transformOrigin: '0 0',
-          boxShadow: '0 8px 36px #00081255',
+          opacity: grab,
+          transform: `translate3d(${aimedX + (1 - grab) * 220 - 8}px,${aimedY + (1 - grab) * 184 - 8}px,0)`,
         }}
       >
-        {/* Use the 2× header for crisp buttons and the live sample for the moving handle. */}
-        <div style={{ position: 'absolute', top: -40, left: toolbarWidth - 1400 }}>
-          <Screen name="group" />
-        </div>
-        <div
-          style={{ position: 'absolute', left: leftColumn, width: padWidth, height: 100, overflow: 'hidden' }}
-        >
-          <Img src={src} style={{ position: 'absolute', top: -40, left: -left, width: 1600, height: 940 }} />
-        </div>
-      </div>
-      <div style={{ opacity: grab }}>
-        <Cursor
-          x={aimedX + (1 - grab) * 220 - 8}
-          y={aimedY + (1 - grab) * 184 - 8}
-          time={t < 4.5 ? t - 1 : t - 4.5}
-          pressed={t >= 1 && t < 4.5}
-        />
+        <Cursor x={0} y={0} time={t < 4.5 ? t - 1 : t - 4.5} pressed={t >= 1 && t < 4.5} />
       </div>
       <div style={{ translate: '0 ' + -170 * (1 - enter + exit) + 'px' }}>
         <Title>

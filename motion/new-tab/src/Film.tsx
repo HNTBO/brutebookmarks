@@ -25,7 +25,7 @@ const cuts = {
 };
 type Cut = (typeof cuts)[keyof typeof cuts];
 const sweep = (frame: number, cut: Cut) =>
-  p(frame, cut.start, cut.end, (u) => u - 0.05 * Math.sin(2 * Math.PI * u));
+  p(frame, cut.start, cut.end, (u) => u - 0.022 * Math.sin(2 * Math.PI * u));
 
 function Reveal({ cut, children }: { cut: Cut; children: React.ReactNode }) {
   const frame = useCurrentFrame();

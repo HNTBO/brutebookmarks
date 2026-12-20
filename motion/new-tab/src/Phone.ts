@@ -227,10 +227,13 @@ export function handset() {
 export const phoneFocal = 6000;
 export function pose(phone: T.Group, t: number) {
   const intro = p(t, -0.16, 0.94, swift);
-  const turn = p(t, 2.05, 3.05);
-  const glint = p(t, 2.86, 3.04);
-  const x = 508 + 58 * (1 - intro) - 34 * p(t, 0, 2.18) - 316 * turn;
-  phone.position.set(x, 8 * Math.sin(t * 2.7), 15 + 38 * intro - 178 * turn);
+  const recoil = p(t, 2.13, 2.72, (u) => u * u * (3 - 2 * u));
+  const turn = p(t, 2.08, 3.045, (u) => u * u * (3 - 2 * u));
+  const collapse = p(t, 2.43, 3.045, (u) => u * u * (3 - 2 * u));
+  // Keep the pivot clear of the question so the two ends of the phone
+  // are visible all the way to the same vanishing point.
+  const x = 508 + 58 * (1 - intro) - 34 * p(t, 0, 2.18) + 154 * recoil;
+  phone.position.set(x, 8 * Math.sin(t * 2.7) * (1 - recoil), 15 + 38 * intro);
   const yaw = -Math.atan2(x, phoneFocal - phone.position.z);
   phone.rotation.set(
     0.022 * (1 - turn),
@@ -239,8 +242,8 @@ export function pose(phone: T.Group, t: number) {
     'YXZ',
   );
   const k = 0.95 + intro * 0.045 + 0.033 * p(t, 0, 2.15);
-  phone.scale.set(k, k * (1 - glint * 0.96), k * (1 - glint * 0.95));
-  phone.visible = t < 3.04;
+  phone.scale.setScalar(k * (1 - collapse));
+  phone.visible = collapse < 1;
   phone.updateMatrixWorld();
 }
 

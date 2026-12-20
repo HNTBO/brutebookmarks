@@ -16,7 +16,7 @@ function framing(t: number) {
   const closer = p(t, 5.4, 7.6, ease);
   const punch = p(t, 7.16, 8.88, ease);
   const track = p(t, 8.98, 10.96, ease);
-  const scroll = p(t, 11.35, 12.44, ease);
+  const scroll = p(t, 11.45, 12.44, ease);
   const close = p(t, 13.5, 14.93, ease);
   // Ease into a steady creep after the stickers have landed.
   const elapsed = Math.max(0, Math.min(t, 16) - 5.4);
@@ -91,7 +91,7 @@ export function Opening() {
 export function DashboardTitles() {
   const t = useTime();
   const enter = p(t, 4.36, 4.98, swift);
-  const position = p(t, 7.36, 8.12) + p(t, 11.4, 12.12);
+  const position = p(t, 7.36, 8.12) + p(t, 11.23, 12.01);
   return (
     <div
       style={{
@@ -131,6 +131,31 @@ export function DashboardTitles() {
   );
 }
 
+// Daily leaves as two whole pieces just ahead of the outgoing caption.
+// The camera can then bring Play up without cropping the Daily heading.
+function DailyExit({ t }: { t: number }) {
+  const { left, top, zoom } = framing(Math.min(t, 11.45));
+  const leave = (start: number) => p(t, start, start + 0.56, (u) => u * u * u * (4 - 3 * u));
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        width: 1440,
+        height: 940,
+        transformOrigin: '0 0',
+        transform: cameraTransform(left, top, zoom),
+      }}
+    >
+      <AbsoluteFill style={{ clipPath: 'inset(156px 0 704px)', translate: 960 * leave(11.2) + 'px 0' }}>
+        <Screen name="drag/moved" />
+      </AbsoluteFill>
+      <AbsoluteFill style={{ clipPath: 'inset(236px 0 573px)', translate: 960 * leave(11.26) + 'px 0' }}>
+        <Screen name="drag/moved" />
+      </AbsoluteFill>
+    </div>
+  );
+}
+
 export function Organize() {
   const t = useTime() + 7.75;
   const { zoom, left, top } = framing(t);
@@ -150,11 +175,13 @@ export function Organize() {
           width: 1440,
           height: 900,
           overflow: 'hidden',
+          clipPath: t >= 11.15 ? 'inset(392px 0 0)' : undefined,
         }}
       >
         <Screen name={name === 'base' ? 'base' : 'drag/' + name} />
         <HeaderShade t={t} />
       </div>
+      {t >= 11.15 && t < 11.82 && <DailyExit t={t} />}
       <AbsoluteFill style={{ opacity: p(t, 8.12, 8.37, swift), transform: cameraTransform(mx, my, 1) }}>
         <Cursor
           x={0}

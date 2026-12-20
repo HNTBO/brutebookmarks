@@ -1,5 +1,5 @@
 import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
-import { Burst, Cursor, Light, Screen } from './Design';
+import { Cursor, Light, Screen } from './Design';
 import { cyan, ink, paper, progress as p, swift, useTime } from './motion';
 import { Orbit } from './Orbit';
 
@@ -159,7 +159,6 @@ export function End() {
   return (
     <AbsoluteFill>
       <Light impact={0.43} />
-      <Burst t={t - 0.21} />
       {t < 2.1 && <Orbit finish />}
       <Img
         src={staticFile('brand.svg')}
