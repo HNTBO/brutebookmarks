@@ -11,7 +11,13 @@ const mountedUserButtonTargets = new WeakSet<HTMLElement>();
 const avatarObservers = new WeakMap<HTMLElement, MutationObserver>();
 const monitoredAvatarImages = new WeakSet<HTMLImageElement>();
 
-const CLERK_JS_VERSION = '5.122.1';
+// The Clerk version, its Subresource Integrity hash, the <link rel="preload">
+// in index.html and the script-src path in the CSP (index.html and
+// vercel.json) must change together; tests/unit/security-headers.test.ts
+// checks that they match. Compute a new hash with:
+//   curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A
+export const CLERK_JS_VERSION = '5.122.1';
+export const CLERK_JS_INTEGRITY = 'sha384-j6EanxLp1DtfQ+Q9poUfjpZNyJy+S+PPEGIjxkiuyzWkqgWXkkPgWfyx4Nvy6jlr';
 
 declare global {
   interface Window {
@@ -30,6 +36,7 @@ function loadClerkScript(publishableKey: string): Promise<void> {
     const script = document.createElement('script');
     script.async = true;
     script.crossOrigin = 'anonymous';
+    script.integrity = CLERK_JS_INTEGRITY;
     script.dataset.clerkPublishableKey = publishableKey;
     script.src = `https://cdn.jsdelivr.net/npm/@clerk/clerk-js@${CLERK_JS_VERSION}/dist/clerk.browser.js`;
 
