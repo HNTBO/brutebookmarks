@@ -64,4 +64,9 @@ export default defineSchema({
     revision: v.float64(),
     updatedAt: v.float64(),
   }).index('by_user', ['userId']),
+
+  usageCounters: defineTable({
+    key: v.string(),
+    count: v.float64(),
+  }).index('by_key', ['key']),
 });

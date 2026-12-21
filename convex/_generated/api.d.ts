@@ -18,6 +18,7 @@ import type * as metadata from "../metadata.js";
 import type * as preferences from "../preferences.js";
 import type * as seed from "../seed.js";
 import type * as ssrf_guard from "../ssrf_guard.js";
+import type * as stats from "../stats.js";
 import type * as syncMeta from "../syncMeta.js";
 import type * as tabGroups from "../tabGroups.js";
 
@@ -38,6 +39,7 @@ declare const fullApi: ApiFromModules<{
   preferences: typeof preferences;
   seed: typeof seed;
   ssrf_guard: typeof ssrf_guard;
+  stats: typeof stats;
   syncMeta: typeof syncMeta;
   tabGroups: typeof tabGroups;
 }>;

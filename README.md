@@ -13,7 +13,7 @@ No account required. No ads. No tracking. Fun. Stylish. Private.
 ## Why BruteBookmarks
 
 - **Works without an account** — Full local experience, no sign-up wall. Your data stays in your browser until you decide otherwise.
-- **Privacy-first** — No ads, no tracking, no data selling, no bookmark analysis. When used locally, nothing leaves your browser.
+- **Privacy-first** — No ads, no tracking, no data selling, no bookmark analysis. In local mode, your bookmarks and preferences stay in your browser, with a one-time anonymous +1 user counter on your first local save and domain-only favicon lookups.
 - **Real-time sync** — Sign in and your bookmarks appear on every device instantly. Not eventual consistency — actually real time.
 - **Brutalist design** — A distinctive visual identity. Looks like nothing else in the category.
 - **Open source** — MIT licensed. Read every line of code.
