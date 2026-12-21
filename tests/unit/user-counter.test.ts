@@ -119,6 +119,34 @@ describe('local-usage-counter client logic', () => {
     expect(shouldCountLocalUser({ ...base, alreadyCounted: true })).toBe(false);
   });
 
+  it('does not call Convex from maybeCountLocalUser on non-production hosts, missing URL, sync mode, or when counted', async () => {
+    vi.resetModules();
+    const mutation = vi.fn();
+    vi.doMock('convex/browser', () => ({ ConvexHttpClient: class { mutation = mutation; } }));
+    const { maybeCountLocalUser } = await import('../../src/data/local-usage-counter');
+
+    const cases = [
+      { host: 'localhost', url: 'https://fixture.convex.cloud', mode: 'local', counted: false },
+      { host: '127.0.0.1', url: 'https://fixture.convex.cloud', mode: 'local', counted: false },
+      { host: undefined, url: 'https://fixture.convex.cloud', mode: 'local', counted: false },
+      { host: 'www.brutebookmarks.com', url: '', mode: 'local', counted: false },
+      { host: 'www.brutebookmarks.com', url: 'https://fixture.convex.cloud', mode: 'sync', counted: false },
+      { host: 'www.brutebookmarks.com', url: 'https://fixture.convex.cloud', mode: 'local', counted: true },
+    ];
+
+    for (const c of cases) {
+      const storage = new LocalStorageMock();
+      storage.setItem('appMode', c.mode);
+      if (c.counted) storage.setItem(LOCAL_USER_COUNTED_KEY, '1');
+      vi.stubGlobal('localStorage', storage);
+      vi.stubGlobal('location', c.host ? { hostname: c.host } : undefined);
+      vi.stubEnv('VITE_CONVEX_URL', c.url);
+      await maybeCountLocalUser();
+    }
+
+    expect(mutation).not.toHaveBeenCalled();
+  });
+
   it('sets bb_local_counted flag-first and prevents rapid duplicate calls in the same tab', async () => {
     vi.resetModules();
     let resolveMutation!: () => void;
