@@ -3,7 +3,7 @@ plan: user-counting
 repo: HNTBO/brutebookmarks
 target_branch: main
 branch_prefix: feat/user-counting-
-baseline: 940ae650386a281efb86516070449e882f9834c8
+baseline: 1667a6ce6fc1fef5a2821cd13b24e5a14e349a13
 created: 2026-12-21
 status: active
 ---
@@ -12,9 +12,9 @@ status: active
 
 ## Goal
 
-Fred wants to know how many people use BruteBookmarks — split between local-mode and signed-in synced users — without introducing cookies, IP logging, user identifiers, or third-party analytics scripts. At the baseline (`940ae650386a281efb86516070449e882f9834c8`), signed-in users already have rows in Convex `userPreferences` (and `showWelcomeGate()` already queries Convex for founding-member stats via `src/data/founding-stats.ts`), while local-mode users are completely uncounted and `public/privacy.html` claims nothing is transmitted in local mode (even though adding a bookmark already queries Convex's domain-only favicon cache).
+Fred wants to know how many people use BruteBookmarks — split between local-mode and signed-in synced users — without introducing cookies, IP logging, user identifiers, or third-party analytics scripts. At the baseline (`1667a6ce6fc1fef5a2821cd13b24e5a14e349a13`), signed-in users already have rows in Convex `userPreferences` (and `showWelcomeGate()` already queries Convex for founding-member stats via `src/data/founding-stats.ts`), while local-mode users are completely uncounted and `public/privacy.html` claims nothing is transmitted in local mode (even though adding a bookmark already queries Convex's domain-only favicon cache).
 
-Once the single stage below merges and deploys to production, Fred can run a private Convex internal query (`stats:getUserCounts`) to see cumulative `localUsers`, `syncedUsers`, and `totalUsers`, while `public/privacy.html`, `README.md`, and (if present) `public/features.html` accurately disclose the single anonymous `+1` counter and domain-only favicon lookups.
+Once the single stage below merges and deploys to production, Fred can run a private Convex internal query (`stats:getUserCounts`) to see cumulative `localUsers`, `syncedUsers`, and `totalUsers`, while `public/privacy.html` and `README.md` accurately disclose the single anonymous `+1` counter and domain-only favicon lookups (`public/features.html` already defers privacy details to `/privacy` and needs no edit).
 
 What the numbers mean: `localUsers` counts browser profiles that edited or imported locally since deploy (existing local users arrive on their next edit, read-only visitors are never counted, and incognito sessions, cleared storage, or second devices count again). Users who start locally and later sign in appear in both counts, so `totalUsers` is an upper bound.
 
@@ -37,13 +37,13 @@ Decided by Fred on 2026-12-21. Priority stated by Fred: simplicity and execution
 
 ## Stages
 
-One Wave 1 stage delivers the Convex counter, client hook, privacy disclosure updates, and unit tests in a single small pull request. Because `docs/plans/seo-discoverability/plan.md` (`seo-site`) edits only `<head>` of `public/privacy.html` and line 5 of `README.md`, the two plans do not conflict on those files; match edits by quoted text rather than line numbers, and if `public/features.html` already exists when this stage runs, align its local-mode privacy claim too.
+One Wave 1 stage delivers the Convex counter, client hook, privacy disclosure updates, and unit tests in a single small pull request.
 
 ### `user-counter`: Anonymous local-save counter, private Convex totals query, and privacy disclosure
 
 - Wave: 1
 - Depends on: none
-- Files: `convex/schema.ts`, `convex/stats.ts`, `convex/_generated/api.d.ts`, `src/data/local-usage-counter.ts`, `src/data/store.ts`, `public/privacy.html`, `public/features.html`, `README.md`, `tests/unit/user-counter.test.ts`
+- Files: `convex/schema.ts`, `convex/stats.ts`, `convex/_generated/api.d.ts`, `src/data/local-usage-counter.ts`, `src/data/store.ts`, `public/privacy.html`, `README.md`, `tests/unit/user-counter.test.ts`
 
 **Brief.** After this stage merges, Convex stores a single-row cumulative counter for local-mode users, exposes a private `internalQuery` returning `{ localUsers, syncedUsers, totalUsers }`, fires one anonymous `+1` mutation on a browser's first real local save or import in production, and updates the privacy disclosures to match actual behavior.
 
@@ -70,21 +70,21 @@ Make these concrete changes:
    - Leave deferred category/tab-group drag reorder (`scheduleDeferredLocalSnapshotWrite()` around line 400) unhooked; those users count on their next edit. Do **not** call `maybeCountLocalUser()` from `seedLocalDefaults()`, `initializeData()`, `restoreLocalLibrary()`, or `showWelcomeGate()`.
    - Leave `index.html`, `vercel.json`, `public/sw.js`, `src/components/welcome-gate.ts`, `newtab/`, and `quicksave/` untouched (decisions 3 and 4).
 
-3. **Privacy disclosure updates (`public/privacy.html`, `README.md`, optional `public/features.html`):**
+3. **Privacy disclosure updates (`public/privacy.html`, `README.md`):**
    - Match existing copy by quoted text (not line numbers).
    - In `public/privacy.html`:
      - Under `When used locally (no account):`, add a short mention of the `bb_local_counted` browser flag alongside the stored local items, and replace `Nothing is transmitted. Your data stays on your device.` with an accurate statement covering both: (a) your bookmarks and preferences stay on your device; (b) on your first local save or import, the app sends one anonymous counter increment (`+1`) to Convex where only a running total is stored (no IP address, identifier, cookies, or bookmark data recorded); and (c) adding a bookmark sends only its domain name to look up its favicon (decision 5).
      - Under `Third-Party Services`, add a brief clause to the `Convex` bullet noting that it also stores an anonymous aggregate counter of local-mode users (and domain-only cached favicons), not only signed-in bookmarks and preferences.
-     - Update the `Last updated:` date to the implementation month and year, and preserve any `<head>` SEO metadata.
+     - Update the `Last updated:` date to the implementation month and year, and preserve the `<head>` SEO canonical and description tags.
    - In `README.md` (under `## Why BruteBookmarks`), rewrite `When used locally, nothing leaves your browser.` without absolutes like "only" or "nothing else" — state plainly that in local mode your bookmarks and preferences stay in your browser, with a one-time anonymous `+1` counter on first local save and domain-only favicon lookups. Preserve the live site link near the top of `README.md`.
-   - If `public/features.html` exists in the checkout when this stage runs (added by `seo-site`), align its local-mode privacy sentence the same way; otherwise skip it cleanly.
+   - Leave `public/features.html` untouched (its FAQ already defers privacy details to `/privacy`).
    - The helper chooses the exact final phrasing within these factual bounds.
 
 4. **Unit tests (`tests/unit/user-counter.test.ts`):**
    - Backend tests (following the `_handler` pattern in `tests/unit/backend-hygiene.test.ts`): verify `recordLocalUser` inserts `{ key: 'local_users', count: 1 }` when missing and increments existing `count` on repeat calls without storing any extra fields, and verify `getUserCounts` returns `{ localUsers, syncedUsers, totalUsers }` when `usageCounters` is empty and when populated alongside `userPreferences` rows.
    - Client tests: verify `shouldCountLocalUser` and `maybeCountLocalUser` skip `localhost`, `127.0.0.1`, missing hostname (Node environment), missing `VITE_CONVEX_URL`, sync mode, and already-counted browsers; verify flag-first sets `bb_local_counted = '1'` before the request settles so a concurrent call does not fire twice; verify a rejected mutation clears `bb_local_counted` without throwing so a subsequent save retries; and verify `localStorage` errors are swallowed safely.
 
-**Verification.** Run `npm run ci:app`, `npm run ci:browser`, and `npm run ci:extensions` locally; all three must pass with zero skips (confirming Playwright's browser network guard in `tests/fixtures/browser.ts` sees zero unexpected outbound requests during local-mode tests and `tests/unit/security-headers.test.ts` stays green). Inspect the `public/privacy.html`, `README.md`, and (if present) `public/features.html` diffs to confirm every local-mode privacy statement matches actual code behavior.
+**Verification.** Run `npm run ci:app`, `npm run ci:browser`, and `npm run ci:extensions` locally; all three must pass with zero skips (confirming Playwright's browser network guard in `tests/fixtures/browser.ts` sees zero unexpected outbound requests during local-mode tests and `tests/unit/security-headers.test.ts` stays green). Inspect the `public/privacy.html` and `README.md` diffs to confirm every local-mode privacy statement matches actual code behavior.
 
 ## Final check
 
