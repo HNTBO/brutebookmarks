@@ -20,6 +20,10 @@ function serviceWorkerAssetList(): Plugin {
 
 export default defineConfig({
   plugins: [serviceWorkerAssetList()],
+  build: {
+    // The features page is static HTML but shares the welcome page icons.
+    rollupOptions: { input: ['index.html', 'features.html'] },
+  },
   server: {
     port: 5173,
   },
