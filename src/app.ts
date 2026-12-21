@@ -20,6 +20,7 @@ export function renderApp(): void {
             <span class="gate-btn-desc">Sync across devices.<br>Free for founding members. <span id="gate-founding-count"></span></span>
           </button>
         </div>
+        <p class="welcome-gate-links"><a href="/features">Features</a> · <a href="/privacy">Privacy</a></p>
       </div>
     </div>
 
@@ -50,6 +51,7 @@ export function renderApp(): void {
       </div>
 
       <footer>
+        <span class="footer-text"><a href="/features">Features</a> · <a href="/privacy">Privacy</a></span>
         <a href="https://ko-fi.com/hntbo" target="_blank" rel="noopener noreferrer" class="footer-contact">Buy me a <img src="${kofiLogo}" alt="Ko-fi" class="kofi-logo"></a>
         <a href="mailto:contact@brutebookmarks.com" class="footer-contact">contact@brutebookmarks.com</a>
         <span class="footer-text">Icons via <a href="https://commons.wikimedia.org" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a> · Emoji by <a href="https://github.com/twitter/twemoji" target="_blank" rel="noopener noreferrer">Twemoji</a> (CC-BY 4.0)</span>

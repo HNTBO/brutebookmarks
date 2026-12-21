@@ -15,12 +15,13 @@
         base-uri 'self';
         form-action 'self';
     ">
-    <title>BruteBookmarks</title>
-    <meta name="description" content="BruteBookmarks — your bookmarks, your way. Real-time sync across devices with a brutalist speed-dial interface.">
-    <meta property="og:title" content="BruteBookmarks">
-    <meta property="og:description" content="Your bookmarks, your way. Real-time sync across devices with a brutalist speed-dial interface.">
+    <title>BruteBookmarks: A Visual Bookmark Dashboard &amp; Speed Dial</title>
+    <meta name="description" content="A brutalist, privacy-first visual bookmark manager and new-tab speed dial. Works locally with no account, or syncs in real time across devices.">
+    <meta property="og:title" content="BruteBookmarks: A Visual Bookmark Dashboard &amp; Speed Dial">
+    <meta property="og:description" content="A brutalist, privacy-first visual bookmark manager and new-tab speed dial. Works locally with no account, or syncs in real time across devices.">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://www.brutebookmarks.com">
+    <meta property="og:url" content="https://www.brutebookmarks.com/">
+    <link rel="canonical" href="https://www.brutebookmarks.com/">
     <meta property="og:image" content="https://www.brutebookmarks.com/social-card.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
@@ -28,6 +29,21 @@
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://www.brutebookmarks.com/social-card.png">
     <meta name="twitter:image:alt" content="BruteBookmarks logo beside a grid of website icons with a cyan bookmark selected.">
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "BruteBookmarks",
+        "url": "https://www.brutebookmarks.com/",
+        "applicationCategory": "BrowserApplication",
+        "operatingSystem": "Any",
+        "description": "A brutalist, privacy-first visual bookmark manager and new-tab speed dial. Works locally with no account, or syncs in real time across devices.",
+        "image": "https://www.brutebookmarks.com/social-card.png",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "sameAs": ["https://github.com/HNTBO/brutebookmarks"]
+    }
+    </script>
     <meta name="theme-color" content="#030e19">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -49,6 +65,12 @@
 </head>
 <body>
     <div id="app"></div>
+    <noscript>
+        <h1>BruteBookmarks</h1>
+        <p>Organize bookmarks on a visual dashboard that works locally, with optional real-time sync across devices.
+        Chrome and Firefox extensions let you save pages and open your dashboard in a new tab.</p>
+        <a href="/features">Features</a> · <a href="/privacy">Privacy</a>
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
