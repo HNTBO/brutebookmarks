@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Features — BruteBookmarks Visual Bookmark Manager</title>
+    <meta name="description" content="See how to organize bookmarks into a visual speed dial, customize your new tab, and keep links local or sync them across devices.">
+    <link rel="canonical" href="https://www.brutebookmarks.com/features">
+    <meta property="og:title" content="Features — BruteBookmarks Visual Bookmark Manager">
+    <meta property="og:description" content="Watch the demo and explore visual bookmarks, new-tab shortcuts and optional real-time sync.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://www.brutebookmarks.com/features">
+    <meta property="og:image" content="https://www.brutebookmarks.com/social-card.png">
+    <meta property="og:image:alt" content="BruteBookmarks logo beside a grid of website icons with a cyan bookmark selected.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="https://www.brutebookmarks.com/social-card.png">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Follows the theme and accent color chosen in the app; dark by default -->
+    <script src="/theme-init.js"></script>
+    <style>
+        /* Same colors and shapes as the app (src/styles/main.css): square, 1px lines, solid blocks. */
+        :root {
+            --bg-primary: #000c17;
+            --bg-band: color-mix(in srgb, var(--bg-primary) 90%, var(--accent) 10%);
+            --bg-card: #101c27;
+            --text-primary: #fafafa;
+            --text-secondary: #a2a2a2;
+            --accent: #0AEBFB;
+            --border: #3d3d3d;
+            --tint: color-mix(in srgb, var(--bg-primary) 80%, var(--accent) 20%);
+            --gutter: clamp(18px, 4vw, 64px);
+            color-scheme: dark;
+        }
+        [data-theme="light"] {
+            --bg-primary: #fdf6e3;
+            --bg-card: #fdf6e3;
+            --text-primary: #46585e;
+            --text-secondary: #515d5d;
+            --accent: #002b36;
+            --border: #93a1a1;
+            color-scheme: light;
+        }
+        * { box-sizing: border-box; margin: 0; }
+        body { background: var(--bg-primary); color: var(--text-primary); font: 400 18px/1.45 'Outfit', -apple-system, sans-serif; }
+        a { color: inherit; text-underline-offset: 3px; }
+        img, svg, video { display: block; max-width: 100%; }
+        :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+        /* Everything lines up on one centered column; band colors run edge to edge. */
+        header, .band, .more { padding-inline: max(var(--gutter), calc((100vw - 1320px) / 2)); }
+        /* A slim version of the app's header: cut-out name, size control, button. */
+        header { padding-block: 20px; }
+        .top-bar { display: flex; gap: 2px; height: 52px; }
+        .brand { display: flex; flex: 1; align-items: center; gap: 2px; padding: 0 18px; background: var(--accent); color: var(--bg-primary); }
+        .brand svg { height: 26px; width: auto; }
+        .brand svg + svg { opacity: .7; }
+        .size-control { position: relative; width: 150px; background: var(--tint); }
+        .size-control::after { content: ''; position: absolute; right: 26px; top: 20px; width: 12px; height: 12px; background: var(--accent); }
+        .top-open { display: flex; align-items: center; padding: 0 16px; background: var(--accent); color: var(--bg-primary); font-size: 15px; font-weight: 500; text-decoration: none; }
+        .top-open:hover { background: var(--tint); color: var(--accent); }
+        .open { display: inline-block; padding: 8px 14px; border: 1px solid var(--accent); background: var(--accent); color: var(--bg-primary); font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+        .open:hover { background: var(--bg-primary); color: var(--accent); }
+
+        .band { display: grid; grid-template-columns: 7fr 6fr; gap: 32px 5vw; align-items: center; min-height: 560px; padding-block: 80px; }
+        .band.raised { background: var(--bg-band); }
+        /* Solid blocks. The demo always sits on a dark one, whichever theme is on. */
+        .band.solid, [data-theme="dark"] .band.sites, [data-theme="light"] .band.video { background: var(--accent); color: var(--bg-primary); --heading: var(--bg-primary); }
+        .band.solid .card, [data-theme="dark"] .band.sites .card { border-color: var(--bg-primary); background: var(--bg-primary); }
+        [data-theme="light"] .band.video :focus-visible { outline-color: var(--bg-primary); }
+        [data-theme="light"] .band.video .open { border-color: var(--bg-primary); background: var(--bg-primary); color: var(--accent); }
+        [data-theme="light"] .band.video .open:hover { background: var(--accent); color: var(--bg-primary); }
+        .band .open { margin-top: 24px; }
+        .band.video { grid-template-columns: 5fr 7fr; }
+        .band.flip { grid-template-columns: 6fr 7fr; }
+        .band.flip > :first-child { order: 1; }
+        .band.flip .visual { justify-self: start; }
+        h1, .band h2 { font-weight: 700; font-size: clamp(48px, 5.8vw, 84px); line-height: .94; text-wrap: balance; letter-spacing: -.03em; text-transform: uppercase; }
+        h1, .band h2 { color: var(--heading, var(--accent)); }
+        .lead { margin-top: 18px; font-size: 23px; font-weight: 500; line-height: 1.2; }
+        .lead + p { margin-top: 6px; max-width: 44ch; }
+        .visual { justify-self: end; width: 100%; max-width: 500px; }
+        video { width: 100%; height: auto; border: 1px solid var(--accent); background: var(--bg-primary); }
+
+        /* App pieces: bookmark cards and category bars */
+        .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        .card { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid var(--border); background: var(--bg-card); }
+        .card img { width: 44%; height: auto; }
+        [data-theme="light"] img.monochrome { filter: invert(1) hue-rotate(180deg); }
+        .card.add { border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); background: none; color: var(--text-secondary); font-size: 24px; font-weight: 300; }
+        .bar { display: flex; height: 44px; margin-bottom: 14px; background: var(--tint); color: var(--accent); }
+        .bar::before, .bar::after { content: ''; flex: none; width: 44px; background: var(--accent); }
+        .bar::after { margin-left: auto; }
+        .bar > * { display: flex; align-items: center; padding: 0 16px; font-size: 26px; font-weight: 300; line-height: 1; text-transform: uppercase; }
+        .bar > .active { background: var(--bg-primary); }
+        .panel { margin-bottom: 32px; }
+
+        /* Working tabs without a script */
+        .tabs { position: relative; }
+        .tabs input { position: absolute; opacity: 0; }
+        .tabs label { cursor: pointer; }
+        .tabs label:hover, #tab-video:checked ~ .bar [for="tab-video"], #tab-music:checked ~ .bar [for="tab-music"] { background: var(--bg-primary); }
+        #tab-video:focus-visible ~ .bar [for="tab-video"], #tab-music:focus-visible ~ .bar [for="tab-music"] { outline: 2px solid var(--accent); outline-offset: -2px; }
+        #tab-video:checked ~ .music, #tab-music:checked ~ .video-links { display: none; }
+
+        .drag { position: relative; aspect-ratio: 5 / 3; }
+        .drag > * { position: absolute; top: 0; width: 28%; }
+        .drag > :nth-child(1) { left: 4%; }
+        .drag > :nth-child(2) { left: 36%; aspect-ratio: 1; border: 1px dashed var(--accent); }
+        .drag > :nth-child(3) { left: 68%; }
+        .drag > :nth-child(4) { left: 44%; top: 38%; border-color: var(--accent); box-shadow: 6px 6px 0 var(--accent); transform: rotate(-7deg); }
+
+        .styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 390px; }
+        .styles span { display: grid; place-items: center; aspect-ratio: 1; }
+        .styles svg { width: 40%; height: auto; }
+
+        .devices { display: flex; align-items: flex-end; gap: 20px; }
+        .device { flex: 13; padding: 14px; border: 1px solid var(--accent); background: var(--bg-primary); }
+        .device.phone { flex: 5; padding: 9px; }
+        .device .bar { height: 24px; margin-bottom: 8px; }
+        .device .bar::before, .device .bar::after { width: 24px; }
+        .device .bar > * { padding: 0 9px; font-size: 14px; }
+        .device .cards { gap: 7px; }
+        .device.phone .cards { grid-template-columns: repeat(2, 1fr); }
+        .device.phone .bar { height: 18px; }
+        .device.phone .bar::before { width: 18px; }
+        .device.phone .bar::after { display: none; }
+        .device.phone .bar > * { padding: 0 6px; font-size: 11px; }
+
+        .files { display: grid; gap: 14px; }
+        .files .bar { margin: 0; }
+        .files .bar::before { display: none; }
+        .files svg { flex: none; width: 44px; height: 44px; padding: 11px; background: var(--accent); color: var(--bg-primary); }
+        .files .bar > :last-child { font-size: 17px; font-weight: 400; text-transform: none; }
+
+        .more { padding-block: 56px 32px; }
+        .more h2, .more h3 { font-size: 20px; font-weight: 600; line-height: 1.25; }
+        .extensions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+        .more p { margin-top: 6px; max-width: 65ch; color: var(--text-secondary); font-size: 17px; }
+        .faq { margin-top: 48px; }
+        .faq h2 { margin-bottom: 16px; font-size: 30px; }
+        details { border-top: 1px solid var(--border); padding: 14px 0; }
+        details:last-of-type { border-bottom: 1px solid var(--border); }
+        summary { font-size: 19px; font-weight: 500; cursor: pointer; }
+        footer { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 32px; color: var(--text-secondary); font-size: 15px; }
+
+        @media (max-width: 760px) {
+            .top-bar { height: 44px; }
+            .brand { padding: 0 12px; }
+            .brand svg { height: 18px; }
+            .size-control { display: none; }
+            .band, .band.video, .band.flip { grid-template-columns: minmax(0, 1fr); min-height: 0; padding-block: 60px; }
+            .band.flip > :first-child { order: 0; }
+            h1, .band h2 { font-size: 13vw; }
+            .lead { font-size: 21px; }
+            .visual { justify-self: stretch; }
+            .files .bar > .active { font-size: 21px; }
+            .files .bar::after { display: none; }
+            .extensions { grid-template-columns: 1fr; gap: 24px; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="top-bar">
+            <a class="brand" href="/" aria-label="Brute Bookmarks"><svg viewBox="7.39 5.5 63.6 14.9" fill="currentColor" aria-hidden="true"><path d="M10.218,20L10.218,17.34L13.188,17.34C13.745,17.34 14.187,17.183 14.513,16.867C14.84,16.552 15.003,16.143 15.003,15.64C15.003,15.303 14.929,15.006 14.781,14.748C14.633,14.489 14.424,14.29 14.156,14.15C13.887,14.01 13.565,13.94 13.188,13.94L10.218,13.94L10.218,11.37L12.968,11.37C13.438,11.37 13.823,11.252 14.123,11.015C14.423,10.778 14.573,10.415 14.573,9.925C14.573,9.435 14.423,9.072 14.123,8.835C13.823,8.598 13.438,8.48 12.968,8.48L10.218,8.48L10.218,5.82L13.823,5.82C14.71,5.82 15.474,5.986 16.116,6.317C16.758,6.649 17.252,7.096 17.598,7.657C17.945,8.219 18.118,8.853 18.118,9.56C18.118,10.503 17.797,11.285 17.156,11.905C16.514,12.525 15.575,12.913 14.338,13.07L14.353,11.855C15.703,12.015 16.74,12.452 17.463,13.165C18.187,13.878 18.548,14.775 18.548,15.855C18.548,16.655 18.349,17.367 17.951,17.992C17.552,18.617 16.99,19.108 16.263,19.465C15.537,19.822 14.678,20 13.688,20L10.218,20ZM7.393,20L7.393,5.82L10.908,5.82L10.908,20L7.393,20ZM23.216,14.255L23.216,11.71L25.916,11.71C26.503,11.71 26.953,11.564 27.266,11.273C27.58,10.981 27.736,10.588 27.736,10.095C27.736,9.618 27.581,9.23 27.269,8.93C26.957,8.63 26.508,8.48 25.921,8.48L23.216,8.48L23.216,5.82L26.426,5.82C27.386,5.82 28.23,5.999 28.956,6.357C29.683,6.716 30.252,7.211 30.664,7.843C31.076,8.474 31.281,9.207 31.281,10.04C31.281,10.883 31.073,11.62 30.656,12.25C30.24,12.88 29.658,13.372 28.911,13.725C28.165,14.078 27.286,14.255 26.276,14.255L23.216,14.255ZM20.391,20L20.391,5.82L23.966,5.82L23.966,20L20.391,20ZM28.071,20L23.936,13.92L27.171,13.14L32.201,20L28.071,20ZM39.167,20.23C37.962,20.23 36.904,19.978 35.994,19.473C35.084,18.968 34.374,18.271 33.863,17.382C33.352,16.494 33.096,15.478 33.096,14.335L33.096,5.82L36.671,5.82L36.671,14.6C36.671,15.11 36.782,15.547 37.003,15.913C37.225,16.278 37.525,16.558 37.903,16.751C38.282,16.944 38.703,17.04 39.167,17.04C39.643,17.04 40.063,16.944 40.428,16.751C40.793,16.558 41.081,16.281 41.291,15.921C41.501,15.561 41.606,15.127 41.606,14.62L41.606,5.82L45.196,5.82L45.196,14.355C45.196,15.498 44.944,16.511 44.439,17.392C43.934,18.274 43.231,18.968 42.329,19.473C41.427,19.977 40.373,20.23 39.167,20.23ZM50.872,20L50.872,5.92L54.447,5.92L54.447,20L50.872,20ZM46.537,8.895L46.537,5.82L58.797,5.82L58.797,8.895L46.537,8.895ZM60.421,20L60.421,5.82L63.996,5.82L63.996,20L60.421,20ZM63.246,20L63.246,16.985L70.936,16.985L70.936,20L63.246,20ZM63.246,14.235L63.246,11.3L70.211,11.3L70.211,14.235L63.246,14.235ZM63.246,8.835L63.246,5.82L70.821,5.82L70.821,8.835L63.246,8.835Z"/></svg><svg viewBox="2.2 5.5 128.6 14.9" fill="currentColor" aria-hidden="true"><path d="M5.079,20L5.079,17.34L8.049,17.34C8.605,17.34 9.047,17.183 9.373,16.867C9.7,16.552 9.863,16.143 9.863,15.64C9.863,15.303 9.789,15.006 9.641,14.748C9.493,14.489 9.284,14.29 9.016,14.15C8.748,14.01 8.425,13.94 8.049,13.94L5.079,13.94L5.079,11.37L7.829,11.37C8.298,11.37 8.683,11.252 8.983,11.015C9.284,10.778 9.434,10.415 9.434,9.925C9.434,9.435 9.284,9.072 8.983,8.835C8.683,8.598 8.298,8.48 7.829,8.48L5.079,8.48L5.079,5.82L8.683,5.82C9.57,5.82 10.334,5.986 10.976,6.317C11.618,6.649 12.112,7.096 12.459,7.657C12.805,8.219 12.979,8.853 12.979,9.56C12.979,10.503 12.658,11.285 12.016,11.905C11.374,12.525 10.435,12.913 9.198,13.07L9.213,11.855C10.563,12.015 11.6,12.452 12.323,13.165C13.047,13.878 13.409,14.775 13.409,15.855C13.409,16.655 13.209,17.367 12.811,17.992C12.413,18.617 11.85,19.108 11.123,19.465C10.397,19.822 9.539,20 8.549,20L5.079,20ZM2.253,20L2.253,5.82L5.769,5.82L5.769,20L2.253,20ZM22.142,20.26C21.052,20.26 20.046,20.073 19.124,19.7C18.202,19.327 17.397,18.808 16.709,18.142C16.021,17.477 15.486,16.696 15.104,15.797C14.722,14.899 14.531,13.93 14.531,12.89C14.531,11.84 14.72,10.872 15.097,9.985C15.473,9.098 16.002,8.322 16.684,7.657C17.366,6.992 18.166,6.477 19.087,6.11C20.006,5.743 21.012,5.56 22.102,5.56C23.192,5.56 24.197,5.743 25.116,6.11C26.037,6.477 26.838,6.992 27.521,7.657C28.205,8.322 28.735,9.102 29.111,9.995C29.488,10.888 29.677,11.86 29.677,12.91C29.677,13.95 29.488,14.917 29.111,15.81C28.735,16.703 28.206,17.484 27.524,18.152C26.842,18.821 26.044,19.339 25.129,19.707C24.214,20.076 23.218,20.26 22.142,20.26ZM22.102,17.07C22.898,17.07 23.591,16.897 24.179,16.55C24.767,16.203 25.222,15.716 25.544,15.088C25.866,14.459 26.026,13.727 26.026,12.89C26.026,12.267 25.935,11.702 25.752,11.195C25.568,10.688 25.303,10.252 24.956,9.885C24.61,9.518 24.197,9.238 23.716,9.043C23.236,8.848 22.698,8.75 22.102,8.75C21.308,8.75 20.617,8.92 20.029,9.26C19.441,9.6 18.986,10.081 18.664,10.703C18.342,11.324 18.181,12.053 18.181,12.89C18.181,13.523 18.273,14.098 18.456,14.613C18.64,15.127 18.904,15.568 19.249,15.932C19.594,16.297 20.007,16.578 20.489,16.775C20.971,16.972 21.508,17.07 22.102,17.07ZM38.606,20.26C37.516,20.26 36.511,20.073 35.589,19.7C34.667,19.327 33.862,18.808 33.174,18.142C32.486,17.477 31.951,16.696 31.569,15.797C31.187,14.899 30.996,13.93 30.996,12.89C30.996,11.84 31.185,10.872 31.561,9.985C31.938,9.098 32.467,8.322 33.149,7.657C33.831,6.992 34.631,6.477 35.551,6.11C36.471,5.743 37.476,5.56 38.566,5.56C39.656,5.56 40.661,5.743 41.581,6.11C42.501,6.477 43.303,6.992 43.986,7.657C44.67,8.322 45.2,9.102 45.576,9.995C45.953,10.888 46.141,11.86 46.141,12.91C46.141,13.95 45.953,14.917 45.576,15.81C45.2,16.703 44.671,17.484 43.989,18.152C43.307,18.821 42.509,19.339 41.594,19.707C40.679,20.076 39.683,20.26 38.606,20.26ZM38.566,17.07C39.363,17.07 40.056,16.897 40.644,16.55C41.232,16.203 41.687,15.716 42.009,15.088C42.331,14.459 42.491,13.727 42.491,12.89C42.491,12.267 42.4,11.702 42.216,11.195C42.033,10.688 41.768,10.252 41.421,9.885C41.075,9.518 40.661,9.238 40.181,9.043C39.701,8.848 39.163,8.75 38.566,8.75C37.773,8.75 37.082,8.92 36.494,9.26C35.906,9.6 35.451,10.081 35.129,10.703C34.807,11.324 34.646,12.053 34.646,12.89C34.646,13.523 34.738,14.098 34.921,14.613C35.105,15.127 35.369,15.568 35.714,15.932C36.059,16.297 36.472,16.578 36.954,16.775C37.436,16.972 37.973,17.07 38.566,17.07ZM56.552,20L51.197,12.61L56.337,5.82L60.687,5.82L54.827,13.19L54.827,11.915L60.902,20L56.552,20ZM47.957,20L47.957,5.82L51.532,5.82L51.532,20L47.957,20ZM62.019,20L62.019,5.82L64.594,5.82L70.024,14.035L68.819,14.035L74.234,5.82L76.809,5.82L76.809,20L73.264,20L73.264,11.75L73.829,11.905L70.574,16.8L68.254,16.8L65.014,11.905L65.564,11.75L65.564,20L62.019,20ZM78.288,20L83.793,5.82L87.253,5.82L92.703,20L88.963,20L84.858,8.09L86.148,8.09L81.958,20L78.288,20ZM81.638,17.525L81.638,14.685L89.463,14.685L89.463,17.525L81.638,17.525ZM96.856,14.255L96.856,11.71L99.556,11.71C100.143,11.71 100.593,11.564 100.906,11.273C101.219,10.981 101.376,10.588 101.376,10.095C101.376,9.618 101.22,9.23 100.908,8.93C100.597,8.63 100.148,8.48 99.561,8.48L96.856,8.48L96.856,5.82L100.066,5.82C101.026,5.82 101.869,5.999 102.596,6.357C103.323,6.716 103.892,7.211 104.303,7.843C104.715,8.474 104.921,9.207 104.921,10.04C104.921,10.883 104.713,11.62 104.296,12.25C103.879,12.88 103.298,13.372 102.551,13.725C101.804,14.078 100.926,14.255 99.916,14.255L96.856,14.255ZM94.031,20L94.031,5.82L97.606,5.82L97.606,20L94.031,20ZM101.711,20L97.576,13.92L100.811,13.14L105.841,20L101.711,20ZM115.604,20L110.249,12.61L115.389,5.82L119.739,5.82L113.879,13.19L113.879,11.915L119.954,20L115.604,20ZM107.009,20L107.009,5.82L110.584,5.82L110.584,20L107.009,20ZM125.077,20.23C123.89,20.23 122.863,20.047 121.994,19.683C121.126,19.317 120.33,18.748 119.607,17.975L121.872,15.71C122.359,16.22 122.884,16.612 123.447,16.885C124.01,17.158 124.64,17.295 125.337,17.295C125.94,17.295 126.404,17.192 126.729,16.988C127.054,16.782 127.217,16.5 127.217,16.14C127.217,15.803 127.097,15.526 126.857,15.307C126.617,15.089 126.3,14.898 125.907,14.735C125.514,14.572 125.08,14.411 124.607,14.252C124.134,14.094 123.663,13.906 123.194,13.688C122.726,13.469 122.295,13.201 121.902,12.883C121.509,12.564 121.192,12.164 120.952,11.682C120.712,11.201 120.592,10.605 120.592,9.895C120.592,8.998 120.808,8.227 121.239,7.582C121.671,6.938 122.274,6.444 123.047,6.103C123.82,5.761 124.719,5.59 125.742,5.59C126.772,5.59 127.72,5.763 128.587,6.107C129.454,6.452 130.169,6.93 130.732,7.54L128.452,9.805C128.022,9.372 127.588,9.05 127.149,8.84C126.711,8.63 126.227,8.525 125.697,8.525C125.214,8.525 124.83,8.61 124.547,8.78C124.264,8.95 124.122,9.198 124.122,9.525C124.122,9.842 124.242,10.1 124.482,10.3C124.722,10.5 125.039,10.678 125.432,10.832C125.825,10.988 126.259,11.145 126.732,11.305C127.205,11.465 127.676,11.652 128.144,11.867C128.613,12.082 129.044,12.357 129.437,12.69C129.83,13.023 130.147,13.442 130.387,13.945C130.627,14.448 130.747,15.063 130.747,15.79C130.747,17.193 130.249,18.284 129.252,19.062C128.255,19.841 126.864,20.23 125.077,20.23Z"/></svg></a>
+            <span class="size-control" aria-hidden="true"></span>
+            <a class="top-open" href="/" aria-label="Open Brute Bookmarks">Open</a>
+        </div>
+    </header>
+    <main>
+        <section class="band video">
+            <div>
+                <h1>Bookmarks you can see</h1>
+                <p class="lead">The dashboard in 50 seconds</p>
+                <p>Free, open source, and no account needed.</p>
+                <a class="open" href="/">Open Brute Bookmarks</a>
+            </div>
+            <video src="/media/brutebookmarks-demo.mp4" poster="/social-card.png" width="1280" height="720" muted loop playsinline autoplay controls preload="metadata" aria-label="Silent demo of the Brute Bookmarks dashboard"></video>
+        </section>
+        <section class="band sites flip">
+            <div>
+                <h2>One click away</h2>
+                <p class="lead">Your favorite sites on one visual page</p>
+                <p>Show names under the icons while you learn the layout, then hide them for a compact grid.</p>
+            </div>
+            <div class="visual cards" aria-hidden="true">
+                <span class="card"><img src="/src/assets/welcome/youtube.png" width="256" height="256" alt=""></span>
+                <span class="card"><img class="monochrome" src="/src/assets/welcome/github.png" width="256" height="256" alt=""></span>
+                <span class="card"><img src="/src/assets/welcome/gmail.png" width="256" height="256" alt=""></span>
+                <span class="card"><img src="/src/assets/welcome/slack.png" width="256" height="256" alt=""></span>
+                <span class="card"><img src="/src/assets/welcome/notion.png" width="256" height="256" alt=""></span>
+                <span class="card"><img src="/src/assets/welcome/spotify.png" width="256" height="256" alt=""></span>
+                <span class="card"><img src="/src/assets/welcome/netflix.png" width="256" height="256" alt=""></span>
+                <span class="card"><img class="monochrome" src="/src/assets/welcome/chatgpt.png" width="256" height="256" alt=""></span>
+                <span class="card"><img src="/src/assets/welcome/drive.png" width="256" height="256" alt=""></span>
+                <span class="card"><img src="/src/assets/welcome/reddit.png" width="256" height="256" alt=""></span>
+                <span class="card"><img class="monochrome" src="/src/assets/welcome/x.png" width="256" height="256" alt=""></span>
+                <span class="card"><img src="/src/assets/welcome/linkedin.png" width="256" height="256" alt=""></span>
+            </div>
+        </section>
+        <section class="band raised">
+            <div>
+                <h2>A place for everything</h2>
+                <p class="lead">Categories and tab groups</p>
+                <p>Give work, news and hobbies their own category. Drop one onto another to turn them into tabs that share the same space.</p>
+            </div>
+            <div class="visual">
+                <div class="tabs panel">
+                    <input type="radio" name="tab" id="tab-video" aria-label="Show the Video tab" checked>
+                    <input type="radio" name="tab" id="tab-music" aria-label="Show the Music tab">
+                    <div class="bar" aria-hidden="true"><label for="tab-video">Video</label><label for="tab-music">Music</label></div>
+                    <div class="cards video-links" aria-hidden="true">
+                        <span class="card"><img src="/src/assets/welcome/youtube.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/netflix.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/twitch.png" width="256" height="256" alt=""></span>
+                        <span class="card add">+</span>
+                    </div>
+                    <div class="cards music" aria-hidden="true">
+                        <span class="card"><img src="/src/assets/welcome/spotify.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/youtube.png" width="256" height="256" alt=""></span>
+                        <span class="card add">+</span>
+                    </div>
+                </div>
+                <div aria-hidden="true">
+                    <div class="bar"><span class="active">Work</span></div>
+                    <div class="cards">
+                        <span class="card"><img src="/src/assets/welcome/gmail.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/notion.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img class="monochrome" src="/src/assets/welcome/github.png" width="256" height="256" alt=""></span>
+                        <span class="card add">+</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <section class="band flip">
+            <div>
+                <h2>Move things around</h2>
+                <p class="lead">Drag and drop everything</p>
+                <p>Move links between categories, or rearrange whole categories and tab groups.</p>
+            </div>
+            <div class="visual drag" aria-hidden="true">
+                <span class="card"><img src="/src/assets/welcome/notion.png" width="256" height="256" alt=""></span>
+                <span></span>
+                <span class="card"><img src="/src/assets/welcome/gmail.png" width="256" height="256" alt=""></span>
+                <span class="card"><img src="/src/assets/welcome/youtube.png" width="256" height="256" alt=""></span>
+            </div>
+        </section>
+        <section class="band solid">
+            <div>
+                <h2>Your colors, your icons</h2>
+                <p class="lead">Themes, accents and custom icons</p>
+                <p>Pick any accent color, go dark, light or wireframe, and give a site a new icon from Wikimedia, emoji, Lucide or your own files.</p>
+            </div>
+            <div class="visual styles" aria-hidden="true">
+                <span style="background: #000c17; color: #0aebfb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></svg></span>
+                <span style="background: #fdf6e3; color: #002b36"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" /></svg></span>
+                <span style="background: #000c17; color: #ff5fae"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" /> <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09" /> <path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z" /> <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05" /></svg></span>
+                <span style="background: #ffb000; color: #000c17"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /></svg></span>
+                <span style="background: #000c17; color: #8dff5a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter"><path d="m18 16 4-4-4-4" /> <path d="m6 8-4 4 4 4" /> <path d="m14.5 4-5 16" /></svg></span>
+                <span style="background: #ff5fae; color: #000c17"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></svg></span>
+            </div>
+        </section>
+        <section class="band flip">
+            <div>
+                <h2>On every screen</h2>
+                <p class="lead">Or keep it in one browser</p>
+                <p>Use it without an account and bookmarks stay in this browser. Sign in and the same layout shows up on your phone and computer in real time.</p>
+            </div>
+            <div class="visual devices" aria-hidden="true">
+                <div class="device">
+                    <div class="bar"><span class="active">Daily</span></div>
+                    <div class="cards">
+                        <span class="card"><img src="/src/assets/welcome/youtube.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img class="monochrome" src="/src/assets/welcome/github.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/gmail.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/slack.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/notion.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/spotify.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/drive.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/reddit.png" width="256" height="256" alt=""></span>
+                    </div>
+                </div>
+                <div class="device phone">
+                    <div class="bar"><span class="active">Daily</span></div>
+                    <div class="cards">
+                        <span class="card"><img src="/src/assets/welcome/youtube.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img class="monochrome" src="/src/assets/welcome/github.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/gmail.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/slack.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/notion.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/spotify.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/drive.png" width="256" height="256" alt=""></span>
+                        <span class="card"><img src="/src/assets/welcome/reddit.png" width="256" height="256" alt=""></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <section class="band raised">
+            <div>
+                <h2>Yours to keep</h2>
+                <p class="lead">Import, export and open source</p>
+                <p>Import an HTML bookmarks file from your browser and export a JSON backup whenever you like. The code is <a href="https://github.com/HNTBO/brutebookmarks">on GitHub</a> under the MIT license.</p>
+            </div>
+            <div class="visual files" aria-hidden="true">
+                <div class="bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 3v12" /> <path d="m8 11 4 4 4-4" /> <path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4" /></svg><span class="active">Import</span><span>bookmarks.html</span></div>
+                <div class="bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></svg><span class="active">Export</span><span>backup.json</span></div>
+                <div class="bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter"><path d="m18 16 4-4-4-4" /> <path d="m6 8-4 4 4 4" /> <path d="m14.5 4-5 16" /></svg><span class="active">Source</span><span>MIT license</span></div>
+            </div>
+        </section>
+        <div class="more">
+            <section class="extensions" aria-label="Browser extensions">
+                <div>
+                    <h2>Quick Save extension</h2>
+                    <p>Saves the current page without leaving it.</p>
+                </div>
+                <div>
+                    <h2>New Tab extension</h2>
+                    <p>Opens your dashboard whenever you open a new tab.</p>
+                </div>
+                <div>
+                    <h2>Get the extensions</h2>
+                    <p><a href="https://chromewebstore.google.com/search/brutebookmarks">Find Brute Bookmarks in the Chrome Web Store</a></p>
+                </div>
+            </section>
+            <section class="faq">
+                <h2>Frequently asked questions</h2>
+                <details>
+                    <summary>Do I need an account?</summary>
+                    <p>No. Choose Use locally to start for free in your current browser.</p>
+                </details>
+                <details>
+                    <summary>What happens if I clear my browser data?</summary>
+                    <p>Clearing site data removes local bookmarks. Export a JSON backup first so you can import them again.</p>
+                </details>
+                <details>
+                    <summary>Can I use Brute Bookmarks without an extension?</summary>
+                    <p>Yes. Open the dashboard in a regular browser tab and add links directly or import an HTML file.</p>
+                </details>
+                <details>
+                    <summary>What permissions do the extensions use?</summary>
+                    <p>Tab access lets the extensions work with the current page and open the dashboard. Storage keeps settings and cached data. They read browser bookmarks when you request an import.</p>
+                    <p>Site access connects to the app and sync service. In Chrome, cookie access keeps you signed in.</p>
+                </details>
+                <details>
+                    <summary>Does Brute Bookmarks track what I save?</summary>
+                    <p>No. Brute Bookmarks has no ads or tracking and doesn’t analyze your bookmarks. Read the <a href="/privacy">privacy policy</a> for details.</p>
+                </details>
+            </section>
+            <footer>
+                <a href="/">Brute Bookmarks</a>
+                <a href="/privacy">Privacy</a>
+                <a href="https://github.com/HNTBO/brutebookmarks">GitHub</a>
+            </footer>
+        </div>
+    </main>
+</body>
+</html>
