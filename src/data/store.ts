@@ -10,6 +10,7 @@ import type { Doc, Id } from '../../convex/_generated/dataModel';
 import { DEFAULT_LAYOUT } from './defaults';
 import { styledConfirm, styledAlert } from '../components/modals/confirm-modal';
 import { getAppMode } from './local-storage';
+import { maybeCountLocalUser } from './local-usage-counter';
 import { pushUndo, isUndoing, runInUndoGroup, discardGroupEntries, forgetCurrentReplay, clearUndoHistory } from '../features/undo';
 import { buildSnapshotDigest } from '../utils/snapshot-watermark';
 import { assignImportOrders, maxTopLevelOrder, planImport, type BackupTabGroup } from '../utils/library-backup';
@@ -696,6 +697,7 @@ export function saveData(): void {
     throw err;
   }
   rebuildLocalLayout();
+  void maybeCountLocalUser();
 }
 
 function restoreSavedLibrary(previous: { data: string | null; groups: string | null; meta: string | null }): void {
@@ -889,6 +891,7 @@ async function batched(fn: () => Promise<void>): Promise<void> {
         persistLibrary(_categories);
         rebuildLocalLayout();
         rerender();
+        void maybeCountLocalUser();
       }
     }
   }
@@ -2035,5 +2038,6 @@ export async function importBulk(data: Category[], replace: boolean, tabGroups: 
     } catch (err) {
       console.warn('[Store] Could not clear cached sync metadata after local import:', err);
     }
+    void maybeCountLocalUser();
   }
 }

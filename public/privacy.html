@@ -79,7 +79,7 @@
         <a href="/" class="back-link">&larr; Back to BruteBookmarks</a>
 
         <h1>Privacy Policy</h1>
-        <p class="updated">Last updated: February 2026</p>
+        <p class="updated">Last updated: December 2026</p>
 
         <p>BruteBookmarks is a bookmark manager built by an independent developer. This policy explains what data the extension and web app collect, how it's used, and how you can control it.</p>
 
@@ -89,7 +89,8 @@
         <ul>
             <li>Bookmark URLs, titles, and category names — stored in your browser's local storage.</li>
             <li>Display preferences (theme, accent color, card size) — stored in your browser's local storage.</li>
-            <li>Nothing is transmitted. Your data stays on your device.</li>
+            <li>A one-time flag (<code>bb_local_counted</code>) in local storage to avoid counting the same browser more than once.</li>
+            <li>Your bookmarks and preferences stay on your device. On your first local save or import, the app sends one anonymous counter increment (+1) to Convex, where only a running total is stored (no IP address, identifier, cookies, or bookmark data is recorded). When you add a bookmark, only its domain name is sent to look up its favicon.</li>
         </ul>
 
         <p><strong>When signed in (sync enabled):</strong></p>
@@ -120,7 +121,7 @@
 
         <h2>Third-Party Services</h2>
         <ul>
-            <li><strong>Convex</strong> (<a href="https://convex.dev">convex.dev</a>) — Real-time database and backend. Stores your bookmarks and preferences when signed in. Data is transmitted over encrypted HTTPS/WSS connections. <a href="https://www.convex.dev/legal/privacy">Convex privacy policy</a>.</li>
+            <li><strong>Convex</strong> (<a href="https://convex.dev">convex.dev</a>) — Real-time database and backend. Stores your bookmarks and preferences when signed in, plus an anonymous aggregate counter of local-mode users and domain-only cached favicons. Data is transmitted over encrypted HTTPS/WSS connections. <a href="https://www.convex.dev/legal/privacy">Convex privacy policy</a>.</li>
             <li><strong>Clerk</strong> (<a href="https://clerk.com">clerk.com</a>) — Authentication provider. Handles sign-in, session management, and account security. <a href="https://clerk.com/legal/privacy">Clerk privacy policy</a>.</li>
             <li><strong>Favicon services</strong> (Icon Horse, DuckDuckGo, Google) — Used to fetch website icons. Only the domain name is sent; no user identity or bookmark data is attached.</li>
             <li><strong>Wikimedia Commons</strong> — Image search for bookmark icons. Search queries are sent to the Wikimedia API. No user identification is attached.</li>
