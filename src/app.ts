@@ -1,5 +1,5 @@
 import kofiLogo from './assets/kofi_logo.webp';
-import stackedLogo from './assets/brutebookmarks-stacked-logo.svg';
+import stackedLogo from './assets/brutebookmarks-stacked-logo.svg?raw';
 import { lucidePickerMarkup } from './components/lucide-picker';
 
 export function renderApp(): void {
@@ -8,19 +8,20 @@ export function renderApp(): void {
     <!-- Welcome Gate -->
     <div id="welcome-gate" class="welcome-gate" role="dialog" aria-modal="true" aria-label="Welcome to Brute Bookmarks" aria-describedby="welcome-gate-subtitle">
       <div class="welcome-gate-content">
-        <img class="welcome-gate-logo" src="${stackedLogo}" alt="Brute Bookmarks">
-        <p id="welcome-gate-subtitle" class="welcome-gate-subtitle">Fun. Stylish. Private.</p>
+        <div class="welcome-gate-logo" role="img" aria-label="Brute Bookmarks">${stackedLogo}</div>
+        <div id="welcome-wall" class="welcome-wall" aria-hidden="true"></div>
+        <p id="welcome-gate-subtitle" class="welcome-gate-subtitle">Your bookmarks, at a glance.</p>
         <div class="welcome-gate-options">
           <button id="gate-local-btn" class="welcome-gate-btn gate-btn-local">
-            <span class="gate-btn-label">Use Locally</span>
-            <span class="gate-btn-desc">No account needed. Stored in this browser.<br>Free forever.</span>
+            <span class="gate-btn-label">Use locally</span>
+            <span class="gate-btn-desc">No account. Stored in this browser. Free forever.</span>
           </button>
           <button id="gate-sync-btn" class="welcome-gate-btn gate-btn-sync">
-            <span class="gate-btn-label">Sign Up / Sign In</span>
-            <span class="gate-btn-desc">Sync across devices.<br>Free for founding members. <span id="gate-founding-count"></span></span>
+            <span class="gate-btn-label">Sign up / Sign in <span id="gate-founding-count" class="gate-founding-count"></span></span>
+            <span class="gate-btn-desc">Sync across devices. Free for the first 1,000 members.</span>
           </button>
         </div>
-        <p class="welcome-gate-links"><a href="/features">Features</a> · <a href="/privacy">Privacy</a></p>
+        <p class="welcome-gate-links"><a href="/features">Features</a><a href="/privacy">Privacy</a></p>
       </div>
     </div>
 
