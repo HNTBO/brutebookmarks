@@ -1339,6 +1339,8 @@ body:has(.modal.active) {
 
 /* Footer */
 footer {
+    flex-wrap: wrap;
+    gap: var(--space-sm);
     margin-top: var(--space-2xl);
     padding-top: var(--space-lg);
     border-top: 1px solid var(--border);
@@ -2106,7 +2108,8 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
     inset: 0;
     background: var(--bg-primary);
     z-index: var(--z-gate);
-    align-items: center;
+    overflow-y: auto;
+    align-items: safe center;
     justify-content: center;
     padding: 48px 24px;
 }
@@ -2142,6 +2145,24 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
     flex-direction: column;
     gap: var(--welcome-card-gap);
     width: 100%;
+}
+
+.welcome-gate-links {
+    margin-top: var(--space-lg);
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+.welcome-gate-links a {
+    display: inline-block;
+    padding: var(--space-sm);
+    color: inherit;
+    text-decoration: none;
+}
+
+.welcome-gate-links a:hover,
+.welcome-gate-links a:focus-visible {
+    text-decoration: underline;
 }
 
 .welcome-gate-btn {
