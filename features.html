@@ -24,7 +24,7 @@
         /* Same colors and shapes as the app (src/styles/main.css): square, 1px lines, solid blocks. */
         :root {
             --bg-primary: #000c17;
-            --bg-band: #101c27;
+            --bg-band: color-mix(in srgb, var(--bg-primary) 90%, var(--accent) 10%);
             --bg-card: #101c27;
             --text-primary: #fafafa;
             --text-secondary: #a2a2a2;
@@ -36,7 +36,6 @@
         }
         [data-theme="light"] {
             --bg-primary: #fdf6e3;
-            --bg-band: #eee8d5;
             --bg-card: #fdf6e3;
             --text-primary: #46585e;
             --text-secondary: #515d5d;
@@ -67,14 +66,19 @@
 
         .band { display: grid; grid-template-columns: 7fr 6fr; gap: 32px 5vw; align-items: center; padding-block: 56px; }
         .band.raised { background: var(--bg-band); }
-        .band.solid { background: var(--accent); color: var(--bg-primary); }
-        .band.solid :focus-visible { outline-color: var(--bg-primary); }
-        .band.solid .open { margin-top: 24px; border-color: var(--bg-primary); background: var(--bg-primary); color: var(--accent); }
-        .band.solid .open:hover { background: var(--accent); color: var(--bg-primary); }
-        .band.video { grid-template-columns: 4fr 7fr; }
-        h1, .band h2 { font-weight: 700; font-size: clamp(56px, 8vw, 112px); line-height: .9; letter-spacing: -.03em; text-transform: uppercase; }
-        .band.video h2 { font-size: clamp(56px, 6.4vw, 92px); }
-        .band:not(.solid) h2 { color: var(--accent); }
+        /* Solid blocks. The demo always sits on a dark one, whichever theme is on. */
+        .band.solid, [data-theme="dark"] .band.sites, [data-theme="light"] .band.video { background: var(--accent); color: var(--bg-primary); --heading: var(--bg-primary); }
+        .band.solid .card, [data-theme="dark"] .band.sites .card { border-color: var(--bg-primary); background: var(--bg-primary); }
+        [data-theme="light"] .band.video :focus-visible { outline-color: var(--bg-primary); }
+        [data-theme="light"] .band.video .open { border-color: var(--bg-primary); background: var(--bg-primary); color: var(--accent); }
+        [data-theme="light"] .band.video .open:hover { background: var(--accent); color: var(--bg-primary); }
+        .band .open { margin-top: 24px; }
+        .band.video { grid-template-columns: 5fr 7fr; }
+        .band.flip { grid-template-columns: 6fr 7fr; }
+        .band.flip > :first-child { order: 1; }
+        .band.flip .visual { justify-self: start; }
+        h1, .band h2 { font-weight: 700; font-size: clamp(48px, 5.8vw, 84px); line-height: .94; text-wrap: balance; letter-spacing: -.03em; text-transform: uppercase; }
+        h1, .band h2 { color: var(--heading, var(--accent)); }
         .lead { margin-top: 18px; font-size: 23px; font-weight: 500; line-height: 1.2; }
         .lead + p { margin-top: 6px; max-width: 44ch; }
         .visual { justify-self: end; width: 100%; max-width: 500px; }
@@ -83,7 +87,6 @@
         /* App pieces: bookmark cards and category bars */
         .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
         .card { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid var(--border); background: var(--bg-card); }
-        .solid .card { border-color: var(--bg-primary); background: var(--bg-primary); }
         .card img { width: 44%; height: auto; }
         [data-theme="light"] img.monochrome { filter: invert(1) hue-rotate(180deg); }
         .card.add { border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); background: none; color: var(--text-secondary); font-size: 24px; font-weight: 300; }
@@ -148,8 +151,9 @@
             .brand { padding: 0 12px; }
             .brand svg { height: 18px; }
             .size-control { display: none; }
-            .band, .band.video { grid-template-columns: minmax(0, 1fr); padding-block: 40px; }
-            h1, .band h2, .band.video h2 { font-size: 16vw; }
+            .band, .band.video, .band.flip { grid-template-columns: minmax(0, 1fr); padding-block: 40px; }
+            .band.flip > :first-child { order: 0; }
+            h1, .band h2 { font-size: 13vw; }
             .lead { font-size: 21px; }
             .visual { justify-self: stretch; }
             .files .bar > .active { font-size: 21px; }
@@ -167,12 +171,20 @@
         </div>
     </header>
     <main>
-        <section class="band solid">
+        <section class="band video">
             <div>
-                <h1>See it. <br>Click it.</h1>
-                <p class="lead">Your favorite sites on one visual page.</p>
+                <h1>Bookmarks you can see</h1>
+                <p class="lead">The dashboard in 50 seconds</p>
                 <p>Free, open source, and no account needed.</p>
                 <a class="open" href="/">Open Brute Bookmarks</a>
+            </div>
+            <video src="/media/brutebookmarks-demo.mp4" poster="/social-card.png" width="1280" height="720" muted loop playsinline autoplay controls preload="metadata" aria-label="Silent demo of the Brute Bookmarks dashboard"></video>
+        </section>
+        <section class="band sites flip">
+            <div>
+                <h2>One click away</h2>
+                <p class="lead">Your favorite sites on one visual page</p>
+                <p>Show names under the icons while you learn the layout, then hide them for a compact grid.</p>
             </div>
             <div class="visual cards" aria-hidden="true">
                 <span class="card"><img src="/src/assets/welcome/youtube.png" width="256" height="256" alt=""></span>
@@ -189,17 +201,9 @@
                 <span class="card"><img src="/src/assets/welcome/linkedin.png" width="256" height="256" alt=""></span>
             </div>
         </section>
-        <section class="band video">
-            <div>
-                <h2>Watch it.</h2>
-                <p class="lead">The dashboard in 50 seconds</p>
-                <p>A quick demo, with no sound.</p>
-            </div>
-            <video src="/media/brutebookmarks-demo.mp4" poster="/social-card.png" width="1280" height="720" muted loop playsinline autoplay controls preload="metadata" aria-label="Silent demo of the Brute Bookmarks dashboard"></video>
-        </section>
         <section class="band raised">
             <div>
-                <h2>Sort it.</h2>
+                <h2>A place for everything</h2>
                 <p class="lead">Categories and tab groups</p>
                 <p>Give work, news and hobbies their own category. Drop one onto another to turn them into tabs that share the same space.</p>
             </div>
@@ -231,9 +235,9 @@
                 </div>
             </div>
         </section>
-        <section class="band">
+        <section class="band flip">
             <div>
-                <h2>Drag it.</h2>
+                <h2>Move things around</h2>
                 <p class="lead">Drag and drop everything</p>
                 <p>Move links between categories, or rearrange whole categories and tab groups.</p>
             </div>
@@ -246,8 +250,8 @@
         </section>
         <section class="band solid">
             <div>
-                <h2>Style it.</h2>
-                <p class="lead">Colors, themes and icons</p>
+                <h2>Your colors, your icons</h2>
+                <p class="lead">Themes, accents and custom icons</p>
                 <p>Pick any accent color, go dark, light or wireframe, and give a site a new icon from Wikimedia, emoji, Lucide or your own files.</p>
             </div>
             <div class="visual styles" aria-hidden="true">
@@ -259,9 +263,9 @@
                 <span style="background: #ff5fae; color: #000c17"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /> <circle cx="12" cy="13" r="3" /></svg></span>
             </div>
         </section>
-        <section class="band">
+        <section class="band flip">
             <div>
-                <h2>Sync it.</h2>
+                <h2>On every screen</h2>
                 <p class="lead">Or keep it in one browser</p>
                 <p>Use it without an account and bookmarks stay in this browser. Sign in and the same layout shows up on your phone and computer in real time.</p>
             </div>
@@ -296,7 +300,7 @@
         </section>
         <section class="band raised">
             <div>
-                <h2>Own it.</h2>
+                <h2>Yours to keep</h2>
                 <p class="lead">Import, export and open source</p>
                 <p>Import an HTML bookmarks file from your browser and export a JSON backup whenever you like. The code is <a href="https://github.com/HNTBO/brutebookmarks">on GitHub</a> under the MIT license.</p>
             </div>
