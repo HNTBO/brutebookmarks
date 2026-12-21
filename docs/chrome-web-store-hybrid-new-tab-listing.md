@@ -43,9 +43,9 @@ Privacy:
 
 The extension stores cached fallback data locally in your browser. When sync is enabled, bookmarks and preferences are stored through BruteBookmarks so they can appear across your devices.
 
-Learn more: https://brutebookmarks.com
+Learn more: https://www.brutebookmarks.com
 
-Privacy policy: https://brutebookmarks.com/privacy
+Privacy policy: https://www.brutebookmarks.com/privacy
 
 ## Shorter Alternative
 

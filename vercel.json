@@ -24,6 +24,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/features", "destination": "/features.html" },
     { "source": "/privacy", "destination": "/privacy.html" }
   ],
   "git": {

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Features — BruteBookmarks Visual Bookmark Manager</title>
+    <meta name="description" content="See how to organize bookmarks into a visual speed dial, customize your new tab, and keep links local or sync them across devices.">
+    <link rel="canonical" href="https://www.brutebookmarks.com/features">
+    <meta property="og:title" content="Features — BruteBookmarks Visual Bookmark Manager">
+    <meta property="og:description" content="Watch the demo and explore visual bookmarks, new-tab shortcuts and optional real-time sync.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://www.brutebookmarks.com/features">
+    <meta property="og:image" content="https://www.brutebookmarks.com/social-card.png">
+    <meta property="og:image:alt" content="BruteBookmarks logo beside a grid of website icons with a cyan bookmark selected.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="https://www.brutebookmarks.com/social-card.png">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; }
+        body {
+            --accent: #0AEBFB;
+            background: #0e0e0e;
+            color: #ccc;
+            font: 1.05rem/1.55 'Outfit', sans-serif;
+            max-width: 76rem;
+            padding: 0 clamp(1.25rem, 5vw, 4rem);
+            margin: auto;
+        }
+        a { color: var(--accent); text-underline-offset: .2em; }
+        a:hover { color: white; }
+        header, footer { display: flex; align-items: center; gap: 1.5rem; padding: 1.5rem 0; }
+        header a { display: flex; align-items: center; gap: .6rem; color: white; font-weight: 700; text-decoration: none; }
+        header, section, footer { border-top: 1px solid #393939; }
+        header { border-top: .35rem solid var(--accent); }
+        h1, h2, h3 { color: white; line-height: 1.15; }
+        h1 { font-size: clamp(2.8rem, 5vw, 4.25rem); letter-spacing: -.045em; line-height: 1; }
+        h1 span { color: var(--accent); }
+        h2 { font-size: 1.45rem; }
+        h3 { font-size: 1.12rem; margin-top: 1.6rem; }
+        p { margin-top: .6rem; }
+        .hero, .grid { display: grid; gap: 2rem 3rem; padding: 3rem 0; }
+        .hero { grid-template-columns: 2fr 3fr; align-items: center; }
+        .hero p { margin: 1.4rem 0; font-size: 1.2rem; }
+        .open { display: inline-block; padding: .8rem 1.2rem; background: var(--accent); color: #0e0e0e; font-weight: 700; text-decoration: none; }
+        .open:hover { background: white; color: #0e0e0e; }
+        video { width: 100%; height: auto; box-shadow: 6px 6px var(--accent); }
+        .grid { grid-template-columns: repeat(2, 1fr); }
+        .grid h2 { border-left: 4px solid var(--accent); padding-left: .65rem; }
+        .faq { padding: 2.5rem 0; }
+        .faq p { max-width: 65ch; }
+        @media (max-width: 50rem) {
+            .hero, .grid { grid-template-columns: 1fr; padding: 2rem 0; }
+            footer { flex-wrap: wrap; gap: 1rem; }
+        }
+    </style>
+</head>
+<body>
+    <header><a href="/"><img src="/favicon.svg" width="30" height="30" alt="">BruteBookmarks</a></header>
+    <main>
+        <div class="hero">
+            <div>
+                <h1>Your bookmarks, <span>at a glance.</span></h1>
+                <p>Turn your favorite sites into a visual speed dial. Keep it in this browser or sync it across devices.</p>
+                <a class="open" href="/">Open BruteBookmarks</a>
+            </div>
+            <video src="/media/brutebookmarks-demo.mp4" poster="/social-card.png" width="1280" height="720" muted loop playsinline autoplay controls preload="metadata" aria-label="Silent demo of the BruteBookmarks dashboard"></video>
+        </div>
+        <section class="grid" aria-label="Dashboard features">
+            <div>
+                <h2>Visual speed dial</h2>
+                <p>Open a site by clicking its card. Show names under the icons while you learn the layout, then hide them for a compact grid.</p>
+            </div>
+            <div>
+                <h2>Categories and tab groups</h2>
+                <p>Give work, news and hobbies their own categories. Drag one category onto another to switch between them as tabs in the same space.</p>
+            </div>
+            <div>
+                <h2>Drag and drop</h2>
+                <p>Move a link between categories or bring your morning reads to the top. Drag whole categories and tab groups to rearrange the dashboard.</p>
+            </div>
+            <div>
+                <h2>Smart icons</h2>
+                <p>Start with the site’s favicon. To tell similar links apart, choose a Wikimedia image, emoji or Lucide icon, or upload your own image.</p>
+            </div>
+            <div>
+                <h2>Colors and themes</h2>
+                <p>Switch between dark and light themes, pick an accent color or turn on wireframe mode for an outlined look.</p>
+            </div>
+            <div>
+                <h2>Local storage and real-time sync</h2>
+                <p>Use the dashboard without an account. If you want the same layout on your phone and computer, sign in on both to sync changes in real time.</p>
+            </div>
+            <div>
+                <h2>Import and export</h2>
+                <p>Import an HTML bookmarks file from your browser. Export a JSON backup to restore your categories and tab groups later.</p>
+            </div>
+            <div>
+                <h2>Open source</h2>
+                <p>BruteBookmarks is MIT licensed. <a href="https://github.com/HNTBO/brutebookmarks">Browse the source on GitHub</a> to see how your bookmarks are stored or adapt the app yourself.</p>
+            </div>
+        </section>
+        <section class="grid">
+            <div>
+                <h2>Browser extensions</h2>
+                <p><strong>BruteBookmarks Quick Save</strong> saves the current page without leaving it.</p>
+                <p><strong>BruteBookmarks New Tab</strong> opens your dashboard whenever you open a new tab.</p>
+                <p><a href="https://chromewebstore.google.com/search/brutebookmarks">Find BruteBookmarks in the Chrome Web Store</a></p>
+            </div>
+            <div>
+                <h2>What permissions do they use?</h2>
+                <p>Tab access lets the extensions work with the current page and open the dashboard. Storage keeps settings and cached data. They read browser bookmarks when you request an import.</p>
+                <p>Site access connects to the app and sync service. In Chrome, cookie access keeps you signed in.</p>
+            </div>
+        </section>
+        <section class="faq">
+            <h2>Frequently asked questions</h2>
+            <h3>Do I need an account?</h3>
+            <p>No. Choose Use Locally to start for free in your current browser.</p>
+            <h3>What happens if I clear my browser data?</h3>
+            <p>Clearing site data removes local bookmarks. Export a JSON backup first so you can import them again.</p>
+            <h3>Can I use BruteBookmarks without an extension?</h3>
+            <p>Yes. Open the dashboard in a regular browser tab and add links directly or import an HTML file.</p>
+            <h3>Does BruteBookmarks track what I save?</h3>
+            <p>No. BruteBookmarks has no ads or tracking and doesn’t analyze your bookmarks. Read the <a href="/privacy">privacy policy</a> for details.</p>
+        </section>
+    </main>
+    <footer>
+        <a href="/">BruteBookmarks</a>
+        <a href="/privacy">Privacy</a>
+        <a href="https://github.com/HNTBO/brutebookmarks">GitHub</a>
+    </footer>
+</body>
+</html>

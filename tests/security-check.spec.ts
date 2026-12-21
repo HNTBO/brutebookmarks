@@ -106,7 +106,7 @@ test.describe('Security checks', () => {
     await setupLocalMode(page);
 
     const inlineScripts = await page.evaluate(() => {
-      const scripts = document.querySelectorAll('script:not([src])');
+      const scripts = document.querySelectorAll('script:not([src]):not([type="application/ld+json"])');
       return Array.from(scripts).map((s) => s.textContent?.substring(0, 50) ?? '');
     });
 
