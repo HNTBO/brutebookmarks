@@ -64,7 +64,7 @@
         .open { display: inline-block; padding: 8px 14px; border: 1px solid var(--accent); background: var(--accent); color: var(--bg-primary); font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; }
         .open:hover { background: var(--bg-primary); color: var(--accent); }
 
-        .band { display: grid; grid-template-columns: 7fr 6fr; gap: 32px 5vw; align-items: center; padding-block: 56px; }
+        .band { display: grid; grid-template-columns: 7fr 6fr; gap: 32px 5vw; align-items: center; min-height: 560px; padding-block: 80px; }
         .band.raised { background: var(--bg-band); }
         /* Solid blocks. The demo always sits on a dark one, whichever theme is on. */
         .band.solid, [data-theme="dark"] .band.sites, [data-theme="light"] .band.video { background: var(--accent); color: var(--bg-primary); --heading: var(--bg-primary); }
@@ -112,7 +112,7 @@
         .drag > :nth-child(3) { left: 68%; }
         .drag > :nth-child(4) { left: 44%; top: 38%; border-color: var(--accent); box-shadow: 6px 6px 0 var(--accent); transform: rotate(-7deg); }
 
-        .styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        .styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 390px; }
         .styles span { display: grid; place-items: center; aspect-ratio: 1; }
         .styles svg { width: 40%; height: auto; }
 
@@ -151,7 +151,7 @@
             .brand { padding: 0 12px; }
             .brand svg { height: 18px; }
             .size-control { display: none; }
-            .band, .band.video, .band.flip { grid-template-columns: minmax(0, 1fr); padding-block: 40px; }
+            .band, .band.video, .band.flip { grid-template-columns: minmax(0, 1fr); min-height: 0; padding-block: 60px; }
             .band.flip > :first-child { order: 0; }
             h1, .band h2 { font-size: 13vw; }
             .lead { font-size: 21px; }
