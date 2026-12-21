@@ -108,6 +108,10 @@ VITE_CONVEX_URL=https://...convex.cloud
 
 For Vercel deployment, also set `CONVEX_DEPLOY_KEY` (Production environment only); `vercel.json` runs `npx convex deploy --yes` on production builds and `vite build` on all builds.
 
+## Product film
+
+[Brutebookmark Global Promo 01](motion/new-tab/README.md#approved-cut) is the approved film for both Chrome Web Store listings.
+
 ## License
 
 [MIT](LICENSE)

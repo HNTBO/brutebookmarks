@@ -2,6 +2,20 @@
 
 “Your home screen for the web.” One 50-second film for the Quick Save and New Tab Chrome Web Store listings. Both the 1920 × 1080 review cut and the 3840 × 2160 master run at 60 fps in Rec. 709. All copy is on screen so the story also plays muted.
 
+## Approved cut
+
+**Brutebookmark Global Promo 01** was approved on 21 December 2026 for Quick Save and New Tab. Use **V9, Lawn version 7** in the private BruteBookmarks folder for the 4K master. Lawn version 6 is the 1080p review copy. Both use “Everything Greener” by Daniel Fridell and Sven Lindvall, with “Fast, Clothy” on both drag gestures.
+
+Team members can retrieve the private dashboard link with the Lawn CLI.
+
+```sh
+lawn search "Brutebookmark Global Promo 01" --team hntbo
+```
+
+The approved master is `Brutebookmark Global Promo 01 - 4K.mp4` (3840 × 2160, 60 fps, 50 seconds). Its SHA-256 is `33a74e96d462ebfae565e1c74a90e9b9bdd197f8874172bd305136e06179447b`.
+
+The licensed audio and private link stay outside Git. The rebuild instructions below generate the earlier V8 soundtrack. To recover the approved master, use the original file from Lawn version 7.
+
 ## Editorial timeline
 
 | Seconds | What happens |
