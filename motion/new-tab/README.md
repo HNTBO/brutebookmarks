@@ -38,6 +38,12 @@ The review cut and thumbnail are `out/BruteBookmarks.mp4` and `out/BruteBookmark
 - `src/Controls.tsx` magnifies the live size control with both button columns, shows wireframe mode and switches bookmark labels. `custom-capture.mjs` exercises those controls. It checks the six layouts in `src/size-path.ts` against the real Chrome grid. `src/ResizePlate.tsx` draws the captured artwork at interpolated positions between those layouts every frame, smoothing the jumps when the app changes its column count.
 - `src/Extensions.tsx` draws a simplified Chrome window. `src/OrbitType.tsx` supplies the fictional page and a shared camera move for the browser capture and 3D sticker. `popup-capture.mjs` runs the real Quick Save picker and click handlers with sample categories and a simulated local save response. It checks the save message and captures the UI at 6× resolution. The matching dashboard is seeded separately with the saved bookmark.
 - `src/Finish.tsx` morphs the cyan strip into the brand symbol before the sticker burst and end card.
-- `score.mjs` synthesizes the music and interaction sounds at 120 BPM. Run `node score.mjs` to rebuild only the 48 kHz stereo mix.
+- `score.mjs` arranges the 90 BPM cue “Grain” and builds the interaction sounds. The main groove spans three bars every eight seconds. Only the five color swatches have a pitched UI sound. The resize drag is silent between press and release.
+
+## Audio
+
+Run `node score.mjs` for the stereo mix in `public/score.wav`. Add `--stems` to also write `out/music.wav` and `out/foley.wav`. All three are 50 seconds of 24-bit PCM at 48 kHz starting on frame zero. The stems share the master gain, so play them together at unity without normalization to reproduce the mix.
+
+On the first build, `recordings.mjs` downloads individual upright piano, contrabass and percussion takes from a pinned [VSCO 2 Community Edition revision](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e) by Versilian Studios and contributors ([CC0 1.0](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE)). It caches them under `out/vsco-*/` for offline rebuilds. The arrangement, supplemental bass and drum synthesis, mouse clicks, color gestures, air and paper sounds are generated in this project.
 
 Generated inputs and exports stay out of Git. The capture uses no personal bookmarks, sign-in or live site requests.
