@@ -277,7 +277,7 @@ export function Finish() {
     <AbsoluteFill style={{ background: ink, overflow: 'hidden' }}>
       {t < 2.22 && <Light impact={null} offset={9} />}
       <AbsoluteFill style={{ opacity: p(t, 1.44, 2.22, smooth) }}>
-        <Light impact={2.43} offset={-2} />
+        <Light impact={null} offset={-2} />
       </AbsoluteFill>
       {t < 1.91 && <Privacy t={t} />}
       <Sequence from={112} durationInFrames={83}>

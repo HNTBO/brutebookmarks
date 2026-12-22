@@ -269,7 +269,7 @@ export function Extensions() {
   const click = t < 3 ? 2 : t < 6 ? 4 : t < 9 ? 7.5 : 10.6;
   return (
     <AbsoluteFill>
-      <Light impact={7.48} offset={2.2} />
+      <Light impact={null} offset={2.2} />
       <ExtensionTitle t={t} />
       <div
         style={{
