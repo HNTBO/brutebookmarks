@@ -9,7 +9,7 @@
   --text-secondary: #888;
   --text-muted: #555;
 
-  --accent: #0AEBFB;
+  --accent: #eee3c4;
   --accent-dim: color-mix(in srgb, var(--accent), black 20%);
   --accent-glow: color-mix(in srgb, var(--accent), transparent 85%);
 

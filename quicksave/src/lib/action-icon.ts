@@ -13,7 +13,7 @@ export interface ActionIconTheme {
 const ICON_SIZES = [16, 32, 48, 128] as const;
 const DARK_BACKGROUND = '#000c17';
 const LIGHT_BACKGROUND = '#fdf6e3';
-const DEFAULT_DARK_ACCENT = '#0AEBFB';
+const DEFAULT_DARK_ACCENT = '#eee3c4';
 const DEFAULT_LIGHT_ACCENT = '#002b36';
 
 let lastIconKey = '';
