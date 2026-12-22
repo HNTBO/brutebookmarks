@@ -129,7 +129,7 @@ export function Wireframe() {
   const cursorY = 270 - 65 * p(t, 0.01, 0.46) + 172 * (p(t, 0.6, 1.22) - p(t, 1.73, 2.21));
   return (
     <AbsoluteFill>
-      <Light impact={0.5} offset={11} />
+      <Light impact={null} offset={11} />
       <div
         style={{
           position: 'absolute',
@@ -215,7 +215,7 @@ export function Names() {
   const drift = p(t, 0.59, 0.902, smooth) - p(t, 0.934, 1.235, smooth) + 0.62 * p(t, 1.36, 1.777, smooth);
   return (
     <AbsoluteFill>
-      <Light impact={1.25} offset={14} />
+      <Light impact={null} offset={14} />
       <div
         style={{
           position: 'absolute',

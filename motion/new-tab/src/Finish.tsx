@@ -275,7 +275,7 @@ export function Finish() {
   const t = useTime();
   return (
     <AbsoluteFill style={{ background: ink, overflow: 'hidden' }}>
-      {t < 2.22 && <Light impact={0.79} offset={9} />}
+      {t < 2.22 && <Light impact={null} offset={9} />}
       <AbsoluteFill style={{ opacity: p(t, 1.44, 2.22, smooth) }}>
         <Light impact={2.43} offset={-2} />
       </AbsoluteFill>
