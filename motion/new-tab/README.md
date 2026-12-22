@@ -4,7 +4,7 @@
 
 ## Approved cut
 
-**Brutebookmark Global Promo 01** was approved on 21 December 2026 for Quick Save and New Tab. Use **V9, Lawn version 7** in the private BruteBookmarks folder for the 4K master. Lawn version 6 is the 1080p review copy. Both use “Everything Greener” by Daniel Fridell and Sven Lindvall, with “Fast, Clothy” on both drag gestures.
+**Brutebookmark Global Promo 01** was approved on 22 December 2026 for Quick Save and New Tab. Use **V17, Lawn version 15** in the private BruteBookmarks folder for the 4K master. It uses “Everything Greener” by Daniel Fridell and Sven Lindvall, with “Fast, Clothy” on both drag gestures.
 
 Team members can retrieve the private dashboard link with the Lawn CLI.
 
@@ -12,9 +12,9 @@ Team members can retrieve the private dashboard link with the Lawn CLI.
 lawn search "Brutebookmark Global Promo 01" --team hntbo
 ```
 
-The approved master is `Brutebookmark Global Promo 01 - 4K.mp4` (3840 × 2160, 60 fps, 50 seconds). Its SHA-256 is `33a74e96d462ebfae565e1c74a90e9b9bdd197f8874172bd305136e06179447b`.
+The approved master is `Brutebookmark Global Promo 01 - 4K.mp4` (3840 × 2160, 60 fps, 50 seconds). Its SHA-256 is `00b1e53dc17f1f2bff4e04675f80b36f4885ea2d1d29f2a77125e3d27c13d76b`.
 
-The licensed audio and private link stay outside Git. The rebuild instructions below generate the earlier V8 soundtrack. To recover the approved master, use the original file from Lawn version 7.
+The licensed audio and private link stay outside Git. The rebuild instructions below generate the earlier V8 soundtrack. To recover the approved master, use the original file from Lawn version 15. V9 (Lawn version 7) remains archived as the previous master.
 
 ## Cream revision
 
@@ -35,12 +35,6 @@ V11 (Lawn version 9) skips the redundant first click on cream. The cursor goes s
 V10 is available for review as Lawn version 8. The 4K file is `BruteBookmarks-v10-4K.mp4` (SHA-256 `17271630771b7ad5012339386e0178bfc6e6e8025f044ecf42e7ecd1e4b1d4a5`).
 
 V10 uses Cream (`#eee3c4`) on ink for dark mode. The shared `palette.json` value drives the Remotion graphics, Three.js sticker trace and phone wallpaper, Chrome captures, Quick Save popup and extension marks. The other customization swatches keep their own palettes.
-
-For the V10 soundtrack, keep the approved V9 master in `out/` and run the following after `npm run master`. This copies the rendered picture and the original licensed audio without re-encoding either stream.
-
-```sh
-ffmpeg -i out/BruteBookmarks-4K.mp4 -i "out/Brutebookmark Global Promo 01 - 4K.mp4" -map 0:v:0 -map 1:a:0 -c copy -movflags +faststart out/BruteBookmarks-v10-4K.mp4
-```
 
 ## Editorial timeline
 
