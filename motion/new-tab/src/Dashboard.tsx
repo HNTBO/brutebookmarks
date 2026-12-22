@@ -1,5 +1,4 @@
 import { tabView } from './detail-crops';
-import { useLayoutEffect, useRef } from 'react';
 import { AbsoluteFill, Interactive } from 'remotion';
 import { Cursor, Light, Hook, dockAt, Screen, Title } from './Design';
 import { pointer } from './drag-path';
@@ -30,60 +29,20 @@ function framing(t: number) {
   };
 }
 
-// Fade the header before it passes behind the captions during the push-in.
-function HeaderShade({ t }: { t: number }) {
-  if (t < 7.09 || t > 8.88) return null;
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        inset: '0 0 auto',
-        height: 149,
-        background: ink,
-        opacity: p(t, 7.09, 7.56),
-      }}
-    />
-  );
-}
-
-// Fixed monochrome grain keeps the gradient textured through shutter sampling.
-function OpeningBackground() {
-  const grain = useRef<HTMLCanvasElement>(null);
-  useLayoutEffect(() => {
-    const ctx = grain.current!.getContext('2d')!;
-    const { width, height } = ctx.canvas;
-    const pixels = ctx.createImageData(width, height);
-    let seed = 937;
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = seed >>> 24;
-      pixels.data[i + 3] = 255;
-    }
-    ctx.putImageData(pixels, 0, 0);
-  }, []);
-  return (
-    <AbsoluteFill style={{ background: ink, isolation: 'isolate' }}>
-      <AbsoluteFill style={{ opacity: 0.66 }}>
-        <Light impact={null} />
-      </AbsoluteFill>
-      <canvas
-        ref={grain}
-        width={1920}
-        height={1080}
-        style={{ position: 'absolute', mixBlendMode: 'overlay', opacity: 0.14 }}
-      />
-    </AbsoluteFill>
-  );
-}
+// Split at the empty gutter between the toolbar and the Daily row.
+const pushStart = 7.36;
+const pushEnd = 8.12;
+const rowsOnly = 'inset(156px 0 0)';
+const toolbar = framing(pushStart);
 
 export function Opening() {
   const t = useTime();
   const open = p(t, 4.095, 4.45, ease);
   const { zoom, left, top } = framing(t);
-  const border = 1 - p(t, 7.25, 7.8);
+  const border = 1 - p(t, 6.7, pushStart, ease);
   return (
     <AbsoluteFill>
-      <OpeningBackground />
+      <Light impact={null} intensity={0.66} />
       <AbsoluteFill style={{ background: ink, opacity: 1 - border }} />
 
       <div
@@ -95,7 +54,8 @@ export function Opening() {
           height: 900,
           transformOrigin: '0 0',
           transform: cameraTransform(left, top + (1 - dockAt(t)) * 377, zoom),
-          boxShadow: '0px 28px 80px #00091066',
+          boxShadow: `0px 28px 80px rgba(0, 9, 16, ${0.4 * border})`,
+          clipPath: t >= pushStart ? rowsOnly : undefined,
           opacity: open,
           overflow: 'hidden',
         }}
@@ -113,7 +73,6 @@ export function Opening() {
             }}
           />
         )}
-        <HeaderShade t={t} />
       </div>
       {t < 6.45 && (
         <AbsoluteFill
@@ -136,19 +95,33 @@ export function Opening() {
 export function DashboardTitles() {
   const t = useTime();
   const enter = p(t, 4.36, 4.98, swift);
-  const position = p(t, 7.36, 8.12) + p(t, 11.23, 12.01);
+  const position = p(t, pushStart, pushEnd) + p(t, 11.23, 12.01);
   return (
     <div
       style={{
         position: 'absolute',
         top: 0,
         width: '100%',
-        height: 159,
+        height: t < pushEnd ? 300 : 159,
         overflow: 'hidden',
       }}
     >
-      <AbsoluteFill style={{ background: ink, opacity: p(t, 7.17, 7.48) }} />
+      {t >= pushEnd && <AbsoluteFill style={{ background: ink }} />}
       <AbsoluteFill style={{ translate: position * 100 + '% ' + -145 * (1 - enter) + 'px' }}>
+        {t >= pushStart && t < pushEnd && (
+          <div
+            style={{
+              position: 'absolute',
+              width: 1440,
+              height: 141,
+              overflow: 'hidden',
+              transformOrigin: '0 0',
+              transform: cameraTransform(toolbar.left, toolbar.top, toolbar.zoom),
+            }}
+          >
+            <Screen name="base" />
+          </div>
+        )}
         <Title>
           <Interactive.Span name="Dashboard benefit">Your home screen </Interactive.Span>
           <Interactive.Span name="Bookmarks" style={{ color: cream }}>
@@ -222,14 +195,13 @@ export function Organize() {
           width: 1440,
           height: 900,
           overflow: 'hidden',
-          clipPath: t >= 11.15 ? 'inset(392px 0 0)' : undefined,
+          clipPath: t >= 11.15 ? 'inset(392px 0 0)' : rowsOnly,
         }}
       >
         <Screen
           name={name === 'base' ? 'base' : 'drag/' + name}
           bounds={['group', 'tab', 'play'].includes(name) ? tabView : undefined}
         />
-        <HeaderShade t={t} />
       </div>
       {t >= 11.15 && t < 11.82 && <DailyExit t={t} />}
       <AbsoluteFill

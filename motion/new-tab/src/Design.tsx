@@ -1,16 +1,44 @@
+import { useLayoutEffect, useRef } from 'react';
 import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
 import { cream, ink, paper, progress as p, mix, smooth, swift, useTime } from './motion';
+
+// Fixed monochrome grain keeps the gradient textured through shutter sampling.
+function Grain() {
+  const grain = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const ctx = grain.current!.getContext('2d')!;
+    const { width, height } = ctx.canvas;
+    const pixels = ctx.createImageData(width, height);
+    let seed = 937;
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = seed >>> 24;
+      pixels.data[i + 3] = 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }, []);
+  return (
+    <canvas
+      ref={grain}
+      width={1920}
+      height={1080}
+      style={{ position: 'absolute', mixBlendMode: 'overlay', opacity: 0.12 }}
+    />
+  );
+}
 
 // Broad pools of light turn with the stickers, then wash out as the wordmark docks.
 export function Light({
   accent = cream,
   light = false,
   impact = 3,
+  intensity = 1,
   offset = 0,
 }: {
   accent?: string;
   light?: boolean;
   impact?: number | null;
+  intensity?: number;
   offset?: number;
 }) {
   const t = useTime();
@@ -20,48 +48,51 @@ export function Light({
   const a = 20 + 18 * Math.sin(phase * 0.84) + hit * 23;
   const b = 62 + 22 * Math.cos(phase * 1.1);
   return (
-    <AbsoluteFill style={{ background: light ? '#fdf6e3' : ink, overflow: 'hidden' }}>
-      <AbsoluteFill
-        style={{
-          inset: '-45%',
-          width: '190%',
-          height: '190%',
-          rotate: a - 50 + 'deg',
-          background:
-            'radial-gradient(ellipse 42% 16% at ' +
-            (47 + hit * 6) +
-            '% ' +
-            (26 + hit * 8) +
-            '%, ' +
-            accent +
-            '70, transparent 96%),radial-gradient(ellipse 54% 17% at ' +
-            b +
-            '% ' +
-            (72 - hit * 9) +
-            '%, ' +
-            accent +
-            '56, transparent 99%)',
-          opacity: light ? 0.45 : 0.74 + hit * 0.25,
-        }}
-      />
-      <AbsoluteFill
-        style={{
-          background:
-            'radial-gradient(ellipse 66% 52% at ' +
-            (37 + 26 * Math.cos(phase * 0.8)) +
-            '% 44%, ' +
-            accent +
-            '23, transparent 94%)',
-          opacity: light ? 0.3 : 0.85,
-        }}
-      />
-      <AbsoluteFill
-        style={{
-          background: 'radial-gradient(ellipse closest-side,' + accent + '96,transparent)',
-          opacity: hit,
-          scale: String(0.3 + hit * 1.15),
-        }}
-      />
+    <AbsoluteFill style={{ background: light ? '#fdf6e3' : ink, overflow: 'hidden', isolation: 'isolate' }}>
+      <AbsoluteFill style={{ opacity: intensity }}>
+        <AbsoluteFill
+          style={{
+            inset: '-45%',
+            width: '190%',
+            height: '190%',
+            rotate: a - 50 + 'deg',
+            background:
+              'radial-gradient(ellipse 42% 16% at ' +
+              (47 + hit * 6) +
+              '% ' +
+              (26 + hit * 8) +
+              '%, ' +
+              accent +
+              '70, transparent 96%),radial-gradient(ellipse 54% 17% at ' +
+              b +
+              '% ' +
+              (72 - hit * 9) +
+              '%, ' +
+              accent +
+              '56, transparent 99%)',
+            opacity: light ? 0.45 : 0.74 + hit * 0.25,
+          }}
+        />
+        <AbsoluteFill
+          style={{
+            background:
+              'radial-gradient(ellipse 66% 52% at ' +
+              (37 + 26 * Math.cos(phase * 0.8)) +
+              '% 44%, ' +
+              accent +
+              '23, transparent 94%)',
+            opacity: light ? 0.3 : 0.85,
+          }}
+        />
+        <AbsoluteFill
+          style={{
+            background: 'radial-gradient(ellipse closest-side,' + accent + '96,transparent)',
+            opacity: hit,
+            scale: String(0.3 + hit * 1.15),
+          }}
+        />
+      </AbsoluteFill>
+      <Grain />
     </AbsoluteFill>
   );
 }
@@ -304,7 +335,7 @@ export function Cursor({
       >
         <path
           d="M0 0L9 72 26 54 42 82 56 74 40 47 66 44Z"
-          fill={pressed ? cream : paper}
+          fill={paper}
           stroke={ink}
           strokeWidth={5}
           strokeLinejoin="round"
