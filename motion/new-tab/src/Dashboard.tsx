@@ -1,4 +1,5 @@
 import { tabView } from './detail-crops';
+import { useLayoutEffect, useRef } from 'react';
 import { AbsoluteFill, Interactive } from 'remotion';
 import { Cursor, Light, Hook, dockAt, Screen, Title } from './Design';
 import { pointer } from './drag-path';
@@ -45,6 +46,36 @@ function HeaderShade({ t }: { t: number }) {
   );
 }
 
+// Fixed monochrome grain keeps the gradient textured through shutter sampling.
+function OpeningBackground() {
+  const grain = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const ctx = grain.current!.getContext('2d')!;
+    const { width, height } = ctx.canvas;
+    const pixels = ctx.createImageData(width, height);
+    let seed = 937;
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = seed >>> 24;
+      pixels.data[i + 3] = 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }, []);
+  return (
+    <AbsoluteFill style={{ background: ink, isolation: 'isolate' }}>
+      <AbsoluteFill style={{ opacity: 0.66 }}>
+        <Light impact={null} />
+      </AbsoluteFill>
+      <canvas
+        ref={grain}
+        width={1920}
+        height={1080}
+        style={{ position: 'absolute', mixBlendMode: 'overlay', opacity: 0.14 }}
+      />
+    </AbsoluteFill>
+  );
+}
+
 export function Opening() {
   const t = useTime();
   const open = p(t, 4.095, 4.45, ease);
@@ -52,7 +83,7 @@ export function Opening() {
   const border = 1 - p(t, 7.25, 7.8);
   return (
     <AbsoluteFill>
-      <Light />
+      <OpeningBackground />
       <AbsoluteFill style={{ background: ink, opacity: 1 - border }} />
 
       <div

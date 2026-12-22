@@ -18,6 +18,8 @@ The licensed audio and private link stay outside Git. The rebuild instructions b
 
 ## Cream revision
 
+V14 (Lawn version 12, `BruteBookmarks-v14-4K.mp4`) softens the opening background and removes its three-second pulse. Fine stationary grain sits behind the opening artwork to reduce banding. The V13 audio is unchanged.
+
 V13 (Lawn version 11, `BruteBookmarks-v13-4K.mp4`) corrects the duplicate cursor entry in the V11 and V12 exports. The cursor moves directly to blue once. For partial renders, start at frame 750 or earlier to include the full cursor entrance. Starting at the keyframe at 1000 leaves the earlier movement in the film.
 
 V12 (Lawn version 10) uses Cornflower (`#93afe2`) for the Orbit Type page and favicon. The icon carries through the sticker morph into the saved bookmark. The 4K review file `BruteBookmarks-v12-4K.mp4` keeps the V11 timing and audio.

@@ -10,12 +10,13 @@ export function Light({
 }: {
   accent?: string;
   light?: boolean;
-  impact?: number;
+  impact?: number | null;
   offset?: number;
 }) {
   const t = useTime();
   const phase = t + offset;
-  const hit = p(t, impact - 0.14, impact + 0.12, swift) - p(t, impact + 0.12, impact + 1.24, swift);
+  const hit = impact === null ? 0 :
+    p(t, impact - 0.14, impact + 0.12, swift) - p(t, impact + 0.12, impact + 1.24, swift);
   const a = 20 + 18 * Math.sin(phase * 0.84) + hit * 23;
   const b = 62 + 22 * Math.cos(phase * 1.1);
   return (
