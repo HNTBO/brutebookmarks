@@ -16,8 +16,11 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
 });
 
-function edit(page: Page) {
-  return page.getByRole('button', { name: 'Edit bookmark' }).click({ force: true });
+async function edit(page: Page) {
+  // Cards shift while the page starts. Focus reveals the button, so a normal
+  // click can check its target instead of landing on the add card beside it.
+  await page.getByRole('link', { name: 'Fixture', exact: true }).focus();
+  await page.getByRole('button', { name: 'Edit bookmark' }).click();
 }
 
 async function deferSyncAction(page: Page) {
