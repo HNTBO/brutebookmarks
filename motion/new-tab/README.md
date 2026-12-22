@@ -18,6 +18,8 @@ The licensed audio and private link stay outside Git. The rebuild instructions b
 
 ## Cream revision
 
+V17 (Lawn version 15, `BruteBookmarks-v17-4K.mp4`) removes the background pulses during the bookmark lift and logo morph. Revert `dbe44ca` to restore just those two cues. Audio and timing match V16.
+
 V16 (Lawn version 14, `BruteBookmarks-v16-4K.mp4`) holds Quick Save at 821 composition pixels after its quick entrance. The wireframe, card names and privacy pulses can be restored independently of the popup by reverting `7c484c3`. Audio and timing match V15.
 
 V15 (Lawn version 13, `BruteBookmarks-v15-4K.mp4`) applies lighter grain to all moving gradients. The toolbar exits with the first dashboard caption, and the pointer stays white while pressed. Audio and timing match V14.
