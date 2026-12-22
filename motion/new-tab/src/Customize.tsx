@@ -1,13 +1,13 @@
 import { AbsoluteFill, Interactive } from 'remotion';
 import { Cursor, Light, Screen } from './Design';
-import { cyan, ink, paper, progress as p, smooth, waveEase, swift, useTime } from './motion';
+import { cream, ink, paper, progress as p, smooth, waveEase, swift, useTime } from './motion';
 
 const skins = [
-  { name: 'group', accent: cyan },
+  { name: 'group', accent: cream },
   { name: 'light', accent: '#002b36' },
   { name: 'violet', accent: '#bc97ff' },
   { name: 'lime', accent: '#baff29' },
-  { name: 'group', accent: cyan },
+  { name: 'group', accent: cream },
 ];
 
 const swatchX = 165;

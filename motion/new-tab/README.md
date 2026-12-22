@@ -16,11 +16,23 @@ The approved master is `Brutebookmark Global Promo 01 - 4K.mp4` (3840 × 2160, 6
 
 The licensed audio and private link stay outside Git. The rebuild instructions below generate the earlier V8 soundtrack. To recover the approved master, use the original file from Lawn version 7.
 
+## Cream revision
+
+V10 is available for review as Lawn version 8. The 4K file is `BruteBookmarks-v10-4K.mp4` (SHA-256 `17271630771b7ad5012339386e0178bfc6e6e8025f044ecf42e7ecd1e4b1d4a5`).
+
+V10 uses Cream (`#eee3c4`) on ink for dark mode. The shared `palette.json` value drives the Remotion graphics, Three.js sticker trace and phone wallpaper, Chrome captures, Quick Save popup and extension marks. The other customization swatches keep their own palettes.
+
+For the V10 soundtrack, keep the approved V9 master in `out/` and run the following after `npm run master`. This copies the rendered picture and the original licensed audio without re-encoding either stream.
+
+```sh
+ffmpeg -i out/BruteBookmarks-4K.mp4 -i "out/Brutebookmark Global Promo 01 - 4K.mp4" -map 0:v:0 -map 1:a:0 -c copy -movflags +faststart out/BruteBookmarks-v10-4K.mp4
+```
+
 ## Editorial timeline
 
 | Seconds | What happens |
 | --- | --- |
-| 0–8 | A phone pivots around its center and disappears. Its 16 app icons peel away, join eight more in a counterclockwise orbit and land on the regular dashboard. The cyan title strip becomes the toolbar. Frames draw around the icons and names type in. |
+| 0–8 | A phone pivots around its center and disappears. Its 16 app icons peel away, join eight more in a counterclockwise orbit and land on the regular dashboard. The cream title strip becomes the toolbar. Frames draw around the icons and names type in. |
 | 8–16 | Move a bookmark, group two categories, then switch tabs. |
 | 16–32 | Change colors, adjust card size and page width, try wireframe mode, then hide and restore names. |
 | 32–38 | Quick Save files the current page in Design without leaving the site. |
@@ -43,15 +55,15 @@ The review cut and thumbnail are `out/BruteBookmarks.mp4` and `out/BruteBookmark
 
 ## Edit
 
-- `src/Film.tsx` contains the scene tracks and poster. The copy and timing live with each shot. The `cuts` table sets the first frame, beat and last frame of each transition. `src/Glass.tsx` slides solid cyan and ink bands across the two live shots. Refractive strips at each edge displace each color channel slightly. Fast moves use a short virtual shutter during export. Studio shows the center frame for faster scrubbing. The thumbnail leaves space for a play button.
+- `src/Film.tsx` contains the scene tracks and poster. The copy and timing live with each shot. The `cuts` table sets the first frame, beat and last frame of each transition. `src/Glass.tsx` slides solid cream and ink bands across the two live shots. Refractive strips at each edge displace each color channel slightly. Fast moves use a short virtual shutter during export. Studio shows the center frame for faster scrubbing. The thumbnail leaves space for a play button.
 - `capture.mjs` serves the actual app locally, opens fresh Chrome contexts with sample data, and captures the dashboard at 3× to 5× resolution. For the tight shots, `src/detail-crops.ts` keeps the 7× tab and 10× bookmark crops in the same coordinates as the full dashboard. It uses Vite and Playwright from the root install. The site icons come from Gil Barbara’s SVG Logos via Iconify. Outfit is bundled via Fontsource. The three BruteBookmarks symbols come from the app and extension packages.
 - `src/Phone.ts` builds the handset, wallpaper and home screen. `capture.mjs` writes `public/phone.json` from the same sample data as the web dashboard. Keep the 16 app IDs in display order, with the dock last.
-- `src/Orbit.tsx` animates the Three.js meshes into the measured card positions. `src/flight.ts` defines the departure of each icon and how it joins and leaves the orbit. Each app takes its initial position and orientation from the handset at the instant of release. The shader in `src/Stickers.ts` bends the rounded icons, fades their white backing and draws each card after its icon lands. The type-on uses letter widths and the captured label pixels. The saved bookmark uses the same shader with a slower trace. The backing and edge use dark shades of cyan. The soft reflection uses the camera position and a fixed light above the left of the scene.
+- `src/Orbit.tsx` animates the Three.js meshes into the measured card positions. `src/flight.ts` defines the departure of each icon and how it joins and leaves the orbit. Each app takes its initial position and orientation from the handset at the instant of release. The shader in `src/Stickers.ts` bends the rounded icons, fades their white backing and draws each card after its icon lands. The type-on uses letter widths and the captured label pixels. The saved bookmark uses the same shader with a slower trace. The backing and edge use muted shades of warm brown. The soft reflection uses the camera position and a fixed light above the left of the scene.
 - `src/Dashboard.tsx` moves the camera over real Chrome drag frames. Set `continuousDrift` to `false` to disable the slow camera movement between gestures while retaining the longer easing. The first three captions share a horizontal track so each new title pushes the previous one to the right. `drag-capture.mjs` uses the same pointer paths as the film and checks the insertion indicator, category target, grouping and tab change. Rebuild the captures after editing the paths.
 - `src/Customize.tsx` centers each color change on the selected swatch, revealing the next captured theme.
 - `src/Controls.tsx` magnifies the live size control with both button columns, shows wireframe mode and switches bookmark labels. `custom-capture.mjs` exercises those controls. It checks the six layouts in `src/size-path.ts` against the real Chrome grid. `src/ResizePlate.tsx` draws the captured artwork at interpolated positions between those layouts every frame, smoothing the jumps when the app changes its column count.
 - `src/Extensions.tsx` draws a simplified Chrome window. `src/OrbitType.tsx` supplies the fictional page and a shared camera move for the browser capture and 3D sticker. `popup-capture.mjs` runs the real Quick Save picker and click handlers with sample categories and a simulated local save response. It checks the save message and captures the UI at 6× resolution. The matching dashboard is seeded separately with the saved bookmark.
-- `src/Finish.tsx` morphs the cyan strip into the brand symbol before the sticker burst and end card.
+- `src/Finish.tsx` morphs the cream strip into the brand symbol before the sticker burst and end card.
 - `score.mjs` arranges the 90 BPM cue “Grain” and builds the interaction sounds. The main groove spans three bars every eight seconds. Only the five color swatches have a pitched UI sound. The resize drag is silent between press and release.
 
 ## Audio

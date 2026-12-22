@@ -2,7 +2,7 @@ import { savedCard } from './detail-crops';
 import { Orbit } from './Orbit';
 import { AbsoluteFill, Img, staticFile } from 'remotion';
 import { Cursor, Light, Screen } from './Design';
-import { cyan, ink, mix, paper, progress as p, smooth, swift, useTime } from './motion';
+import { cream, ink, mix, paper, progress as p, smooth, swift, useTime } from './motion';
 import { SamplePage, designCell, cardView, closeup, viewport } from './OrbitType';
 
 const chrome = '#333b47';
@@ -53,7 +53,7 @@ function ExtensionTitle({ t }: { t: number }) {
           fontSize: 30,
           letterSpacing: 2,
           fontWeight: 700,
-          color: cyan,
+          color: cream,
           ...move(0),
         }}
       >
@@ -79,7 +79,7 @@ function ExtensionTitle({ t }: { t: number }) {
           ['QUICK', 'NEW'],
           ['SAVE', 'TAB'],
         ].map(([a, b], i) => (
-          <div key={a} style={{ overflow: 'hidden', color: i ? cyan : paper }}>
+          <div key={a} style={{ overflow: 'hidden', color: i ? cream : paper }}>
             <div style={{ ...move(0.04 + i * 0.055) }}>
               <Roll large amount={change(0.062 + i * 0.035)}>
                 <div style={{ paddingBottom: 8 }}>{a}</div>

@@ -1,6 +1,6 @@
 import { savedCard } from './detail-crops';
 import type { PhoneIcon } from './Phone';
-import type { Box } from './motion';
+import { cream, type Box } from './motion';
 import * as T from 'three';
 
 // Measure the same font as the dashboard, snapping each advance to a low-ink
@@ -72,8 +72,9 @@ export function sticker(img: HTMLImageElement, box: Box, icon?: PhoneIcon) {
       caption: { value: 0 },
       trace: { value: icon ? 0 : 1 },
       textEdge: { value: icon ? 0 : 1 },
-      backing: { value: new T.Color('#044050') },
-      cutEdge: { value: new T.Color('#147389') },
+      traceColor: { value: new T.Color(cream) },
+      backing: { value: new T.Color('#494336') },
+      cutEdge: { value: new T.Color('#928468') },
       amount: { value: 1 },
       axis: { value: 0 },
       phase: { value: 0 },
@@ -110,7 +111,7 @@ export function sticker(img: HTMLImageElement, box: Box, icon?: PhoneIcon) {
     fragmentShader: `
       uniform sampler2D printMap,iconMap;
       uniform float shrink,iconY,white,caption,trace,textEdge;
-      uniform vec3 backing, cutEdge;
+      uniform vec3 backing, cutEdge, traceColor;
       uniform float opacityK,amount;
       varying vec2 tex;
       varying vec3 surfaceNormal, worldPoint;
@@ -139,7 +140,7 @@ export function sticker(img: HTMLImageElement, box: Box, icon?: PhoneIcon) {
             line*=(1.-smoothstep(tip-.09,tip,path))*(1.-smoothstep(.72,1.,trace));
             float fill=smoothstep(.22,.94,trace);
             vec3 card=tex.y<.26?texture2D(printMap,vec2(tex.x,.32)).rgb:paint.rgb;
-            face=mix(mix(card,face,alpha*(1.-fill)),vec3(.003,.81,.97),line);
+            face=mix(mix(card,face,alpha*(1.-fill)),traceColor,line);
             alpha=max(max(alpha,fill),line);
           }
           paint=vec4(face,alpha);

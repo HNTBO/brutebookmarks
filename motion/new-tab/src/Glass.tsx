@@ -1,6 +1,6 @@
 import { useId, useMemo, type ReactNode } from 'react';
 import { AbsoluteFill } from 'remotion';
-import { cyan, ink } from './motion';
+import { cream, ink } from './motion';
 
 const width = 1920;
 const height = 1080;
@@ -24,7 +24,7 @@ export function glassClip(progress: number, flip = false) {
 }
 
 // The solid strips shear past one another. Only their two transparent
-// neighbours refract the artwork, so the reveal stays under opaque cyan.
+// neighbours refract the artwork, so the reveal stays under opaque cream.
 function strips(progress: number) {
   const slip = 2 * progress - 1;
   const front = 158 + slip * 61;
@@ -165,7 +165,7 @@ export function Glass({
               left: halfWidth - 156,
               width: front + 156,
               height,
-              background: cyan,
+              background: cream,
             }}
           />
           <div
@@ -174,7 +174,7 @@ export function Glass({
               left: halfWidth + front + 151,
               width: 68,
               height,
-              background: cyan,
+              background: cream,
             }}
           />
           {lenses.map(({ x, r }, i) => (
@@ -186,9 +186,9 @@ export function Glass({
                 width: 2 * r,
                 height,
                 transform: i ? 'none' : 'scaleX(-1)',
-                background: `linear-gradient(90deg, #96ffff99, #14839b4a 2%, #00152f55 7%, #eefcffaf 8%,
-                #0aebfb6b 9%, #68feff19 14%, #52b7ff0a 37%, #17408110 78%, #0009254a 87%,
-                #0aebfb88 89%, #ffffffc7 90%, #6dfaff32 91%, #776cff35 97%, transparent)`,
+                background: `linear-gradient(90deg, #fff4d999, #a591684a 2%, #00152f55 7%, #fff9ecaf 8%,
+                ${cream}6b 9%, #fbe5be19 14%, #eddcb10a 37%, #17408110 78%, #0009254a 87%,
+                ${cream}88 89%, #ffffffc7 90%, #f3d9a432 91%, #c4966635 97%, transparent)`,
               }}
             >
               <AbsoluteFill

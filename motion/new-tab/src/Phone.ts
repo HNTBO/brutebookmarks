@@ -1,6 +1,6 @@
 import { staticFile } from 'remotion';
 import * as T from 'three';
-import { mix, progress as p, swift } from './motion';
+import { cream, mix, progress as p, swift } from './motion';
 
 // In display order, with the final four in the dock.
 const apps = [
@@ -95,7 +95,7 @@ function wallpaper(c: CanvasRenderingContext2D) {
   c.clip();
   const base = c.createLinearGradient(0, 0, 320, 840);
   base.addColorStop(0, '#021223');
-  base.addColorStop(0.4, '#05426c');
+  base.addColorStop(0.4, '#2b4056');
   base.addColorStop(1, '#02091c');
   c.fillStyle = base;
   c.fillRect(0, 0, 408, 840);
@@ -104,8 +104,8 @@ function wallpaper(c: CanvasRenderingContext2D) {
     c.save();
     c.translate(0, i * 143);
     const grad = c.createLinearGradient(65, 345, 0, 481);
-    grad.addColorStop(0, ['#01c7fc', '#0ef2fa', '#6463ff', '#00e6eb'][i]);
-    grad.addColorStop(0.36, ['#036ab1', '#0e88da', '#2a49e0', '#064b86'][i]);
+    grad.addColorStop(0, [cream, '#d6bb88', '#8ba4c4', '#f4ead4'][i]);
+    grad.addColorStop(0.36, ['#506882', '#886d49', '#354c66', '#675e4e'][i]);
     grad.addColorStop(1, '#020d29');
     c.beginPath();
     c.moveTo(-2, 360);

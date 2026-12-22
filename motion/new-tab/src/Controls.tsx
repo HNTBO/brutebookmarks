@@ -1,14 +1,14 @@
 import { nameRow } from './detail-crops';
 import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
 import { captionType, Cursor, Light, Screen, Title } from './Design';
-import { cyan, ink, paper, mix, progress as p, smooth, waveEase, swift, useTime } from './motion';
+import { cream, ink, paper, mix, progress as p, smooth, waveEase, swift, useTime } from './motion';
 import { padLeft, sizeAt, toolbarWidth } from './size-path';
 import { Controller, ResizePlate } from './ResizePlate';
 
 function Axis({ vertical = false }: { vertical?: boolean }) {
   return (
     <svg width={49} height={49} style={{ rotate: vertical ? '90deg' : '0deg' }} viewBox="0 0 48 48">
-      <path d="M4 24H44M16 12L4 24 16 36M32 12L44 24 32 36" stroke={cyan} strokeWidth={4} fill="none" />
+      <path d="M4 24H44M16 12L4 24 16 36M32 12L44 24 32 36" stroke={cream} strokeWidth={4} fill="none" />
     </svg>
   );
 }
@@ -110,7 +110,7 @@ export function LayoutControl() {
       <div style={{ translate: '0 ' + -170 * (1 - enter + exit) + 'px' }}>
         <Title>
           <Interactive.Span name="Controller">Resize your layout </Interactive.Span>
-          <Interactive.Span name="Gesture" style={{ color: cyan }}>
+          <Interactive.Span name="Gesture" style={{ color: cream }}>
             in one drag.
           </Interactive.Span>
         </Title>
@@ -151,7 +151,7 @@ export function Wireframe() {
       <div style={{ translate: '0 ' + -164 * (1 - intro) + 'px' }}>
         <Title>
           <Interactive.Span name="Wireframe">Switch to </Interactive.Span>
-          <Interactive.Span name="Mode" style={{ color: cyan }}>
+          <Interactive.Span name="Mode" style={{ color: cream }}>
             wireframe.
           </Interactive.Span>
         </Title>
@@ -253,7 +253,7 @@ export function Names() {
           color: paper,
         }}
       >
-        Show or hide <span style={{ color: cyan }}>names.</span>
+        Show or hide <span style={{ color: cream }}>names.</span>
       </div>
       <div style={{ opacity: 1 - p(t, 1.52, 1.78, smooth) }}>
         <Cursor

@@ -1,11 +1,11 @@
 import { useRef } from 'react';
 import { Img, staticFile } from 'remotion';
-import { cyan, ink, progress as p } from './motion';
+import { cream, ink, progress as p } from './motion';
 import { group, rowCounts, padLeft, padWidth, toolbarWidth, type sizeAt } from './size-path';
 import { Screen } from './Design';
 
 type Size = ReturnType<typeof sizeAt>;
-const padColor = '#023945';
+const padColor = '#30373a';
 
 // The same two columns of real UI frame the live handle in both views.
 export function Controller({ x, y }: Pick<Size, 'x' | 'y'>) {
@@ -26,7 +26,7 @@ export function Controller({ x, y }: Pick<Size, 'x' | 'y'>) {
       >
         <div
           style={{
-            background: cyan,
+            background: cream,
             width: 16,
             height: 16,
             transform: `translate3d(${x - 8}px,${y - 8}px,0)`,
@@ -58,7 +58,7 @@ function paint(ctx: CanvasRenderingContext2D, img: HTMLImageElement, size: Size)
     crop(40, 180, width, 720, 0, 180);
     return;
   }
-  ctx.fillStyle = cyan;
+  ctx.fillStyle = cream;
   ctx.fillRect(0, 40, width - toolbarWidth, 100);
   crop(40, 40, 800, 100, 0, 40);
 
@@ -72,10 +72,10 @@ function paint(ctx: CanvasRenderingContext2D, img: HTMLImageElement, size: Size)
     // 44px bar, 24px inset above the cards and 64px after each row.
     const srcY = Math.round(180 + (132 + group.edge) * row);
     const y = 180 + (132 + edge) * row;
-    ctx.fillStyle = '#023944';
+    ctx.fillStyle = '#303739';
     ctx.fillRect(0, y, width, 44);
     crop(40, srcY, 300, 44, 0, y);
-    ctx.fillStyle = cyan;
+    ctx.fillStyle = cream;
     ctx.fillRect(width - 44, y, 44, 44);
     for (let i = 0; i <= count; i++) {
       const srcX = Math.round(40 + (group.edge + group.gap) * i) + 58;
@@ -83,7 +83,7 @@ function paint(ctx: CanvasRenderingContext2D, img: HTMLImageElement, size: Size)
       const top = y + 68;
       const add = i === count;
       if (add) {
-        ctx.strokeStyle = '#0aebfb66';
+        ctx.strokeStyle = cream + '66';
         ctx.setLineDash([3, 3]);
         ctx.strokeRect(x + 0.5, top + 0.5, edge - 1, edge - 1);
       } else {

@@ -3,7 +3,7 @@ import { AbsoluteFill, Interactive } from 'remotion';
 import { Cursor, Light, Hook, dockAt, Screen, Title } from './Design';
 import { pointer } from './drag-path';
 import { Orbit } from './Orbit';
-import { cyan, heroY, ink, progress as p, swift, useTime } from './motion';
+import { cream, heroY, ink, progress as p, swift, useTime } from './motion';
 
 const continuousDrift = true;
 const ease = (u: number) => u * u * (3 - 2 * u);
@@ -120,14 +120,14 @@ export function DashboardTitles() {
       <AbsoluteFill style={{ translate: position * 100 + '% ' + -145 * (1 - enter) + 'px' }}>
         <Title>
           <Interactive.Span name="Dashboard benefit">Your home screen </Interactive.Span>
-          <Interactive.Span name="Bookmarks" style={{ color: cyan }}>
+          <Interactive.Span name="Bookmarks" style={{ color: cream }}>
             for the web.
           </Interactive.Span>
         </Title>
         <AbsoluteFill style={{ left: '-100%' }}>
           <Title>
             <Interactive.Span name="Move bookmarks">Drag between </Interactive.Span>
-            <Interactive.Span name="Categories" style={{ color: cyan }}>
+            <Interactive.Span name="Categories" style={{ color: cream }}>
               categories.
             </Interactive.Span>
           </Title>
@@ -135,7 +135,7 @@ export function DashboardTitles() {
         <AbsoluteFill style={{ left: '-200%' }}>
           <Title>
             <Interactive.Span name="Tab groups">Group categories </Interactive.Span>
-            <Interactive.Span name="Tabs" style={{ color: cyan }}>
+            <Interactive.Span name="Tabs" style={{ color: cream }}>
               as tabs.
             </Interactive.Span>
           </Title>

@@ -1,9 +1,9 @@
 import { AbsoluteFill, Img, Interactive, staticFile } from 'remotion';
-import { cyan, ink, paper, progress as p, mix, smooth, swift, useTime } from './motion';
+import { cream, ink, paper, progress as p, mix, smooth, swift, useTime } from './motion';
 
 // Broad pools of light turn with the stickers, then wash out as the wordmark docks.
 export function Light({
-  accent = cyan,
+  accent = cream,
   light = false,
   impact = 3,
   offset = 0,
@@ -88,7 +88,7 @@ export function Screen({
 }
 
 // The first title, the question and the BruteBookmarks toolbar all
-// share one cyan strip. The captured header is the last pose of the strip.
+// share one cream strip. The captured header is the last pose of the strip.
 export const dockAt = (t: number) => p(t, 3.94, 4.45, smooth);
 
 export function Hook() {
@@ -177,7 +177,7 @@ export function Hook() {
           top: -h / 2,
           width: w,
           height: h,
-          background: cyan,
+          background: cream,
           color: ink,
           overflow: 'hidden',
           textAlign: 'center',
@@ -290,7 +290,7 @@ export function Cursor({
             width: r * 160,
             height: r * 160,
             translate: '-50% -50%',
-            border: '5px solid ' + cyan,
+            border: '5px solid ' + cream,
             opacity: 1 - r,
           }}
         />
@@ -303,7 +303,7 @@ export function Cursor({
       >
         <path
           d="M0 0L9 72 26 54 42 82 56 74 40 47 66 44Z"
-          fill={pressed ? cyan : paper}
+          fill={pressed ? cream : paper}
           stroke={ink}
           strokeWidth={5}
           strokeLinejoin="round"

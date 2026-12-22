@@ -15,7 +15,7 @@ import { Light, Screen, Cursor } from './Design';
 import { Customize } from './Customize';
 import { Finish } from './Finish';
 import { Glass, glassClip } from './Glass';
-import { cyan, ink, paper, progress as p } from './motion';
+import { cream, ink, paper, progress as p } from './motion';
 
 const style = {
   backgroundColor: ink,
@@ -197,7 +197,7 @@ export const Poster = () => (
           marginTop: 14,
           padding: '13px 22px 24px',
           color: ink,
-          background: cyan,
+          background: cream,
           boxShadow: '15px 15px 0 ' + ink,
         }}
       >

@@ -1,3 +1,4 @@
+import palette from './palette.json' with { type: 'json' };
 import { capturePopup } from './popup-capture.mjs';
 import { captureDrags, captureTabs } from './drag-capture.mjs';
 import { captureControls, captureDetails } from './custom-capture.mjs';
@@ -73,7 +74,8 @@ for (const [name, path] of [
   ['brand', '../../public/favicon.svg'],
 ]) {
   const svg = await readFile(path, 'utf8');
-  await writeFile('public/' + name + '.svg', svg.replace(/<rect[^>]+\/>/, ''));
+  const mark = svg.replace(/<rect[^>]+\/>/, '').replace(/#0aebfb/gi, palette.darkAccent);
+  await writeFile('public/' + name + '.svg', mark);
 }
 const orbit = await readFile('orbit.svg', 'utf8');
 await writeFile('public/orbit.svg', orbit);
@@ -141,6 +143,7 @@ async function capture(name, { moved = false, group = false, theme = 'dark', acc
     {
       appMode: 'local',
       theme,
+      accentColor_dark: palette.darkAccent,
       cardSize: '112',
       pageWidth: '100',
       showCardNames: String(names),
@@ -209,7 +212,7 @@ async function capture(name, { moved = false, group = false, theme = 'dark', acc
 }
 try {
   const grouped = { moved: true, group: true };
-  await capturePopup(browser);
+  await capturePopup(browser, palette.darkAccent);
   await capture('with-orbit', grouped);
   await capture('details', grouped);
   await capture('tabs', grouped);

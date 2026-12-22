@@ -1,9 +1,9 @@
 import { AbsoluteFill, Img, Interactive, Sequence, staticFile } from 'remotion';
 import { Light } from './Design';
-import { cyan, ink, mix, paper, progress as p, smooth, swift, useTime } from './motion';
+import { cream, ink, mix, paper, progress as p, smooth, swift, useTime } from './motion';
 import { Orbit } from './Orbit';
 
-// The same cyan shape takes us from the privacy promise into the actual
+// The same cream shape takes us from the privacy promise into the actual
 // bookmark. Dimensions come from the Outfit lockup and the 128-unit SVG.
 const promise = { left: -644, width: 1112, height: 202.32, y: 196.32 };
 const mark = { width: (54.493 / 128) * 460, height: (70.023 / 128) * 460, notch: 28.009 / 70.023 };
@@ -117,7 +117,7 @@ function Signature({ t }: { t: number }) {
             width: w,
             height: h,
             overflow: 'hidden',
-            background: cyan,
+            background: cream,
             clipPath: 'polygon(0 0,100% 0,100% 100%,50% ' + (100 - 100 * notch) + '%,0 100%)',
           }}
         >
@@ -199,7 +199,7 @@ function Lockup() {
           style={{
             position: 'absolute',
             inset: 0,
-            background: cyan,
+            background: cream,
             transform: 'scale(' + title + ',' + (0.1 + 0.9 * title) + ')',
           }}
         />
@@ -216,7 +216,7 @@ function Lockup() {
           translate: '0 ' + (1 - strap) * 35 + 'px',
         }}
       >
-        Your home screen <span style={{ color: cyan }}>for the web.</span>
+        Your home screen <span style={{ color: cream }}>for the web.</span>
       </Interactive.Div>
       <Interactive.Div
         name="Chrome extensions"

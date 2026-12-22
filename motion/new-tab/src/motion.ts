@@ -1,7 +1,8 @@
+import palette from '../palette.json';
 import { Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 
 export const ink = '#000c17',
-  cyan = '#0aebfb',
+  cream = palette.darkAccent,
   paper = '#f8fcff';
 export const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 export const smooth = (u: number) => u * u * (3 - 2 * u);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 
-export async function capturePopup(browser) {
+export async function capturePopup(browser, darkAccent) {
   const popup = '../../quicksave/src/entrypoints/popup';
   const [html, css, source, font] = await Promise.all([
     readFile(`${popup}/index.html`, 'utf8'),
@@ -33,6 +33,7 @@ export async function capturePopup(browser) {
         font-weight: 100 900;
       }
       ${css}
+      :root { --accent: ${darkAccent}; }
     `,
     });
     await page.addScriptTag({ content: outputText });
