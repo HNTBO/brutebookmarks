@@ -2,7 +2,7 @@
 
 ## Submission Status
 
-Next Quick Save release: 1.1.4.
+Next Quick Save release: 1.1.5.
 
 ## Short Description
 
