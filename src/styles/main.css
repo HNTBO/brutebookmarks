@@ -2231,10 +2231,13 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
     left: 12%;
     display: grid;
     grid-template-columns: repeat(6, 1fr);
-    gap: 1.5%;
+    /* The row gap is a share of the height, which includes 3 spare rows. */
+    gap: 1.09% 1.5%;
     /* Large enough to cover wide and tall windows once tilted. */
     width: max(900px, 70vw, 110vh);
-    transform: rotate(-13deg);
+    /* Tilt around the middle of the first 8 rows; the spare ones wait below. */
+    transform-origin: 50% 36.4%;
+    transform: rotate(-13deg) translateY(var(--wall-roll, 0px));
 }
 
 .welcome-tile {
@@ -2306,7 +2309,7 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
         top: 50%;
         left: 50%;
         width: max(560px, 145vw);
-        transform: translate(-50%, -50%) rotate(-13deg);
+        transform: translate(-50%, -36.4%) rotate(-13deg) translateY(var(--wall-roll, 0px));
     }
 }
 

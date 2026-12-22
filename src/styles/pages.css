@@ -138,6 +138,8 @@ footer { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 32px; color:
 .band.text .never { gap: 18px; font-size: 23px; font-weight: 500; line-height: 1.25; }
 .band.text .never li { padding-left: 44px; }
 .band.text .never li::before { content: '×' / ''; top: -1px; width: auto; height: auto; background: none; font-size: 40px; font-weight: 300; line-height: .8; }
+/* On wide screens the section title stays beside its text while you read. */
+@media (min-width: 761px) { .band.text > h2 { position: sticky; top: 48px; } }
 /* The opening band is dark in both themes, like the demo on the Features page. */
 [data-theme="light"] .band.intro { background: var(--accent); color: var(--bg-primary); --heading: var(--bg-primary); }
 [data-theme="light"] .band.intro .bar { background: color-mix(in srgb, var(--accent) 80%, var(--bg-primary) 20%); color: var(--bg-primary); }
@@ -164,3 +166,54 @@ footer { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 32px; color:
     .band.text .never { font-size: 20px; }
     .extensions, .notes { grid-template-columns: 1fr; gap: 24px; }
 }
+
+/* Scroll animations. They follow the scroll position, so there is no script and
+   scrolling back rewinds them. Text people read never moves. Browsers without
+   scroll timelines, print and reduced motion get the finished page. */
+@media screen and (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+        .band { overflow-x: clip; }
+        .visual { view-timeline: --visual; }
+
+        /* Titles and category bars wipe in from the left. */
+        .band h2, .visual .bar, .panel > .bar { animation: wipe linear both; animation-timeline: view(); animation-range: entry var(--wait, 0px) entry calc(100% + 150px + var(--wait, 0px)); }
+        .files .bar:nth-child(2) { --wait: 50px; }
+        .files .bar:nth-child(3) { --wait: 100px; }
+        /* On screen from the start, or holding a tab that arrives from outside. */
+        .intro .bar, .tabs > .bar { animation: none; }
+
+        /* Cards and bullets grow into place, column after column. */
+        .visual .card, .band.text li::before { animation: grow linear both; animation-timeline: view(); animation-range: entry calc(var(--column, 0) * 36px + var(--wait, 0px)) entry calc(100% + 110px + var(--column, 0) * 36px + var(--wait, 0px)); }
+        .card:nth-child(4n + 2) { --column: 1; }
+        .card:nth-child(4n + 3) { --column: 2; }
+        .card:nth-child(4n) { --column: 3; }
+        .band.text .never li::before { animation-name: spin; }
+
+        /* "Drop one onto another": the Music tab lands on its category. */
+        .tabs label { position: relative; z-index: 1; }
+        .tabs [for="tab-music"] { animation: drop-tab linear both; animation-timeline: --visual; animation-range: cover 20% cover 46%; }
+
+        /* "Drag and drop everything": scrolling carries the card to its new place. */
+        .drag > :nth-child(4) { animation: carry linear both; animation-timeline: --visual; animation-range: cover 18% cover 60%; }
+
+        .styles span { animation: fill linear both; animation-timeline: view(); animation-range: entry calc(var(--column, 0) * 50px) entry calc(100% + 80px + var(--column, 0) * 50px); }
+        .styles span:nth-child(3n + 2) { --column: 1; }
+        .styles span:nth-child(3n) { --column: 2; }
+
+        /* The phone comes out from behind the computer, then fills with the same links. */
+        .device:first-child { position: relative; z-index: 1; }
+        .device.phone { --wait: 150px; animation: slide-out linear both; animation-timeline: --visual; animation-range: cover 14% cover 40%; }
+        .device.phone .bar { animation: none; }
+    }
+}
+@keyframes wipe { from { clip-path: inset(-10% 105% -10% -5%); } to { clip-path: inset(-10% -5%); } }
+@keyframes grow { from { scale: 0; } }
+@keyframes spin { from { scale: 0; rotate: -180deg; } }
+@keyframes fill { from { clip-path: inset(100% 0 0); } to { clip-path: inset(0); } }
+@keyframes drop-tab { from { transform: translate(60px, 120px) rotate(-7deg); background: var(--bg-primary); box-shadow: 6px 6px 0 var(--accent); } }
+@keyframes carry {
+    from { transform: translate(60%, 50%) rotate(-16deg); }
+    50% { transform: rotate(-7deg); box-shadow: 6px 6px 0 var(--accent); }
+    to { transform: translate(-28.57%, -81.43%); box-shadow: 0 0 0 var(--accent); }
+}
+@keyframes slide-out { from { transform: translateX(-130%); } }
