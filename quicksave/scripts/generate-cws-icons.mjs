@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const OUT_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 const SIZES = [16, 32, 48, 128, 300];
 const BACKGROUND = [3, 14, 25, 255];
-const ACCENT = [10, 235, 251, 255];
+const ACCENT = [238, 227, 196, 255];
 const SOURCE_SIZE = 128;
 const ART_RATIO = 96 / 128;
 const SUPERSAMPLE = 4;
