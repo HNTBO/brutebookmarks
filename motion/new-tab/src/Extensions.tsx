@@ -190,14 +190,13 @@ function BrowserBar({ t }: { t: number }) {
   );
 }
 
-// Keep the real 6× extension artwork and let the view come in to meet
-// the pointer as it reaches the category. Both share the same scale.
-const pickerWidth = (t: number) => mix(754, 974, p(t, 2.1, 3.52, smooth));
+// Hold the size at 34.62s after the short entrance, including the saved state.
+const pickerWidth = 821;
 
 function Picker({ t, hover }: { t: number; hover: boolean }) {
   const amount = p(t, 2, 2.36, swift) - p(t, 5.25, 5.53);
   const saved = p(t, 4.105, 4.37, smooth);
-  const width = pickerWidth(t);
+  const width = pickerWidth;
   const check = p(t, 4.26, 4.485, smooth);
   const thanks = p(t, 4.37, 4.59, swift);
   const popup = { position: 'absolute', inset: 0, width: '100%' } as const;
@@ -256,8 +255,8 @@ export function Extensions() {
   // Land on the zoomed bookmark just after the last letter is drawn.
   const approach = Math.sin(toCard * Math.PI);
   const hoverTime = 9.6;
-  const targetX = 1050 - pickerWidth(t) * (1 - 137 / 360);
-  const targetY = 140 + (pickerWidth(t) * 146) / 360;
+  const targetX = 1050 - pickerWidth * (1 - 137 / 360);
+  const targetY = 140 + (pickerWidth * 146) / 360;
   const dim = p(t, 2, 2.4, smooth) - p(t, 5.23, 5.54, smooth);
   const x =
     mix(mix(mix(mix(495, 954, toTool), targetX, toCategory), 334, toPlus), closeup.x + 94, toCard) +
@@ -337,7 +336,7 @@ export function Extensions() {
           {t >= 7.5 && t < hoverTime && <Orbit saved />}
           {t >= 10.6 && <SamplePage t={t} />}
         </div>
-        {t >= 2 && t < 5.54 && <Picker t={t} hover={y + 8 >= 140 + (pickerWidth(t) * 131) / 360} />}
+        {t >= 2 && t < 5.54 && <Picker t={t} hover={y + 8 >= 140 + (pickerWidth * 131) / 360} />}
         <div style={{ opacity: p(t, 0.32, 0.72) * (1 - p(t, 10.68, 10.99)) }}>
           <Cursor x={x} y={y} time={t - click} pressed={Math.abs(t - click) < 0.1} />
         </div>
