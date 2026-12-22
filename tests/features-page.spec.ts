@@ -22,3 +22,26 @@ test('the features page follows the saved theme and fits a phone', async ({ page
   await expect(page.locator('.band.video .open')).toHaveCSS('color', 'rgb(0, 43, 54)');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
+
+for (const path of ['/features.html', '/privacy.html']) {
+  for (const width of [360, 1280]) {
+    test(`${path} at ${width}px has finished every scroll animation at the end`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await page.goto(path);
+      const progress = () => page.evaluate(() => document.getAnimations().map((animation) => animation.effect!.getComputedTiming().progress));
+      expect(Math.min(...(await progress()).map(Number))).toBe(0);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect.poll(async () => (await progress()).every((value) => value === 1)).toBe(true);
+    });
+  }
+
+  test(`${path} does not animate with reduced motion or in print`, async ({ page }) => {
+    const count = () => page.evaluate(() => document.getAnimations().length);
+    await page.goto(path);
+    expect(await count()).toBeGreaterThan(0);
+    await page.emulateMedia({ media: 'print' });
+    expect(await count()).toBe(0);
+    await page.emulateMedia({ media: 'screen', reducedMotion: 'reduce' });
+    expect(await count()).toBe(0);
+  });
+}
