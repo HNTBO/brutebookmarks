@@ -484,6 +484,7 @@ for (const [at, transpose, pan] of [
   key(at, 0.16, transpose, pan);
 
 for (const [i, n] of [71, 74, 76, 80, 85].entries()) {
+  if (i === 0) continue; // Cream is already selected on entry.
   const pan = [-0.46, -0.31, -0.17, 0.04, -0.46][i];
   const at = 17 + i;
   const f = pitch(n);

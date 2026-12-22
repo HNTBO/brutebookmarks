@@ -36,7 +36,7 @@ function Look({ index, t, selected }: { index: number; t: number; selected: numb
         clipPath: wave(t, index),
       }}
     >
-      <Light accent={skin.accent} light={index === 1} impact={index === 4 ? -2 : index + 1} />
+      <Light accent={skin.accent} light={index === 1} impact={index % 4 === 0 ? -2 : index + 1} />
       <div
         style={{
           position: 'absolute',
@@ -81,7 +81,7 @@ function Look({ index, t, selected }: { index: number; t: number; selected: numb
                 background: accent,
                 outline: i === 1 && index !== 1 ? '2px solid #5e8792' : undefined,
                 scale: String(
-                  1 - 0.095 * (1 - p(Math.abs(t - (i === 0 && t > 4 ? 5 : i + 1)), 0, 0.12, smooth)),
+                  1 - 0.095 * (1 - p(Math.abs(t - (i === 0 ? 5 : i + 1)), 0, 0.12, smooth)),
                 ),
                 outlineOffset: 7,
               }}
@@ -107,8 +107,8 @@ function Look({ index, t, selected }: { index: number; t: number; selected: numb
 export function Customize() {
   const t = useTime();
   const index = Math.max(0, Math.min(4, Math.floor(t - 1 + 1 / 60)));
-  const beat = Math.max(1, Math.min(5, Math.round(t)));
-  const forward = p(t, 1.18, 1.98) + p(t, 2.38, 2.98) + p(t, 3.38, 3.98);
+  const beat = Math.max(2, Math.min(5, Math.round(t)));
+  const forward = 1 + p(t, 2.38, 2.98) + p(t, 3.38, 3.98);
   const reset = p(t, 4.27, 4.98, smooth);
   const select = forward - 3 * reset;
   const ring =
@@ -116,13 +116,13 @@ export function Customize() {
     p(t, 2.76, 3.035, smooth) +
     p(t, 3.76, 4.035, smooth) -
     3 * p(t, 4.47, 5.035, smooth);
-  const enter = p(t, 0.42, 0.99, swift);
+  const enter = p(t, 0.76, 1.98, smooth);
   return (
     <AbsoluteFill style={{ background: ink }}>
       {skins.map((skin, i) =>
         i >= index - 1 && i <= index ? <Look key={skin.name + i} index={i} t={t} selected={ring} /> : null,
       )}
-      <div style={{ opacity: enter * (1 - p(t, 5.25, 5.6)) }}>
+      <div style={{ opacity: p(t, 0.76, 1.02) * (1 - p(t, 5.25, 5.6)) }}>
         <Cursor
           x={swatchX - 8 + spacing * select + 460 * (1 - enter)}
           y={

@@ -18,6 +18,8 @@ The licensed audio and private link stay outside Git. The rebuild instructions b
 
 ## Cream revision
 
+V11 (Lawn version 9) skips the redundant first click on cream. The cursor goes straight to the blue swatch at 18 seconds. The private V11 mix removes the matching 17-second click from the foley before mastering. Use the V11 audio for this revision. Orbit retains its original orange pending color review.
+
 V10 is available for review as Lawn version 8. The 4K file is `BruteBookmarks-v10-4K.mp4` (SHA-256 `17271630771b7ad5012339386e0178bfc6e6e8025f044ecf42e7ecd1e4b1d4a5`).
 
 V10 uses Cream (`#eee3c4`) on ink for dark mode. The shared `palette.json` value drives the Remotion graphics, Three.js sticker trace and phone wallpaper, Chrome captures, Quick Save popup and extension marks. The other customization swatches keep their own palettes.
