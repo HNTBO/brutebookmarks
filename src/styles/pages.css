@@ -6,7 +6,7 @@
     --bg-card: #101c27;
     --text-primary: #fafafa;
     --text-secondary: #a2a2a2;
-    --accent: #0AEBFB;
+    --accent: #eee3c4;
     --border: #3d3d3d;
     --tint: color-mix(in srgb, var(--bg-primary) 80%, var(--accent) 20%);
     --gutter: clamp(18px, 4vw, 64px);
