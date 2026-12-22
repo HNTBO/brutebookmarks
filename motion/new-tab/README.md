@@ -18,7 +18,9 @@ The licensed audio and private link stay outside Git. The rebuild instructions b
 
 ## Cream revision
 
-V11 (Lawn version 9) skips the redundant first click on cream. The cursor goes straight to the blue swatch at 18 seconds. The private V11 mix removes the matching 17-second click from the foley before mastering. Use the V11 audio for this revision. Orbit retains its original orange pending color review.
+V12 (Lawn version 10) uses Cornflower (`#93afe2`) for the Orbit Type page and favicon. The icon carries through the sticker morph into the saved bookmark. The 4K review file `BruteBookmarks-v12-4K.mp4` keeps the V11 timing and audio.
+
+V11 (Lawn version 9) skips the redundant first click on cream. The cursor goes straight to the blue swatch at 18 seconds. The private V11 mix removes the matching 17-second click from the foley before mastering. Use the V11 audio for this revision.
 
 V10 is available for review as Lawn version 8. The 4K file is `BruteBookmarks-v10-4K.mp4` (SHA-256 `17271630771b7ad5012339386e0178bfc6e6e8025f044ecf42e7ecd1e4b1d4a5`).
 

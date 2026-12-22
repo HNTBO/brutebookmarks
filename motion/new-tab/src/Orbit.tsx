@@ -134,7 +134,7 @@ function rig(
       }
       // Follow the saved bookmark back onto the design row, in dashboard coordinates.
       if (saved) {
-        // Peel the foundry print off the orange page as the new tab
+        // Peel the foundry print off the cornflower page as the new tab
         // arrives behind it. The finite arc clears the toolbar and cursor.
         const land = p(t, 7.5, arrival, (u) => u * u * (3 - 2 * u));
         const arc = Math.sin(Math.PI * land);

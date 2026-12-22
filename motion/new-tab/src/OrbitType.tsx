@@ -1,7 +1,7 @@
 import { AbsoluteFill } from 'remotion';
 import { mix, progress as p, smooth, swift } from './motion';
 
-const orange = '#ff5c30';
+const cornflower = '#93afe2';
 const plum = '#18132a';
 
 // Positions inside the 1080 × 705 browser viewport. The same mark moves
@@ -83,7 +83,7 @@ export function SamplePage({ t }: { t: number }) {
   return (
     <AbsoluteFill
       style={{
-        background: orange,
+        background: cornflower,
         color: plum,
         overflow: 'hidden',
         clipPath:
