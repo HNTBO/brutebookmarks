@@ -11,13 +11,22 @@ const mountedUserButtonTargets = new WeakSet<HTMLElement>();
 const avatarObservers = new WeakMap<HTMLElement, MutationObserver>();
 const monitoredAvatarImages = new WeakSet<HTMLImageElement>();
 
-// The Clerk version, its Subresource Integrity hash, the <link rel="preload">
+// Clerk 6 ships its sign-in window and user button in a separate script.
+// Each version, its Subresource Integrity hash, the <link rel="preload">
 // in index.html and the script-src path in the CSP (index.html and
 // vercel.json) must change together; tests/unit/security-headers.test.ts
 // checks that they match. Compute a new hash with:
 //   curl -sL <url> | openssl dgst -sha384 -binary | openssl base64 -A
-export const CLERK_JS_VERSION = '5.122.1';
-export const CLERK_JS_INTEGRITY = 'sha384-j6EanxLp1DtfQ+Q9poUfjpZNyJy+S+PPEGIjxkiuyzWkqgWXkkPgWfyx4Nvy6jlr';
+export const CLERK_SCRIPTS = {
+  core: {
+    url: 'https://cdn.jsdelivr.net/npm/@clerk/clerk-js@6.50.6/dist/clerk.browser.js',
+    integrity: 'sha384-yaVr8K9B6QGjCTeLiGfHrSjvEJEzg24KfLdDUvJvlOWhrI8MnifNubpByhekRdPH',
+  },
+  ui: {
+    url: 'https://cdn.jsdelivr.net/npm/@clerk/ui@1.48.0/dist/ui.browser.js',
+    integrity: 'sha384-v+1neHP9qX0PG6EdhWtUAdMu2kXIrvBPksPwPborIODxLqF8vKl4Nvqd1epKv/4b',
+  },
+};
 
 declare global {
   interface Window {
@@ -26,28 +35,30 @@ declare global {
 }
 
 /**
- * Inject the Clerk CDN script with data-clerk-publishable-key.
+ * Inject one of Clerk's CDN scripts and wait until it has set its global.
  * The browser may already have the file cached thanks to the <link rel="preload"> in index.html.
- * After execution, Clerk auto-creates an instance on window.Clerk — we poll for it
- * in case auto-init is async.
+ * The globals may be set just after the load event, so poll for them.
  */
-function loadClerkScript(publishableKey: string): Promise<void> {
+function loadClerkScript(
+  { url, integrity }: { url: string; integrity: string },
+  globalName: 'Clerk' | '__internal_ClerkUICtor',
+  publishableKey?: string,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.async = true;
     script.crossOrigin = 'anonymous';
-    script.integrity = CLERK_JS_INTEGRITY;
-    script.dataset.clerkPublishableKey = publishableKey;
-    script.src = `https://cdn.jsdelivr.net/npm/@clerk/clerk-js@${CLERK_JS_VERSION}/dist/clerk.browser.js`;
+    script.integrity = integrity;
+    if (publishableKey) script.dataset.clerkPublishableKey = publishableKey;
+    script.src = url;
 
     script.addEventListener('load', () => {
-      // Auto-init may use microtasks — poll until window.Clerk is set
       const start = Date.now();
       const check = () => {
-        if ((window as any).Clerk) {
+        if ((window as any)[globalName]) {
           resolve();
         } else if (Date.now() - start > 10000) {
-          reject(new Error('Clerk not available on window after 10s'));
+          reject(new Error(`${globalName} not available on window after 10s`));
         } else {
           setTimeout(check, 50);
         }
@@ -56,7 +67,7 @@ function loadClerkScript(publishableKey: string): Promise<void> {
     });
 
     script.addEventListener('error', () =>
-      reject(new Error('Failed to load Clerk from CDN'))
+      reject(new Error(`Failed to load ${url}`))
     );
 
     document.head.appendChild(script);
@@ -82,7 +93,12 @@ export async function initClerk(): Promise<ClerkInstance | null> {
     }
 
     console.log('[Auth] Loading Clerk SDK from CDN...');
-    await loadClerkScript(publishableKey);
+    // Sessions and sync only need the core script, so do not wait for the
+    // sign-in window's script here: Clerk mounts its components once it arrives.
+    const clerkUI = loadClerkScript(CLERK_SCRIPTS.ui, '__internal_ClerkUICtor')
+      .then(() => (window as any).__internal_ClerkUICtor);
+    clerkUI.catch((err) => console.error('[Auth] Clerk interface unavailable:', err));
+    await loadClerkScript(CLERK_SCRIPTS.core, 'Clerk', publishableKey);
 
     // With data-clerk-publishable-key, window.Clerk is the auto-created instance
     clerk = (window as any).Clerk;
@@ -91,7 +107,10 @@ export async function initClerk(): Promise<ClerkInstance | null> {
     }
 
     console.log('[Auth] Clerk instance ready, calling load()...');
-    await clerk.load();
+    await clerk.load({
+      ui: { ClerkUI: clerkUI },
+      afterSignOutUrl: '/',
+    });
 
     console.log('[Auth] Clerk loaded, user:', clerk.user ? 'signed in' : 'not signed in');
     guardSignOut(clerk);
@@ -151,7 +170,7 @@ function mountUserButton(): void {
       mount.dataset.clerkUserButtonMounted = 'true';
       mountedUserButtonTargets.add(mount);
       try {
-        clerk.mountUserButton(mount, { afterSignOutUrl: '/' });
+        clerk.mountUserButton(mount);
       } catch (error) {
         delete mount.dataset.clerkUserButtonMounted;
         mountedUserButtonTargets.delete(mount);
