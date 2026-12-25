@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CLERK_JS_INTEGRITY, CLERK_JS_VERSION } from '../../src/auth/clerk';
+import { CLERK_SCRIPTS } from '../../src/auth/clerk';
 
 const root = new URL('../../', import.meta.url);
 const html = readFileSync(new URL('index.html', root), 'utf8');
@@ -34,19 +34,21 @@ describe('security headers (#45)', () => {
     expect(metaPolicy.has('frame-ancestors')).toBe(false);
   });
 
-  it('allows scripts from jsDelivr only under the pinned Clerk package', () => {
-    const clerkPath = `https://cdn.jsdelivr.net/npm/@clerk/clerk-js@${CLERK_JS_VERSION}/`;
+  it('allows scripts from jsDelivr only under the pinned Clerk packages', () => {
+    const clerkPaths = [CLERK_SCRIPTS.core, CLERK_SCRIPTS.ui].map(({ url }) => {
+      expect(url).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/npm\/@clerk\/[a-z-]+@\d+\.\d+\.\d+\/dist\//);
+      return url.slice(0, url.indexOf('dist/'));
+    });
     for (const policy of [metaPolicy, parsePolicy(header('Content-Security-Policy')!)]) {
       const jsdelivr = policy.get('script-src')!.filter((source) => source.includes('jsdelivr'));
-      expect(jsdelivr).toEqual([clerkPath]);
+      expect(jsdelivr).toEqual(clerkPaths);
     }
   });
 
-  it('preloads the same Clerk version with the same integrity hash the loader uses', () => {
-    const preload = /<link rel="preload" href="([^"]+)"\s+as="script" crossorigin="anonymous" integrity="([^"]+)">/.exec(html);
-    expect(preload).not.toBeNull();
-    expect(preload![1]).toBe(`https://cdn.jsdelivr.net/npm/@clerk/clerk-js@${CLERK_JS_VERSION}/dist/clerk.browser.js`);
-    expect(preload![2]).toBe(CLERK_JS_INTEGRITY);
-    expect(CLERK_JS_INTEGRITY).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
+  it('preloads the same Clerk scripts with the same integrity hashes the loader uses', () => {
+    const preloads = [...html.matchAll(/<link rel="preload" href="([^"]+)"\s+as="script" crossorigin="anonymous" integrity="([^"]+)">/g)]
+      .map(([, url, integrity]) => ({ url, integrity }));
+    expect(preloads).toEqual([CLERK_SCRIPTS.core, CLERK_SCRIPTS.ui]);
+    for (const { integrity } of preloads) expect(integrity).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
   });
 });

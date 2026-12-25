@@ -68,7 +68,7 @@ export function guardSignOut(clerk: ClerkInstance): void {
 export async function tryGoogleReauth(clerk: ClerkInstance): Promise<void> {
   if (!getItem(REAUTH_KEY, false)) return;
 
-  const clientId = clerk.__unstable__environment?.displayConfig.googleOneTapClientId;
+  const clientId = clerk.__internal_environment?.displayConfig.googleOneTapClientId;
   if (!clientId) return;
 
   const google = await loadGoogleIdentityServices();
