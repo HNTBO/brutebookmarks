@@ -26,7 +26,7 @@
     "lucide-static": "1.94.0"
   },
   "devDependencies": {
-    "@clerk/clerk-js": "^5.122.1",
+    "@clerk/clerk-js": "^6.50.6",
     "@playwright/test": "^1.66.1",
     "emojilib": "^4.0.3",
     "typescript": "^7.1.2",
