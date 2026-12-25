@@ -556,7 +556,7 @@ async function run(): Promise<void> {
 
     // Single category → save immediately
     if (categories.length === 1) {
-      await createBookmark(categories[0]._id, _currentTab.title, _currentTab.url);
+      await createBookmark(categories[0]!._id, _currentTab.title, _currentTab.url);
       showSuccess();
       return;
     }

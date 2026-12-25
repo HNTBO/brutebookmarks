@@ -23,14 +23,14 @@
   "license": "MIT",
   "dependencies": {
     "convex": "^1.52.0",
-    "lucide-static": "1.81.0"
+    "lucide-static": "1.94.0"
   },
   "devDependencies": {
     "@clerk/clerk-js": "^5.122.1",
-    "@playwright/test": "^1.58.2",
-    "emojilib": "^4.0.2",
+    "@playwright/test": "^1.66.1",
+    "emojilib": "^4.0.3",
     "typescript": "^5.9.3",
-    "unicode-emoji-json": "^0.8.0",
+    "unicode-emoji-json": "^0.9.0",
     "vite": "^7.3.8",
     "vitest": "^4.1.12"
   }

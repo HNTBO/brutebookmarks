@@ -13,11 +13,12 @@
     "zip:firefox": "wxt zip -b firefox"
   },
   "dependencies": {
-    "@clerk/chrome-extension": "3.1.63",
+    "@clerk/chrome-extension": "3.1.126",
     "convex": "^1.52.0"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "typescript": "^5.9.3",
-    "wxt": "^0.20.7"
+    "wxt": "^0.21.5"
   }
 }
