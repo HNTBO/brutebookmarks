@@ -63,7 +63,7 @@ Retain the existing site bridge for browsers where the Chromium path is unavaila
 - Production Chrome builds fail when the Clerk key, stable Quick Save key, Sync Host, `cookies`, or Clerk host permissions are missing.
 - JWT payloads are decoded as base64url, near-expiry tokens refresh proactively, concurrent refreshes are deduplicated, and Convex auth failures retry once.
 - Offline, transient Clerk failure, invalid build configuration, and genuine sign-out are distinct UI states.
-- `@clerk/chrome-extension` is pinned to the tested `3.1.63` release.
+- `@clerk/chrome-extension` is pinned to `3.1.126`; the last release checked with a real sign-in is `3.1.63`.
 
 ## Production identifiers
 
