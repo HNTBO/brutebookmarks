@@ -93,10 +93,12 @@ export async function initClerk(): Promise<ClerkInstance | null> {
     }
 
     console.log('[Auth] Loading Clerk SDK from CDN...');
-    await Promise.all([
-      loadClerkScript(CLERK_SCRIPTS.ui, '__internal_ClerkUICtor'),
-      loadClerkScript(CLERK_SCRIPTS.core, 'Clerk', publishableKey),
-    ]);
+    // Sessions and sync only need the core script, so do not wait for the
+    // sign-in window's script here: Clerk mounts its components once it arrives.
+    const clerkUI = loadClerkScript(CLERK_SCRIPTS.ui, '__internal_ClerkUICtor')
+      .then(() => (window as any).__internal_ClerkUICtor);
+    clerkUI.catch((err) => console.error('[Auth] Clerk interface unavailable:', err));
+    await loadClerkScript(CLERK_SCRIPTS.core, 'Clerk', publishableKey);
 
     // With data-clerk-publishable-key, window.Clerk is the auto-created instance
     clerk = (window as any).Clerk;
@@ -106,7 +108,7 @@ export async function initClerk(): Promise<ClerkInstance | null> {
 
     console.log('[Auth] Clerk instance ready, calling load()...');
     await clerk.load({
-      ui: { ClerkUI: (window as any).__internal_ClerkUICtor },
+      ui: { ClerkUI: clerkUI },
       afterSignOutUrl: '/',
     });
 
