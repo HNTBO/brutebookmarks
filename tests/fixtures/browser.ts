@@ -1,7 +1,10 @@
 import { test as base, expect } from '@playwright/test';
 
 const fontStyles = 'https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap';
-const clerkPreload = 'https://cdn.jsdelivr.net/npm/@clerk/clerk-js@5.122.1/dist/clerk.browser.js';
+const clerkPreloads = [
+  'https://cdn.jsdelivr.net/npm/@clerk/clerk-js@6.50.6/dist/clerk.browser.js',
+  'https://cdn.jsdelivr.net/npm/@clerk/ui@1.48.0/dist/ui.browser.js',
+];
 const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#357"/></svg>';
 
 export const test = base.extend({
@@ -30,7 +33,7 @@ export const test = base.extend({
         if (url.href === fontStyles && request.resourceType() === 'stylesheet') {
           return route.fulfill({ contentType: 'text/css', body: '@font-face{font-family:Outfit;src:local(Arial)}' });
         }
-        if (url.href === clerkPreload && request.resourceType() === 'script') {
+        if (clerkPreloads.includes(url.href) && request.resourceType() === 'script') {
           return route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: '' });
         }
       }
