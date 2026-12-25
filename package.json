@@ -23,7 +23,7 @@
   "license": "MIT",
   "dependencies": {
     "convex": "^1.52.0",
-    "lucide-static": "1.94.0"
+    "lucide-static": "1.95.0"
   },
   "devDependencies": {
     "@clerk/clerk-js": "6.50.6",
