@@ -87,6 +87,11 @@ for (const extension of ['quicksave', 'newtab']) {
         assert.ok(manifest.host_permissions.includes(permission), `Missing ${permission}`);
       }
     }
+    // Only Chrome signs in through Clerk. Its bundle must not reach Firefox.
+    const shipsClerk = readdirSync(join(cwd, '.output', output), { recursive: true })
+      .filter(name => name.endsWith('.js'))
+      .some(name => readFileSync(join(cwd, '.output', output, name), 'utf8').includes('@clerk/chrome-extension'));
+    assert.equal(shipsClerk, version === 3, `${extension} ${output}: Clerk must ship in Chrome only`);
     console.log(`Verified ${manifest.name} (${output})`);
   }
 }

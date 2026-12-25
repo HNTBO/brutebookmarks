@@ -52,7 +52,9 @@ export type ChromiumTokenResult =
   | { ok: false; reason: ChromiumTokenFailureReason; message: string };
 
 export async function getFreshChromiumConvexToken(): Promise<ChromiumTokenResult> {
-  if (!isChromiumClerkRefreshSupported()) {
+  // Check the constant here too: the bundler does not look inside the helper,
+  // and would ship Clerk (2.5 MB) in the Firefox build.
+  if (!IS_CHROMIUM_BUILD || !isChromiumClerkRefreshSupported()) {
     return {
       ok: false,
       reason: 'misconfigured',

@@ -37,7 +37,7 @@ export function getTokenExpiry(token: string | null): number | null {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const base64 = parts[1]!.replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
     const payload = JSON.parse(atob(padded));
     return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
@@ -67,7 +67,7 @@ export function isAcceptableAppToken(token: unknown): token is string {
   const issuer = expectedIssuer();
   if (!issuer) return true;
   try {
-    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const base64 = token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/');
     const payload = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
     return typeof payload.iss === 'string' && new URL(payload.iss).origin === issuer;
   } catch {
