@@ -95,7 +95,7 @@ Schema uses normalized tables: categories and bookmarks are separate with foreig
 
 ### Browser Extensions (`quicksave/`, `newtab/`)
 
-WXT-based cross-browser extension packages (Chrome MV3, Firefox MV2). `quicksave/` contains the Quick Save extension; `newtab/` contains the new-tab replacement extension. `extensions-shared/` holds the code both bundle (sign-in, bridge, theme, build settings); `extensions-shared/profile.ts` lists what differs. Both use a content-script auth/local-data bridge on the main app domain.
+WXT-based cross-browser extension packages (Chrome MV3, Firefox MV2). `quicksave/` contains the Quick Save extension; `newtab/` contains the new-tab replacement extension. `extensions-shared/` holds the code both bundle (sign-in, bridge, theme, build settings); `extensions-shared/profile.ts` lists what differs. Both use a content-script bridge on the main app domain for sign-in, theme and bookmark import; only Quick Save exchanges local library data.
 
 ### Authentication
 
