@@ -8,7 +8,7 @@ const future = () => Math.floor(Date.now() / 1000) + 3600;
 
 async function load() {
   vi.resetModules();
-  return import('../../quicksave/src/lib/auth');
+  return import('../../extensions-shared/auth');
 }
 
 describe('isAcceptableAppToken (#49)', () => {
@@ -31,12 +31,5 @@ describe('isAcceptableAppToken (#49)', () => {
     vi.stubEnv('VITE_CLERK_FRONTEND_API', 'https://clerk.brutebookmarks.com');
     const { isAcceptableAppToken } = await load();
     expect(isAcceptableAppToken(token)).toBe(false);
-  });
-
-  it('keeps both extensions on the same auth helpers', async () => {
-    const { readFileSync } = await import('node:fs');
-    for (const file of ['lib/auth.ts', 'entrypoints/background.ts', 'entrypoints/content.ts']) {
-      expect(readFileSync(`newtab/src/${file}`, 'utf8')).toBe(readFileSync(`quicksave/src/${file}`, 'utf8'));
-    }
   });
 });

@@ -1,5 +1,5 @@
 import { ConvexHttpClient } from 'convex/browser';
-import { extensionAuth } from './extension-auth';
+import { getValidConvexToken, refreshConvexToken } from './extension-auth';
 
 const CONVEX_URL = import.meta.env.VITE_CONVEX_URL as string;
 
@@ -24,7 +24,7 @@ export function setAuthToken(token: string | null): void {
 export async function runAuthenticatedRequest<T>(
   request: (client: ConvexHttpClient) => Promise<T>,
 ): Promise<T> {
-  const token = await extensionAuth.getValidConvexToken();
+  const token = await getValidConvexToken();
   if (!token) throw new Error('Extension authentication is unavailable.');
   setAuthToken(token);
 
@@ -33,7 +33,7 @@ export async function runAuthenticatedRequest<T>(
   } catch (error) {
     if (!isAuthenticationError(error)) throw error;
 
-    const refreshedToken = await extensionAuth.refreshConvexToken();
+    const refreshedToken = await refreshConvexToken();
     if (!refreshedToken) throw error;
     setAuthToken(refreshedToken);
     return await request(getClient());

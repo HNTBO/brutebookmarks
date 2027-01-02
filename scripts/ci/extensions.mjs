@@ -17,20 +17,6 @@ const systemKeys = new Set([
 const systemEnv = Object.fromEntries(Object.entries(process.env)
   .filter(([key]) => systemKeys.has(key.toUpperCase())));
 
-// Both extensions carry their own copy of the auth, bridge and save code.
-// Until they share one, any edit must land in both (#62).
-const sharedFiles = [
-  'entrypoints/background.ts', 'entrypoints/content.ts',
-  'lib/action-icon.ts', 'lib/api.ts', 'lib/auth.ts', 'lib/chromium-clerk.ts',
-  'lib/extension-auth.ts', 'lib/local-quick-save.ts', 'lib/types.ts',
-];
-const readSource = (extension, file) =>
-  readFileSync(join(root, extension, 'src', file), 'utf8').replace(/\r\n/g, '\n');
-for (const file of sharedFiles) {
-  assert.equal(readSource('newtab', file), readSource('quicksave', file),
-    `quicksave/src/${file} and newtab/src/${file} must stay identical`);
-}
-
 // A production build must never reach a local development server, directly
 // or through a pattern broad enough to cover one.
 function isLocalOrBroad(pattern) {
@@ -77,6 +63,7 @@ for (const extension of ['quicksave', 'newtab']) {
     run('run', build);
     const manifest = JSON.parse(readFileSync(join(cwd, '.output', output, 'manifest.json'), 'utf8'));
     assert.equal(manifest.manifest_version, version);
+    assert.equal(manifest.permissions.includes('tabs'), extension === 'quicksave', 'Only Quick Save reads open tabs');
     for (const script of manifest.content_scripts ?? []) assertNoLocalHosts(script.matches, `${output} content_scripts.matches`);
     assertNoLocalHosts(manifest.host_permissions, `${output} host_permissions`);
     assertNoLocalHosts(manifest.permissions?.filter((permission) => permission.includes('://') || permission === '<all_urls>'), `${output} permissions`);

@@ -60,9 +60,6 @@ Stores bookmark data, category structure, user preferences, and cached theme set
 Bookmarks justification:
 Imports bookmarks from Chrome's built-in bookmark manager only when the user explicitly requests it in the main app. Never accessed otherwise.
 
-Tabs justification:
-Opens BruteBookmarks in the background when needed to refresh authentication and keep the new tab experience connected to the user's account.
-
 Host permission justification:
 Connects to BruteBookmarks and Convex Cloud over encrypted HTTPS/WSS to load the user's bookmark dashboard and sync bookmark data across devices. Only used for BruteBookmarks functionality.
 

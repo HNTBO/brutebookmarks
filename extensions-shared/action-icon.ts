@@ -5,7 +5,6 @@ export type ActionIconGlyph = 'quicksave' | 'newtab';
 export interface ActionIconTheme {
   theme: ThemeMode;
   resolvedTheme?: ResolvedTheme;
-  accentColor?: string | null;
   accentColorDark: string | null;
   accentColorLight: string | null;
 }
@@ -18,7 +17,7 @@ const DEFAULT_LIGHT_ACCENT = '#002b36';
 
 let lastIconKey = '';
 
-export function resolveActionIconTheme(theme: ThemeMode): ResolvedTheme {
+function resolveActionIconTheme(theme: ThemeMode): ResolvedTheme {
   if (theme !== 'auto') return theme;
   if (typeof matchMedia === 'undefined') return 'dark';
   return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -33,14 +32,13 @@ function getResolvedActionIconTheme(theme: ActionIconTheme): ResolvedTheme {
 
 export async function updateActionIconForTheme(
   theme: ActionIconTheme,
-  glyph: ActionIconGlyph = 'quicksave',
+  glyph: ActionIconGlyph,
 ): Promise<void> {
   if (!browser.action?.setIcon) return;
 
   const resolvedTheme = getResolvedActionIconTheme(theme);
   const accent =
     (resolvedTheme === 'dark' ? theme.accentColorDark : theme.accentColorLight) ||
-    theme.accentColor ||
     (resolvedTheme === 'dark' ? DEFAULT_DARK_ACCENT : DEFAULT_LIGHT_ACCENT);
   const background = resolvedTheme === 'dark' ? DARK_BACKGROUND : LIGHT_BACKGROUND;
   const key = `${glyph}:${resolvedTheme}:${background}:${accent}`;

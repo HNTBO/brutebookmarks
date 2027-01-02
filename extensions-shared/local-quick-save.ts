@@ -1,34 +1,11 @@
-export interface LocalBookmark {
-  id: string;
-  title: string;
-  url: string;
-  iconPath?: string | null;
-  importedFavicon?: true;
-  order?: number;
-}
+import type {
+  BridgeLocalBookmark as LocalBookmark,
+  BridgeLocalCategory as LocalCategory,
+  BridgeLocalQuickSave as LocalQuickSave,
+  BridgeLocalSnapshot as LocalQuickSaveSnapshot,
+} from '../src/shared/bridge-types';
 
-export interface LocalCategory {
-  id: string;
-  name: string;
-  order?: number;
-  groupId?: string;
-  bookmarks: LocalBookmark[];
-}
-
-export interface LocalQuickSave {
-  id: string;
-  categoryId: string;
-  categoryName?: string;
-  title: string;
-  url: string;
-  createdAt: number;
-}
-
-export interface LocalQuickSaveSnapshot {
-  version: 1;
-  updatedAt: number;
-  categories: LocalCategory[];
-}
+export type { LocalCategory, LocalQuickSave, LocalQuickSaveSnapshot };
 
 const LOCAL_SNAPSHOT_KEY = 'bb_local_quick_save_snapshot';
 const LOCAL_PENDING_KEY = 'bb_local_quick_save_pending';
@@ -92,14 +69,17 @@ export async function getLocalSnapshot(): Promise<LocalQuickSaveSnapshot | null>
   };
 }
 
-export async function storeLocalSnapshot(categories: LocalCategory[]): Promise<LocalQuickSaveSnapshot> {
+export async function storeLocalSnapshot(categories: LocalCategory[]): Promise<void> {
   const snapshot: LocalQuickSaveSnapshot = {
     version: 1,
     updatedAt: Date.now(),
     categories: normalizeCategories(categories),
   };
   await browser.storage.local.set({ [LOCAL_SNAPSHOT_KEY]: snapshot });
-  return snapshot;
+}
+
+export async function clearLocalQuickSaveData(): Promise<void> {
+  await browser.storage.local.remove([LOCAL_SNAPSHOT_KEY, LOCAL_PENDING_KEY]);
 }
 
 export async function getPendingLocalQuickSaves(): Promise<LocalQuickSave[]> {
@@ -119,12 +99,11 @@ export async function saveLocalBookmark(
   categoryId: string,
   title: string,
   url: string,
-): Promise<{ snapshot: LocalQuickSaveSnapshot; pending: LocalQuickSave }> {
+): Promise<LocalQuickSave> {
   const snapshot = await getLocalSnapshot();
   if (!snapshot) throw new Error('Open BruteBookmarks once in local mode before using local Quick Save.');
 
-  const categories = normalizeCategories(snapshot.categories);
-  const category = categories.find((item) => item.id === categoryId);
+  const category = snapshot.categories.find((item) => item.id === categoryId);
   if (!category) throw new Error('Category no longer exists. Open BruteBookmarks to refresh Quick Save.');
 
   const pending: LocalQuickSave = {
@@ -136,9 +115,7 @@ export async function saveLocalBookmark(
     createdAt: Date.now(),
   };
 
-  const maxOrder = category.bookmarks.reduce((max, bookmark) => {
-    return Math.max(max, typeof bookmark.order === 'number' ? bookmark.order : 0);
-  }, 0);
+  const maxOrder = category.bookmarks.reduce((max, bookmark) => Math.max(max, bookmark.order ?? 0), 0);
   category.bookmarks.push({
     id: pending.id,
     title,
@@ -147,10 +124,10 @@ export async function saveLocalBookmark(
     order: maxOrder + 1,
   });
 
-  const [updatedSnapshot, existingPending] = await Promise.all([
-    storeLocalSnapshot(categories),
+  const [, existingPending] = await Promise.all([
+    storeLocalSnapshot(snapshot.categories),
     getPendingLocalQuickSaves(),
   ]);
   await browser.storage.local.set({ [LOCAL_PENDING_KEY]: [...existingPending, pending] });
-  return { snapshot: updatedSnapshot, pending };
+  return pending;
 }
