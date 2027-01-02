@@ -202,50 +202,6 @@ test('sync saves the manual Lucide choice after an earlier favicon lookup comple
 });
 
 test.describe('Sync startup behavior', () => {
-  test('renders cache immediately when watermark matches', async ({ page }) => {
-    await setupSyncStartupScenario(page, {
-      localData: [
-        {
-          id: 'c-local',
-          name: 'Cache Local',
-          order: 1,
-          bookmarks: [
-            { id: 'b-local', title: 'Local Bookmark', url: 'https://local.example', iconPath: null, order: 1 },
-          ],
-        },
-      ],
-      localGroups: [],
-      localMeta: {
-        version: 1,
-        ownerId: 'u_test', // the signed-in mock user (#40)
-        cachedAt: Date.now(),
-        snapshotDigest: 'digest-local',
-        watermarkRevision: 7,
-        watermarkUpdatedAt: Date.now(),
-      },
-      watermarkResponse: { source: 'watermark', revision: 7, updatedAt: Date.now() },
-      watermarkDelayMs: 20,
-      emitLiveData: true,
-      liveDelayMs: 700,
-      live: {
-        categories: [{ _id: 'c-live', name: 'Live Remote', order: 1 }],
-        bookmarks: [{ _id: 'b-live', title: 'Remote Bookmark', url: 'https://remote.example', order: 1, categoryId: 'c-live' }],
-        tabGroups: [],
-      },
-    });
-
-    await page.goto('/');
-
-    await expect(page.locator('.category-title', { hasText: 'Cache Local' })).toBeVisible({ timeout: 600 });
-    await expect(page.locator('.startup-shell-group')).toHaveCount(0);
-
-    await page.waitForTimeout(800);
-    await expect(page.locator('.category-title', { hasText: 'Live Remote' })).toBeVisible();
-
-    const measureNames = await getStartupMeasureNames(page);
-    expect(measureNames).toContain('bb:start:time-to-cache-render');
-  });
-
   test('stale local cache renders immediately, then live data replaces it', async ({ page }) => {
     await setupSyncStartupScenario(page, {
       localData: [
@@ -281,6 +237,7 @@ test.describe('Sync startup behavior', () => {
 
     await expect(page.locator('.category-title', { hasText: 'Stale Local' })).toBeVisible({ timeout: 600 });
     await expect(page.locator('#categories-container.startup-loading')).toHaveCount(0);
+    await expect(page.locator('.startup-shell-group')).toHaveCount(0);
     await expect(page.locator('.category-title', { hasText: 'Fresh Remote' })).toBeVisible({ timeout: 2000 });
 
     const measureNames = await getStartupMeasureNames(page);

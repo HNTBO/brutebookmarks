@@ -21,7 +21,6 @@ export function initConvexClient(): ConvexClient | null {
   }
 
   client = new ConvexClient(url);
-  console.log('[Convex] Client initialized, connecting to:', url);
   return client;
 }
 

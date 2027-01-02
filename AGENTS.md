@@ -4,11 +4,6 @@
 
 This project no longer uses **bd** / Beads for issue tracking.
 
-- Do not run `bd` commands.
-- Do not create or update beads.
-- Do not refresh `.beads/issues.jsonl`.
-- Treat any `.beads` files or historical bead ids as archived context only.
-
 Use normal Git history, pull requests, code review notes, and `docs/development-backlog.md` for durable project context.
 
 ## Landing the Plane (Session Completion)
@@ -28,6 +23,5 @@ When ending a work session, complete the relevant steps below.
 
 ## Critical Rules
 
-- Do not use `bd`; the project has been un-beaded.
 - Do not turn durable backlog notes into a microtask log. Use commits and code review for short-horizon execution detail.
 - Never overwrite or revert unrelated user changes in the dirty worktree.

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { lookupCachedFavicons } from '../../convex/faviconCache';
 import { getFoundingMemberStats } from '../../convex/preferences';
-import { fetchPageTitle } from '../../convex/metadata';
 
 const run = <A>(fn: unknown, ctx: unknown, args: A) => (fn as { _handler(c: unknown, a: A): Promise<unknown> })._handler(ctx, args);
 
@@ -28,15 +27,6 @@ describe('getFoundingMemberStats (#64)', () => {
     expect(withIndex).toHaveBeenCalledWith('by_founding_member', expect.any(Function));
     expect(take).toHaveBeenCalledWith(1000);
     expect(collect).not.toHaveBeenCalled();
-  });
-});
-
-describe('fetchPageTitle fallback (#64)', () => {
-  it('names an IP-address link by its address, not its first octet', async () => {
-    const ctx = { auth: { getUserIdentity: async () => ({ subject: 'u' }) } };
-    // Private addresses are never fetched, so this exercises the fallback.
-    expect(await run(fetchPageTitle, ctx, { url: 'http://10.1.2.3/admin' })).toEqual({ title: '10.1.2.3' });
-    expect(await run(fetchPageTitle, ctx, { url: 'http://[::1]/' })).toEqual({ title: '[::1]' });
   });
 });
 

@@ -24,10 +24,6 @@ const SEED_DATA = JSON.stringify([
   },
 ]);
 
-function bookmarkCards(page: Page) {
-  return page.locator('.bookmark-card:not(.add-bookmark)');
-}
-
 async function setupLocalMode(page: Page): Promise<void> {
   await page.addInitScript((seedData: string) => {
     localStorage.setItem('appMode', 'local');
@@ -45,7 +41,6 @@ async function getBookmarkTitles(page: Page, categoryId: string): Promise<string
   );
 }
 
-/** Get ordered category names. */
 async function getCategoryNames(page: Page): Promise<string[]> {
   return page.$$eval('.category-title', (els) =>
     els.map((el) => el.textContent?.trim() ?? ''),
@@ -56,12 +51,10 @@ test.describe('Bookmark drag reorder', () => {
   test('dragging first bookmark past second reorders them', async ({ page }) => {
     await setupLocalMode(page);
 
-    // Get initial order within first category
     const titlesBefore = await getBookmarkTitles(page, 'drag-cat-1');
     expect(titlesBefore[0]).toBe('Alpha');
     expect(titlesBefore[1]).toBe('Beta');
 
-    // Get the first two card bounding boxes
     const firstCatCards = page.locator('[data-category-id="drag-cat-1"] .bookmark-card:not(.add-bookmark)');
     const firstCard = firstCatCards.nth(0);
     const secondCard = firstCatCards.nth(1);
@@ -74,20 +67,18 @@ test.describe('Bookmark drag reorder', () => {
     const endX = secondBox.x + secondBox.width / 2;
     const endY = secondBox.y + secondBox.height / 2;
 
-    // Perform the drag
     await page.mouse.move(startX, startY);
     await page.mouse.down();
     await page.mouse.move(startX + 10, startY, { steps: 3 }); // past threshold
     await page.mouse.move(endX, endY, { steps: 10 });
     await page.mouse.up();
 
-    // Wait for rerender
-    await page.waitForTimeout(300);
-
     // Alpha lands after Beta, and the new order is what was saved.
-    expect(await getBookmarkTitles(page, 'drag-cat-1')).toEqual(['Beta', 'Alpha', 'Gamma']);
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('speedDialData') ?? '[]'));
-    expect(saved[0].bookmarks.map((b: { title: string }) => b.title)).toEqual(['Beta', 'Alpha', 'Gamma']);
+    await expect(page.locator('[data-category-id="drag-cat-1"] .bookmark-title')).toHaveText(['Beta', 'Alpha', 'Gamma']);
+    await expect.poll(async () => {
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('speedDialData') ?? '[]'));
+      return saved[0].bookmarks.map((b: { title: string }) => b.title);
+    }).toEqual(['Beta', 'Alpha', 'Gamma']);
   });
 
   test('drag cancel via Escape preserves original order', async ({ page }) => {
@@ -103,7 +94,6 @@ test.describe('Bookmark drag reorder', () => {
     const startX = firstBox.x + firstBox.width / 2;
     const startY = firstBox.y + firstBox.height / 2;
 
-    // Start drag
     await page.mouse.move(startX, startY);
     await page.mouse.down();
     await page.mouse.move(startX + 10, startY, { steps: 3 });
@@ -111,14 +101,13 @@ test.describe('Bookmark drag reorder', () => {
     // The drag really started, so Escape has something to cancel.
     await expect(page.locator('body')).toHaveClass(/\bdragging\b/);
 
-    // Cancel
     await page.keyboard.press('Escape');
     await expect(page.locator('body')).not.toHaveClass(/\bdragging\b/);
+    await expect(page.locator('.drag-proxy')).toHaveCount(0);
     await page.mouse.up();
 
     await page.waitForTimeout(200);
 
-    // Order should be unchanged
     const titlesAfter = await getBookmarkTitles(page, 'drag-cat-1');
     expect(titlesAfter).toEqual(titlesBefore);
   });
@@ -149,8 +138,6 @@ test.describe('Category drag reorder', () => {
     await page.mouse.move(startX, endY, { steps: 15 });
     await page.mouse.up();
 
-    await page.waitForTimeout(300);
-
-    expect(await getCategoryNames(page)).toEqual(['Second Category', 'Links']);
+    await expect(page.locator('.category-title')).toHaveText(['Second Category', 'Links']);
   });
 });

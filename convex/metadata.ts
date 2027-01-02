@@ -20,30 +20,17 @@ function decodeHTMLEntities(text: string): string {
     .replace(/&nbsp;/g, " ");
 }
 
-function domainFallback(url: string): string | null {
-  try {
-    const hostname = new URL(url).hostname.replace(/^www\./, "");
-    // An IP address has no name to take; show it whole, not "169".
-    if (/^\[|^\d+(\.\d+){3}$/.test(hostname)) return hostname;
-    // Capitalize first letter of each part: "github.com" -> "GitHub"
-    const name = hostname.split(".")[0];
-    return name.charAt(0).toUpperCase() + name.slice(1);
-  } catch {
-    return null;
-  }
-}
-
+/** The page's own title, or null when it has none: the client then names the link after its host. */
 export const fetchPageTitle = action({
   args: { url: v.string() },
   handler: async (ctx, { url }): Promise<{ title: string | null }> => {
-    // Require authentication
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated");
 
     // Only public http(s) URLs are fetched (SSRF protection). safeFetch
     // repeats this check for every hop and for the resolved addresses.
     if (!isPublicHttpUrl(url)) {
-      return { title: domainFallback(url) };
+      return { title: null };
     }
 
     try {
@@ -57,12 +44,12 @@ export const fetchPageTitle = action({
 
       if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) {
         await response.body?.cancel().catch(() => {});
-        return { title: domainFallback(url) };
+        return { title: null };
       }
 
       // Read only first 16KB
       const reader = response.body?.getReader();
-      if (!reader) return { title: domainFallback(url) };
+      if (!reader) return { title: null };
 
       let html = "";
       const decoder = new TextDecoder();
@@ -73,22 +60,17 @@ export const fetchPageTitle = action({
       }
       await reader.cancel().catch(() => {});
 
-      // Extract <title> via regex
       const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-      if (!match) return { title: domainFallback(url) };
+      if (!match) return { title: null };
 
       let title = decodeHTMLEntities(match[1]).trim();
-      // Collapse whitespace
       title = title.replace(/\s+/g, " ");
 
-      if (!title) return { title: domainFallback(url) };
-
-      // Strip common site-name suffixes
       title = title.replace(SUFFIX_PATTERN, "").trim();
 
-      return { title: title || domainFallback(url) };
+      return { title: title || null };
     } catch {
-      return { title: domainFallback(url) };
+      return { title: null };
     }
   },
 });

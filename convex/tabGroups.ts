@@ -15,74 +15,6 @@ export const list = query({
   },
 });
 
-export const create = mutation({
-  args: { name: v.string() },
-  handler: async (ctx, { name }) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error('Not authenticated');
-    validateName(name, 'Tab group name');
-    const userId = identity.subject;
-
-    const existing = await ctx.db
-      .query('tabGroups')
-      .withIndex('by_user_order', (q) => q.eq('userId', userId))
-      .collect();
-    if (existing.length >= MAX_TAB_GROUPS_PER_USER) throw new Error('Tab group limit reached');
-    const maxOrder = existing.reduce((max, g) => Math.max(max, g.order), 0);
-
-    const groupId = await ctx.db.insert('tabGroups', {
-      name,
-      order: maxOrder + 1,
-      userId,
-    });
-    await bumpUserWatermark(ctx, userId);
-    return groupId;
-  },
-});
-
-export const update = mutation({
-  args: { id: v.id('tabGroups'), name: v.string() },
-  handler: async (ctx, { id, name }) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error('Not authenticated');
-    validateName(name, 'Tab group name');
-
-    const group = await ctx.db.get(id);
-    if (!group || group.userId !== identity.subject) {
-      throw new Error('Tab group not found');
-    }
-    await ctx.db.patch(id, { name });
-    await bumpUserWatermark(ctx, identity.subject);
-  },
-});
-
-export const remove = mutation({
-  args: { id: v.id('tabGroups') },
-  handler: async (ctx, { id }) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error('Not authenticated');
-
-    const group = await ctx.db.get(id);
-    if (!group || group.userId !== identity.subject) {
-      throw new Error('Tab group not found');
-    }
-
-    // Ungroup all categories in this group
-    const categories = await ctx.db
-      .query('categories')
-      .withIndex('by_user', (q) => q.eq('userId', identity.subject))
-      .collect();
-    for (const cat of categories) {
-      if (cat.groupId === id) {
-        await ctx.db.patch(cat._id, { groupId: undefined });
-      }
-    }
-
-    await ctx.db.delete(id);
-    await bumpUserWatermark(ctx, identity.subject);
-  },
-});
-
 export const reorder = mutation({
   args: { id: v.id('tabGroups'), order: v.float64() },
   handler: async (ctx, { id, order }) => {
@@ -116,7 +48,6 @@ export const mergeInto = mutation({
     if (!source || source.userId !== userId) throw new Error('Source group not found');
     if (!target || target.userId !== userId) throw new Error('Target group not found');
 
-    // Find all categories in the target group to compute max order
     const allCats = await ctx.db
       .query('categories')
       .withIndex('by_user', (q) => q.eq('userId', userId))
@@ -124,14 +55,12 @@ export const mergeInto = mutation({
     const targetCats = allCats.filter((c) => c.groupId === targetId);
     let maxOrder = targetCats.reduce((max, c) => Math.max(max, c.order), 0);
 
-    // Move source categories into target group
     const sourceCats = allCats.filter((c) => c.groupId === sourceId);
     for (const cat of sourceCats) {
       maxOrder += 1;
       await ctx.db.patch(cat._id, { groupId: targetId, order: maxOrder });
     }
 
-    // Delete the now-empty source group
     await ctx.db.delete(sourceId);
     await bumpUserWatermark(ctx, userId);
   },

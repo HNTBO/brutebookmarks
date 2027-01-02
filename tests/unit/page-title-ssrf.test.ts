@@ -23,7 +23,7 @@ it.each([
 ])('does not fetch %s', async (url) => {
   vi.mocked(safeFetch).mockClear();
   const { title } = await action._handler(ctx, { url });
-  expect(title).not.toBe('Public page');
+  expect(title).toBeNull();
   expect(safeFetch).not.toHaveBeenCalled();
 });
 

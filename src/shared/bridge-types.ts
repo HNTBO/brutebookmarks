@@ -3,20 +3,13 @@
  * them (src/utils/extension-bridge.ts, src/auth/clerk.ts, src/main.ts).
  *
  * The extensions do not import this file: quicksave/ and newtab/ build on their
- * own, and their content scripts (src/entrypoints/content.ts) and background
- * workers (src/entrypoints/background.ts) restate the same message shapes.
- * Keep them in step when a message changes.
+ * own, and their content scripts (src/entrypoints/content.ts) restate the same
+ * message shapes. Keep them in step when a message changes.
  */
 
 export const BRIDGE_VERSION = 1;
 
 // --- Page ↔ Content Script (window.postMessage) ---
-
-/** Content script → Page: extension is installed */
-export interface BridgeMsgInstalled {
-  type: 'BB_EXT_INSTALLED';
-  v: typeof BRIDGE_VERSION;
-}
 
 /** Page → Content script: send auth token */
 export interface BridgeMsgAuth {
@@ -35,17 +28,10 @@ export interface BridgeMsgRequestBookmarks {
 /** Content script → Page: browser bookmarks result */
 export interface BridgeMsgBookmarksResult {
   type: 'BB_EXT_BOOKMARKS_RESULT';
-  v: typeof BRIDGE_VERSION;
   requestId: string;
   success: boolean;
   bookmarks?: unknown[];
   error?: string;
-}
-
-/** Content script → Page: ask the app for a fresh token (sent without `v`) */
-export interface BridgeMsgRequestToken {
-  type: 'BB_EXT_REQUEST_TOKEN';
-  v?: typeof BRIDGE_VERSION;
 }
 
 /** Page → Content script: disconnect (sign out) */
@@ -103,34 +89,18 @@ export interface BridgeMsgLocalSnapshot {
   categories: BridgeLocalCategory[];
 }
 
-/** Page → Content script: ask extension for queued local Quick Saves. */
-export interface BridgeMsgLocalPendingRequest {
-  type: 'BB_EXT_LOCAL_PENDING_REQUEST';
-  v: typeof BRIDGE_VERSION;
-  requestId: string;
-}
-
 /** Content script → Page: queued local Quick Saves. */
 export interface BridgeMsgLocalPendingResult {
   type: 'BB_EXT_LOCAL_PENDING_RESULT';
-  v: typeof BRIDGE_VERSION;
   requestId: string;
   success: boolean;
   saves?: BridgeLocalQuickSave[];
   error?: string;
 }
 
-/** Page → Content script: ask extension for its local snapshot and queued saves. */
-export interface BridgeMsgLocalDataRequest {
-  type: 'BB_EXT_LOCAL_DATA_REQUEST';
-  v: typeof BRIDGE_VERSION;
-  requestId: string;
-}
-
 /** Content script → Page: extension local snapshot and queued saves. */
 export interface BridgeMsgLocalDataResult {
   type: 'BB_EXT_LOCAL_DATA_RESULT';
-  v: typeof BRIDGE_VERSION;
   requestId: string;
   success: boolean;
   snapshot?: BridgeLocalSnapshot | null;
@@ -151,90 +121,3 @@ export interface BridgeMsgLocalSaveNow {
   v: typeof BRIDGE_VERSION;
   save: BridgeLocalQuickSave;
 }
-
-/** Union of all page ↔ content script messages */
-export type BridgeMessage =
-  | BridgeMsgInstalled
-  | BridgeMsgAuth
-  | BridgeMsgRequestBookmarks
-  | BridgeMsgBookmarksResult
-  | BridgeMsgRequestToken
-  | BridgeMsgDisconnect
-  | BridgeMsgTheme
-  | BridgeMsgLocalSnapshot
-  | BridgeMsgLocalPendingRequest
-  | BridgeMsgLocalPendingResult
-  | BridgeMsgLocalDataRequest
-  | BridgeMsgLocalDataResult
-  | BridgeMsgLocalPendingAck
-  | BridgeMsgLocalSaveNow;
-
-// --- Content Script ↔ Background (runtime.sendMessage) ---
-
-/** Content script → Background: store auth token */
-export interface RuntimeMsgAuthToken {
-  type: 'BB_AUTH_TOKEN';
-  token: string;
-}
-
-/** Content script → Background: disconnect */
-export interface RuntimeMsgDisconnect {
-  type: 'BB_DISCONNECT';
-}
-
-/** Content script → Background: get browser bookmarks */
-export interface RuntimeMsgRequestBookmarks {
-  type: 'BB_REQUEST_BOOKMARKS';
-}
-
-/** Popup/background auth refresh request */
-export interface RuntimeMsgGetAuthToken {
-  type: 'BB_GET_AUTH_TOKEN';
-}
-
-/** Content script → Background: current theme/accent preferences */
-export interface RuntimeMsgTheme {
-  type: 'BB_THEME';
-  theme: 'dark' | 'light' | 'auto';
-  resolvedTheme: 'dark' | 'light';
-  accentColorDark: string | null;
-  accentColorLight: string | null;
-}
-
-export interface RuntimeMsgLocalSnapshot {
-  type: 'BB_LOCAL_SNAPSHOT';
-  categories: BridgeLocalCategory[];
-}
-
-export interface RuntimeMsgLocalGetData {
-  type: 'BB_LOCAL_GET_DATA';
-}
-
-export interface RuntimeMsgLocalSaveBookmark {
-  type: 'BB_LOCAL_SAVE_BOOKMARK';
-  categoryId: string;
-  title: string;
-  url: string;
-}
-
-export interface RuntimeMsgLocalGetPendingSaves {
-  type: 'BB_LOCAL_GET_PENDING_SAVES';
-}
-
-export interface RuntimeMsgLocalAckPendingSaves {
-  type: 'BB_LOCAL_ACK_PENDING_SAVES';
-  ids: string[];
-}
-
-/** Union of all runtime messages */
-export type RuntimeMessage =
-  | RuntimeMsgAuthToken
-  | RuntimeMsgDisconnect
-  | RuntimeMsgRequestBookmarks
-  | RuntimeMsgGetAuthToken
-  | RuntimeMsgTheme
-  | RuntimeMsgLocalSnapshot
-  | RuntimeMsgLocalGetData
-  | RuntimeMsgLocalSaveBookmark
-  | RuntimeMsgLocalGetPendingSaves
-  | RuntimeMsgLocalAckPendingSaves;

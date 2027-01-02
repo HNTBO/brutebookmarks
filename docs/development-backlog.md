@@ -10,104 +10,16 @@ The original bead ids are kept only as historical anchors.
 
 Original beads: `brute-bookmarks-xjkn`, `brute-bookmarks-d95d`, `brute-bookmarks-w6f6`, `brute-bookmarks-pgmz`, `brute-bookmarks-2ty2`
 
-Goal: replace the cached Convex JWT extension auth model with durable, renewable auth. The extension should be able to obtain a fresh Convex token on demand, survive browser restarts when the Clerk session is still valid, and support both Chromium-first and fallback browser paths.
-
-Current problem:
-
-- The extension stores one Convex JWT in browser storage.
-- Refresh depends on an open `brutebookmarks.com` tab.
-- Users can be forced to reconnect every few days.
-- This is not acceptable for a future new-tab extension that should feel persistent.
-
-Planned shape:
-
-- Build a shared extension auth adapter used by Quick Save and future entrypoints.
-- Prefer Clerk extension-native session sync on Chromium.
-- Keep a hardened website bridge fallback for Firefox and unsupported browsers.
-- Treat storage as short-lived UX/cache state, not the source of auth truth.
-- Before authenticated Convex calls, request a valid token from the adapter.
-- Make expiry, reconnect, and sign-out propagation explicit and recoverable.
+Durable auth has shipped for Chromium, with the website bridge as the fallback elsewhere: see `docs/extension-auth-arc.md`.
 
 Specific remaining work:
 
-- Define and implement the non-Chromium fallback path.
+- Test the website bridge fallback in Firefox.
 - Add focused tests and manual verification scripts for token expiry, browser restart, sign-out propagation, reconnect flows, and at least one fallback path.
 - Add enough observability to diagnose auth drift in production without exposing sensitive tokens.
 - Run the browser-level rollout matrix for the published Clerk-enabled builds (both extension origins were added to production `allowed_origins` on November 6, 2026).
 - Retrieve and track the New Tab developer public key if stable unpacked-build IDs are required.
 - Decide whether to upgrade Clerk from Hobby to Pro to increase the production maximum session lifetime from the current 7 days (inactivity timeout is currently disabled).
-
-Dependencies and order:
-
-1. Durable extension auth architecture.
-2. Chromium extension-native auth path.
-3. Firefox/unsupported-browser fallback path.
-4. Entrypoint refactor to use the shared adapter.
-5. Expiry/reconnect test coverage.
-
-### New-Tab Replacement Extension
-
-Original bead: `brute-bookmarks-t1z9`
-
-Build the extension new-tab replacement experience on top of durable extension auth. Keep this as the single strategic tracker for the new-tab workstream unless a future dependency needs to survive across sessions.
-
-Current note from the old tracker:
-
-- New-tab extension builds use the supplied new-tab artwork in manifest/action icons, including the 300px store/submission variant.
-
-### Chrome Web Store Submission
-
-Original beads: `brute-bookmarks-cck`, `brute-bookmarks-2oh`
-
-Prepare and submit the extension to the Chrome Web Store.
-
-Remaining submission context:
-
-- Store assets: 128x128 icon, 1280x800 screenshots, promotional tile, privacy policy, listing copy.
-- Developer account setup, 2FA, trader status, production build, test, and package ZIP were marked complete in beads.
-- The submission itself remained in progress.
-
-Current note from the old tracker:
-
-- Extension icon assets were prepared for Chrome submission.
-- Quick Save and New Tab variants have distinct manifest icon sets.
-- 16, 32, 48, 128, and 300 px PNG assets were generated from the supplied SVGs.
-
-### Multi-Tier Favicon Resolution
-
-Original beads: `brute-bookmarks-1v9`, `brute-bookmarks-s0j`, `brute-bookmarks-cft`
-
-Replace the single-source Google S2 favicon pipeline with a multi-tier server-side resolver that catches higher-quality icons for major services while keeping reliable fallbacks.
-
-Resolver strategy:
-
-1. Check Convex `faviconCache` and return cached results younger than 30 days.
-2. Try `https://{domain}/apple-touch-icon.png`.
-3. Try `https://{domain}/apple-touch-icon-precomposed.png`.
-4. Fetch the first chunk of page HTML and parse icon links.
-5. If a web manifest is declared, fetch `manifest.json` and choose the best icon.
-6. Try Icon Horse.
-7. Try DuckDuckGo icons.
-8. Fall back to Google S2.
-
-Implementation notes:
-
-- Create `convex/favicons.ts`.
-- Add `resolveFavicon(url)` returning `{ iconUrl, source }`.
-- Add `resolveFaviconBulk(urls)` for the settings "Fetch Favicons" flow.
-- Deduplicate bulk fetches by domain.
-- Reuse SSRF protection and streaming fetch patterns from `convex/metadata.ts`.
-- Use zero new npm dependencies.
-- Store resolved URLs in the existing icon path field.
-
-App integration:
-
-- On bookmark creation, if no manual icon was chosen, fire-and-forget `resolveFavicon()`.
-- Do not block modal close while favicon resolution runs.
-- When a result returns, update the bookmark icon path.
-- In local mode, keep the current Google S2 behavior.
-- Rewrite the settings "Fetch Favicons" flow to call `resolveFaviconBulk()`.
-- Show useful progress, including domain deduplication when possible.
 
 ### Icon Studio
 
@@ -171,6 +83,8 @@ The beads archive also contained many closed implementation tasks. The useful co
 - Browser bookmark import through an extension bridge.
 - Quick Save, including signed-out local Quick Save.
 - New Tab and Quick Save package split.
+- Durable extension auth on Chromium, and the New Tab Chrome Web Store release.
+- Multi-tier favicon resolver (`convex/favicons.ts`).
 - Mobile interaction phases, including long-press menus, tab carousel, and iOS safe areas.
 - Pointer Events interaction overhaul.
 - Undo/redo system.

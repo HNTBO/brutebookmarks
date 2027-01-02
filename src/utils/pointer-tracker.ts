@@ -1,28 +1,14 @@
 import { DRAG_THRESHOLD } from './interaction-constants';
 
 interface DragTrackingOptions {
-  /** The element to track pointer events on. */
   element: HTMLElement;
-  /** Distance in px before onThresholdExceeded fires (default: DRAG_THRESHOLD). */
-  threshold?: number;
   /** Called once when the pointer moves past the threshold. */
   onThresholdExceeded: (e: PointerEvent) => void;
-  /** Prevent native dragstart on the element (needed for handles with child images). */
-  preventDragStart?: boolean;
 }
 
-/**
- * Attach pointer-based drag tracking to an element.
- *
- * Encapsulates the repeated pattern: pointerdown start, pointermove
- * threshold check, pointerup/pointercancel cleanup, setPointerCapture,
- * isPrimary filtering, and non-passive touchmove scroll prevention.
- */
 export function attachDragTracking({
   element,
-  threshold = DRAG_THRESHOLD,
   onThresholdExceeded,
-  preventDragStart = false,
 }: DragTrackingOptions): void {
   let startX = 0;
   let startY = 0;
@@ -30,9 +16,7 @@ export function attachDragTracking({
 
   element.style.touchAction = 'none';
 
-  if (preventDragStart) {
-    element.addEventListener('dragstart', (e) => e.preventDefault());
-  }
+  element.addEventListener('dragstart', (e) => e.preventDefault());
 
   element.addEventListener('pointerdown', (e: PointerEvent) => {
     if (e.button !== 0 || !e.isPrimary) return;
@@ -46,7 +30,7 @@ export function attachDragTracking({
     if (!tracking || !e.isPrimary) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
-    if (Math.sqrt(dx * dx + dy * dy) > threshold) {
+    if (Math.sqrt(dx * dx + dy * dy) > DRAG_THRESHOLD) {
       tracking = false;
       onThresholdExceeded(e);
     }

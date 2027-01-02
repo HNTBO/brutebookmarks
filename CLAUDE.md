@@ -80,7 +80,7 @@ convex/
   auth.config.ts             # Clerk JWT issuer config
   categories.ts              # Category CRUD + reorder
   bookmarks.ts               # Bookmark CRUD + reorder + bulk import/erase
-  tabGroups.ts               # Tab group CRUD + reorder
+  tabGroups.ts               # Tab group create, merge + reorder
   preferences.ts             # User preferences get/set
   seed.ts                    # Default layout seeding for new users
   syncMeta.ts                # Per-user change watermark (instant cache render)
@@ -115,22 +115,9 @@ The icon picker (`src/components/icon-picker.ts`) works without the old Express 
 
 ## Environment Variables
 
-```env
-VITE_CLERK_PUBLISHABLE_KEY=pk_test_...  # Clerk publishable key (baked into frontend at build)
-VITE_CONVEX_URL=https://...convex.cloud  # Convex deployment URL (baked into frontend at build)
-CONVEX_DEPLOY_KEY=prod:...               # Convex deploy key (Vercel Production build only, not in frontend)
-CLERK_JWT_ISSUER_DOMAIN=https://...      # Clerk JWT issuer (Convex dashboard env var)
-```
+See `.env.example` for the app, and `.env.example` in `quicksave/` and `newtab/` for the extensions.
 
 ## Data Storage
 
 - **Convex**: categories, bookmarks, tabGroups, userPreferences tables
 - **localStorage**: `speedDialData` (instant-render cache), theme/accent/cardSize/pageWidth
-
-## Tech Stack
-
-- **Frontend**: TypeScript, Vite, CSS custom properties for theming
-- **Backend**: Convex (real-time subscriptions, mutations, actions)
-- **Auth**: Clerk (`@clerk/clerk-js` frontend SDK)
-- **Deployment**: Vercel (frontend) + Convex Cloud (backend)
-- **Extension**: WXT framework (Chrome + Firefox from single source)

@@ -1,10 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { detectFormat, parseJSON } from '../../src/utils/bookmark-parsers';
 
-// ---------------------------------------------------------------------------
-// detectFormat
-// ---------------------------------------------------------------------------
-
 describe('detectFormat', () => {
   it('detects Netscape HTML format by DOCTYPE', () => {
     const html = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><DT>...';
@@ -34,10 +30,6 @@ describe('detectFormat', () => {
     expect(detectFormat('Some random text with no special start')).toBe('unknown');
   });
 });
-
-// ---------------------------------------------------------------------------
-// parseJSON
-// ---------------------------------------------------------------------------
 
 describe('parseJSON', () => {
   it('parses a valid category array', () => {

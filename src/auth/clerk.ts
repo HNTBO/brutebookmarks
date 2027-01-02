@@ -7,7 +7,6 @@ import type { BridgeMsgDisconnect, BridgeMsgAuth } from '../shared/bridge-types'
 import { guardSignOut, rememberGoogleSignIn, tryGoogleReauth } from './google-reauth';
 
 let clerk: ClerkInstance | null = null;
-const mountedUserButtonTargets = new WeakSet<HTMLElement>();
 const avatarObservers = new WeakMap<HTMLElement, MutationObserver>();
 const monitoredAvatarImages = new WeakSet<HTMLImageElement>();
 
@@ -35,15 +34,15 @@ declare global {
 }
 
 /**
- * Inject one of Clerk's CDN scripts and wait until it has set its global.
+ * Inject one of Clerk's CDN scripts and resolve with the global it sets.
  * The browser may already have the file cached thanks to the <link rel="preload"> in index.html.
  * The globals may be set just after the load event, so poll for them.
  */
-function loadClerkScript(
+function loadClerkScript<T>(
   { url, integrity }: { url: string; integrity: string },
   globalName: 'Clerk' | '__internal_ClerkUICtor',
   publishableKey?: string,
-): Promise<void> {
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.async = true;
@@ -55,8 +54,9 @@ function loadClerkScript(
     script.addEventListener('load', () => {
       const start = Date.now();
       const check = () => {
-        if ((window as any)[globalName]) {
-          resolve();
+        const value = (window as any)[globalName];
+        if (value) {
+          resolve(value);
         } else if (Date.now() - start > 10000) {
           reject(new Error(`${globalName} not available on window after 10s`));
         } else {
@@ -92,38 +92,28 @@ export async function initClerk(): Promise<ClerkInstance | null> {
       return null;
     }
 
-    console.log('[Auth] Loading Clerk SDK from CDN...');
     // Sessions and sync only need the core script, so do not wait for the
     // sign-in window's script here: Clerk mounts its components once it arrives.
-    const clerkUI = loadClerkScript(CLERK_SCRIPTS.ui, '__internal_ClerkUICtor')
-      .then(() => (window as any).__internal_ClerkUICtor);
+    const clerkUI = loadClerkScript<any>(CLERK_SCRIPTS.ui, '__internal_ClerkUICtor');
     clerkUI.catch((err) => console.error('[Auth] Clerk interface unavailable:', err));
-    await loadClerkScript(CLERK_SCRIPTS.core, 'Clerk', publishableKey);
 
     // With data-clerk-publishable-key, window.Clerk is the auto-created instance
-    clerk = (window as any).Clerk;
-    if (!clerk) {
-      throw new Error('Clerk instance not available after script load');
-    }
+    clerk = await loadClerkScript<ClerkInstance>(CLERK_SCRIPTS.core, 'Clerk', publishableKey);
 
-    console.log('[Auth] Clerk instance ready, calling load()...');
     await clerk.load({
       ui: { ClerkUI: clerkUI },
       afterSignOutUrl: '/',
     });
 
-    console.log('[Auth] Clerk loaded, user:', clerk.user ? 'signed in' : 'not signed in');
     guardSignOut(clerk);
 
     if (clerk.user) {
       mountUserButton();
     } else {
-      console.log('[Auth] Showing sign-in overlay');
-      showSignInOverlay({ showLocalEscape: true });
+      showSignInOverlay(clerk);
       void tryGoogleReauth(clerk);
     }
 
-    // Listen for user sign-in/sign-out events
     clerk.addListener(({ user }) => {
       if (user) {
         if (clerk) rememberGoogleSignIn(clerk);
@@ -151,7 +141,6 @@ export async function initClerk(): Promise<ClerkInstance | null> {
 function mountUserButton(): void {
   if (!clerk) return;
 
-  // Mount to both desktop and mobile avatar containers
   const targets = ['clerk-user-button', 'mobile-avatar-btn'];
   for (const id of targets) {
     const container = document.getElementById(id) as HTMLDivElement | null;
@@ -159,26 +148,21 @@ function mountUserButton(): void {
     const mount = container.querySelector<HTMLDivElement>('.clerk-user-button-mount') ?? container;
 
     // The DOM marker survives a re-evaluated module (for example after an HMR
-    // update), while the WeakSet above does not. Without it, a second Clerk
-    // root can be appended to the same target and show two profile pictures.
+    // update). Without it, a second Clerk root can be appended to the same
+    // target and show two profile pictures.
     const alreadyMounted = mount.dataset.clerkUserButtonMounted === 'true'
-      || mount.querySelector('.cl-userButtonRootBox, .cl-userButtonTrigger') !== null;
+      || mount.querySelector('.cl-userButtonTrigger') !== null;
 
-    if (!mountedUserButtonTargets.has(mount) && !alreadyMounted) {
+    if (!alreadyMounted) {
       // Mark before calling Clerk so concurrent/re-entrant initialization is
       // also idempotent. Clerk's mountUserButton API is synchronous.
       mount.dataset.clerkUserButtonMounted = 'true';
-      mountedUserButtonTargets.add(mount);
       try {
         clerk.mountUserButton(mount);
       } catch (error) {
         delete mount.dataset.clerkUserButtonMounted;
-        mountedUserButtonTargets.delete(mount);
         throw error;
       }
-    } else if (alreadyMounted) {
-      mount.dataset.clerkUserButtonMounted = 'true';
-      mountedUserButtonTargets.add(mount);
     }
 
     monitorAvatarImage(container, mount);
@@ -232,7 +216,6 @@ let _signInResolve: ((signedIn: boolean) => void) | null = null;
 let _escapeKeyHandler: ((e: KeyboardEvent) => void) | null = null;
 
 function dismissSignInOverlay(): void {
-  // Only act if the overlay is actually showing
   if (!document.getElementById('auth-overlay')) return;
   setAppMode('local');
   _localModeChosenHandler?.();
@@ -243,7 +226,7 @@ function dismissSignInOverlay(): void {
   }
 }
 
-function showSignInOverlay(options?: { showLocalEscape?: boolean }): void {
+function showSignInOverlay(instance: ClerkInstance): void {
   const overlay = document.createElement('div');
   overlay.id = 'auth-overlay';
   overlay.classList.add('auth-overlay');
@@ -252,13 +235,11 @@ function showSignInOverlay(options?: { showLocalEscape?: boolean }): void {
   signInContainer.id = 'clerk-sign-in';
   overlay.appendChild(signInContainer);
 
-  if (options?.showLocalEscape) {
-    const escapeBtn = document.createElement('button');
-    escapeBtn.textContent = 'Use locally instead';
-    escapeBtn.classList.add('auth-escape-btn');
-    escapeBtn.addEventListener('click', dismissSignInOverlay);
-    overlay.appendChild(escapeBtn);
-  }
+  const escapeBtn = document.createElement('button');
+  escapeBtn.textContent = 'Use locally instead';
+  escapeBtn.classList.add('auth-escape-btn');
+  escapeBtn.addEventListener('click', dismissSignInOverlay);
+  overlay.appendChild(escapeBtn);
 
   // Escape key dismisses the overlay (cleaned up in removeSignInOverlay)
   _escapeKeyHandler = (e: KeyboardEvent) => {
@@ -268,11 +249,9 @@ function showSignInOverlay(options?: { showLocalEscape?: boolean }): void {
 
   document.body.appendChild(overlay);
 
-  if (clerk) {
-    clerk.mountSignIn(signInContainer, {
-      fallbackRedirectUrl: window.location.origin,
-    });
-  }
+  instance.mountSignIn(signInContainer, {
+    fallbackRedirectUrl: window.location.origin,
+  });
 }
 
 function removeSignInOverlay(): void {
@@ -290,7 +269,6 @@ function removeSignInOverlay(): void {
  * Used by upgradeToSync() for local→sync migration.
  */
 export async function triggerSignIn(): Promise<boolean> {
-  // Already signed in
   if (clerk?.user) return true;
 
   // Clerk not loaded yet — init it first. When nobody is signed in, initClerk
@@ -317,9 +295,10 @@ export async function triggerSignIn(): Promise<boolean> {
   }
 
   // Clerk loaded but user not signed in — show overlay and wait
+  const instance = clerk;
   return new Promise<boolean>((resolve) => {
     _signInResolve = resolve;
-    showSignInOverlay({ showLocalEscape: true });
+    showSignInOverlay(instance);
   });
 }
 
@@ -330,10 +309,6 @@ export async function getAuthToken(options?: { template?: string }): Promise<str
   } catch {
     return null;
   }
-}
-
-export function getCurrentUser() {
-  return clerk?.user || null;
 }
 
 export function getClerkInstance(): ClerkInstance | null {
@@ -359,12 +334,12 @@ async function sendTokenToExtension(): Promise<void> {
   }
 }
 
+let _bridgeInitialized = false;
+
 /**
  * Start listening for extension token requests and auto-send on login.
  * Called once after Clerk initializes with an authenticated user.
  */
-let _bridgeInitialized = false;
-
 export function initExtensionBridge(): void {
   if (_bridgeInitialized) return;
   _bridgeInitialized = true;

@@ -21,10 +21,10 @@ class FakeCache {
   paths() { return [...this.entries.keys()].map((url) => new URL(url).pathname).sort(); }
 }
 
-/** Run public/sw.js against a fake cache and network; expose its helpers. */
-function loadWorker(network: Record<string, () => Response | Promise<Response>>) {
+/** Run public/sw.js against a fake cache (or the given Cache Storage) and network; expose its helpers. */
+function loadWorker(network: Record<string, () => Response | Promise<Response>>, cacheStorage?: object) {
   const cache = new FakeCache();
-  const caches = { open: async () => cache, match: (input: RequestInfo) => cache.match(input), keys: async () => ['bb-shell-v1'], delete: async () => true };
+  const caches = cacheStorage ?? { open: async () => cache, match: (input: RequestInfo) => cache.match(input), keys: async () => ['bb-shell-v1'], delete: async () => true };
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, ORIGIN);
     const handler = network[url.pathname];
@@ -36,7 +36,7 @@ function loadWorker(network: Record<string, () => Response | Promise<Response>>)
     cacheShell(response: Response): Promise<boolean>;
     handleAsset(request: Request): Promise<Response>;
   };
-  return { worker, cache, fetchMock };
+  return { worker, cache };
 }
 
 const html = (bundle: string) => new Response(
@@ -89,13 +89,9 @@ describe('service worker shell updates', () => {
   });
 
   it('recovers when Cache Storage itself fails: assets still load from the network', async () => {
-    const { worker } = loadWorker({ '/assets/v1.js': ok('code') });
-    // Rebuild the worker with a caches object whose every call rejects.
     const broken = { open: async () => { throw new Error('gone'); }, match: async () => { throw new Error('gone'); } };
-    const fetchOnly = async () => new Response('code');
-    const self = { addEventListener: () => {}, location: { origin: ORIGIN }, skipWaiting: async () => {}, clients: { claim: async () => {} } };
-    const isolated = new Function('self', 'caches', 'fetch', `${source}\nreturn { handleAsset };`)(self, broken, fetchOnly) as typeof worker;
-    expect(await (await isolated.handleAsset(new Request(`${ORIGIN}/assets/v1.js`))).text()).toBe('code');
+    const { worker } = loadWorker({ '/assets/v1.js': ok('code') }, broken);
+    expect(await (await worker.handleAsset(new Request(`${ORIGIN}/assets/v1.js`))).text()).toBe('code');
   });
 
   it('still answers an asset request when the cache write fails', async () => {

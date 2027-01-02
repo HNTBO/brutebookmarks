@@ -1,11 +1,8 @@
 /**
  * Centralized modal close pipeline and focus management.
  *
- * Each modal registers a close function via `registerModal()`.
- * The manager provides:
- * - `dismissModal(id)` — close a specific modal through its proper function
- * - `dismissAllModals()` — close all active modals (used by global Escape)
- * - `isModalActive(id)` — check if a modal is open
+ * Each modal registers a close function via `registerModal()`. Escape closes
+ * the topmost open dialog through `dismissTopModal()`.
  *
  * It also owns keyboard focus for every registered dialog, whichever code
  * opens or closes it (they only toggle the `active` class):
@@ -119,19 +116,8 @@ export function registerModal(modalId: string, closeFn: CloseFn | null): void {
   if (el) observe(modalId, el);
 }
 
-/** Close a specific modal through its registered close function. */
-export function dismissModal(modalId: string): void {
-  const closeFn = registry.get(modalId);
-  if (closeFn) {
-    closeFn();
-  } else {
-    // Fallback for unregistered modals — direct class removal
-    document.getElementById(modalId)?.classList.remove('active');
-  }
-}
-
 /** Check if a modal is currently active. */
-export function isModalActive(modalId: string): boolean {
+function isModalActive(modalId: string): boolean {
   return document.getElementById(modalId)?.classList.contains('active') ?? false;
 }
 
@@ -143,15 +129,6 @@ export function dismissTopModal(): void {
     if (closeFn && isModalActive(modalId)) {
       closeFn();
       return;
-    }
-  }
-}
-
-/** Close all currently active modals via their registered close functions. */
-export function dismissAllModals(): void {
-  for (const [modalId, closeFn] of registry) {
-    if (closeFn && isModalActive(modalId)) {
-      closeFn();
     }
   }
 }

@@ -35,14 +35,11 @@ async function fetchAndSetTitle(url: string): Promise<void> {
   let title: string | null = null;
 
   if (isConvexMode()) {
-    const client = getConvexClient();
-    if (client) {
-      try {
-        const result = await client.action(api.metadata.fetchPageTitle, { url });
-        title = result.title;
-      } catch {
-        // Silently fail
-      }
+    try {
+      const result = await getConvexClient()!.action(api.metadata.fetchPageTitle, { url });
+      title = result.title;
+    } catch {
+      // Silently fail
     }
   }
 
@@ -50,7 +47,8 @@ async function fetchAndSetTitle(url: string): Promise<void> {
   if (!title) {
     try {
       const hostname = new URL(url).hostname.replace(/^www\./, '');
-      const name = hostname.split('.')[0];
+      // An IP address has no name to take; show it whole, not "169".
+      const name = /^\[|^\d+(\.\d+){3}$/.test(hostname) ? hostname : hostname.split('.')[0];
       title = name.charAt(0).toUpperCase() + name.slice(1);
     } catch {
       // Invalid URL — do nothing
@@ -76,7 +74,6 @@ export async function openAddBookmarkModal(categoryId: string): Promise<void> {
   (document.getElementById('bookmark-title') as HTMLInputElement).value = '';
   (document.getElementById('bookmark-url') as HTMLInputElement).value = '';
   (document.getElementById('bookmark-category-id') as HTMLInputElement).value = categoryId;
-  (document.getElementById('bookmark-icon-path') as HTMLInputElement).value = '';
   (document.getElementById('preview-icon') as HTMLImageElement).src = '';
   document.getElementById('icon-source')!.textContent = 'No icon selected';
   document.getElementById('icon-search-container')!.classList.add('hidden');
@@ -114,7 +111,6 @@ export function openEditBookmarkModal(categoryId: string, bookmarkId: string): v
   (document.getElementById('bookmark-title') as HTMLInputElement).value = bookmark.title;
   (document.getElementById('bookmark-url') as HTMLInputElement).value = bookmark.url;
   (document.getElementById('bookmark-category-id') as HTMLInputElement).value = categoryId;
-  (document.getElementById('bookmark-icon-path') as HTMLInputElement).value = bookmark.iconPath || '';
 
   if (bookmark.iconPath) {
     const type = detectIconType(bookmark.iconPath, bookmark.importedFavicon);
@@ -195,27 +191,25 @@ async function saveBookmark(event: Event): Promise<void> {
   if (!saved) return; // Keep the form open with what was typed.
 
   const createdId: string | null = newId;
-  if (createdId !== null) {
-    // Auto-fetch favicon if user didn't manually pick an icon
-    if (!iconPath && url && /^https?:\/\//i.test(url)) {
-      const synced = isConvexMode();
-      const domain = new URL(url).hostname;
-      const candidate = synced
-        ? getConvexClient()!.action(api.favicons.resolveFavicon, { url }).then(discoveredIcon)
-        : cachedFavicons([domain]).then(icons => icons.get(domain) ?? null);
-      void candidate.then(async icon => {
-        if (!icon) return;
-        const result = await loadFavicon(icon);
-        if (result.status === 'found' && isConvexMode() === synced) {
-          await replaceBookmarkIcon({ id: createdId, url, iconPath: null }, result.url);
-        }
-      }).catch(() => {});
-    }
+  // Auto-fetch favicon if user didn't manually pick an icon
+  if (createdId !== null && !iconPath && /^https?:\/\//i.test(url)) {
+    const synced = isConvexMode();
+    const domain = new URL(url).hostname;
+    const candidate = synced
+      ? getConvexClient()!.action(api.favicons.resolveFavicon, { url }).then(discoveredIcon)
+      : cachedFavicons([domain]).then(icons => icons.get(domain) ?? null);
+    void candidate.then(async icon => {
+      if (!icon) return;
+      const result = await loadFavicon(icon);
+      if (result.status === 'found' && isConvexMode() === synced) {
+        await replaceBookmarkIcon({ id: createdId, url, iconPath: null }, result.url);
+      }
+    }).catch(() => {});
   }
   closeBookmarkModal();
 }
 
-export async function deleteBookmark(categoryId: string, bookmarkId: string): Promise<void> {
+export async function deleteBookmark(bookmarkId: string): Promise<void> {
   if (await styledConfirm('Delete this bookmark?', 'Delete Bookmark')) {
     try {
       await deleteBookmarkById(bookmarkId);
@@ -238,12 +232,10 @@ export function initBookmarkModal(): void {
   initLucideOption();
   registerModal('bookmark-modal', closeBookmarkModal);
 
-  // Close button
   document.getElementById('bookmark-modal-close')!.addEventListener('click', closeBookmarkModal);
   document.getElementById('bookmark-cancel-btn')!.addEventListener('click', closeBookmarkModal);
   document.getElementById('delete-bookmark-btn')!.addEventListener('click', deleteBookmarkFromModal);
 
-  // Form submit
   document.getElementById('bookmark-form')!.addEventListener('submit', saveBookmark);
 
   // URL change — favicon + title fetch
@@ -252,7 +244,7 @@ export function initBookmarkModal(): void {
   urlInput.addEventListener('change', handleUrlChange);
   urlInput.addEventListener('change', () => {
     const url = (urlInput as HTMLInputElement).value.trim();
-    if (url && /^https?:\/\//i.test(url)) {
+    if (/^https?:\/\//i.test(url)) {
       fetchAndSetTitle(url);
     }
   });

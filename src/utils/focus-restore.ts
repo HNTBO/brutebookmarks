@@ -1,6 +1,6 @@
 /**
  * Attributes that identify a control by record and role, and don't change when
- * the record is edited or moved (unlike data-url or data-index).
+ * the record is edited or moved (unlike data-url).
  */
 const STABLE_ATTRIBUTES = [
   'data-action',
@@ -34,14 +34,8 @@ export function focusKey(el: Element | null): string | null {
 
 /** Focus the element matching a key, if it exists and can take focus. */
 export function restoreFocus(key: string | null, root: ParentNode = document): boolean {
-  if (!key) return false;
-  let target: HTMLElement | null = null;
-  try {
-    target = root.querySelector<HTMLElement>(key);
-  } catch {
-    return false;
-  }
-  if (!target || !target.isConnected) return false;
+  const target = key ? root.querySelector<HTMLElement>(key) : null;
+  if (!target) return false;
   target.focus({ preventScroll: true });
   return document.activeElement === target;
 }

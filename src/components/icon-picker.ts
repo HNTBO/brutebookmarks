@@ -19,15 +19,8 @@ let selectedIconPath: string | null = null;
 let selectedImportedFavicon: true | undefined;
 let emojiSearchTimeout: ReturnType<typeof setTimeout>;
 let emojiSearchGeneration = 0;
-let emojiDataPromise: Promise<EmojiEntry[]> | null = null;
 
 const TWEMOJI_BASE = 'https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/';
-
-interface EmojiEntry {
-  emoji: string;
-  codepoint: string;
-  keywords: string[];
-}
 
 export type IconSourceType = 'favicon' | 'wikimedia' | 'emoji' | 'lucide' | 'custom' | null;
 
@@ -45,7 +38,7 @@ export function detectIconType(iconPath: string | null | undefined, importedFavi
   if (/^data:/i.test(iconPath)) return importedFavicon === true ? 'favicon' : 'custom';
   if (iconPath.includes('google.com/s2/favicons')) return 'favicon';
   if (iconPath.includes('upload.wikimedia.org') || iconPath.includes('commons.wikimedia.org')) return 'wikimedia';
-  if (iconPath.includes('twemoji') || iconPath.includes('cdn.jsdelivr.net/gh/twitter/twemoji')) return 'emoji';
+  if (iconPath.includes('twemoji')) return 'emoji';
   if (/^https?:\/\//i.test(iconPath)) return 'favicon';
   return null;
 }
@@ -58,11 +51,9 @@ export function setActiveIconButton(type: IconSourceType): void {
   } else {
     hideLucidePicker();
   }
-  // Clear all active states
   Object.values(BUTTON_ID_BY_TYPE).forEach((id) => {
     document.getElementById(id)?.classList.remove('active');
   });
-  // Set the matching one
   if (type && BUTTON_ID_BY_TYPE[type]) {
     document.getElementById(BUTTON_ID_BY_TYPE[type])?.classList.add('active');
   }
@@ -110,6 +101,7 @@ export function getSelectedImportedFavicon(): true | undefined {
 export function setSelectedIconPath(path: string | null, importedFavicon?: true): void {
   cancelPendingIconChoice();
   selectedIconPath = path;
+  (document.getElementById('bookmark-icon-path') as HTMLInputElement).value = path ?? '';
   selectedImportedFavicon = importedFavicon;
 }
 
@@ -134,7 +126,6 @@ export function initLucideOption(): void {
     setSelectedIconPath(path);
     (document.getElementById('preview-icon') as HTMLImageElement).src = path;
     document.getElementById('icon-source')!.textContent = `Lucide · ${name}`;
-    (document.getElementById('bookmark-icon-path') as HTMLInputElement).value = path;
   });
 }
 
@@ -199,7 +190,6 @@ export async function useFavicon(): Promise<void> {
     case 'found':
       setSelectedIconPath(result.url);
       (document.getElementById('preview-icon') as HTMLImageElement).src = result.url;
-      (document.getElementById('bookmark-icon-path') as HTMLInputElement).value = result.url;
       document.getElementById('icon-source')!.textContent = 'Favicon';
       setActiveIconButton('favicon');
       status.textContent = 'Favicon selected.';
@@ -328,7 +318,6 @@ function selectWikimediaIcon(thumbUrl: string, title: string, index: number): vo
   setSelectedIconPath(thumbUrl);
   (document.getElementById('preview-icon') as HTMLImageElement).src = thumbUrl;
   document.getElementById('icon-source')!.textContent = `Wikimedia: ${title.substring(0, 25)}...`;
-  (document.getElementById('bookmark-icon-path') as HTMLInputElement).value = thumbUrl;
 }
 
 export function toggleEmojiSearch(): void {
@@ -341,15 +330,8 @@ export function toggleEmojiSearch(): void {
   setActiveIconButton('emoji');
 
   if (!container.classList.contains('hidden')) {
-    void loadEmojiData();
+    void import('../data/emoji-data');
   }
-}
-
-async function loadEmojiData(): Promise<EmojiEntry[]> {
-  if (!emojiDataPromise) {
-    emojiDataPromise = import('../data/emoji-data').then((module) => module.EMOJI_DATA as EmojiEntry[]);
-  }
-  return emojiDataPromise;
 }
 
 export function searchEmojis(): void {
@@ -365,10 +347,10 @@ export function searchEmojis(): void {
   clearTimeout(emojiSearchTimeout);
   emojiSearchTimeout = setTimeout(async () => {
     const lowerQuery = query.toLowerCase();
-    const emojiData = await loadEmojiData();
+    const { EMOJI_DATA } = await import('../data/emoji-data');
     if (generation !== emojiSearchGeneration) return;
 
-    const matches = emojiData.filter((entry) =>
+    const matches = EMOJI_DATA.filter((entry) =>
       entry.keywords.some((kw) => kw.includes(lowerQuery) || lowerQuery.includes(kw)),
     ).slice(0, 40);
 
@@ -411,7 +393,6 @@ function selectEmoji(codepoint: string, keyword: string, index: number): void {
   setSelectedIconPath(svgUrl);
   (document.getElementById('preview-icon') as HTMLImageElement).src = svgUrl;
   document.getElementById('icon-source')!.textContent = `Emoji: ${keyword}`;
-  (document.getElementById('bookmark-icon-path') as HTMLInputElement).value = svgUrl;
 }
 
 export async function uploadCustomIcon(file: File): Promise<void> {
@@ -425,7 +406,6 @@ export async function uploadCustomIcon(file: File): Promise<void> {
     setSelectedIconPath(dataUri);
     (document.getElementById('preview-icon') as HTMLImageElement).src = dataUri;
     document.getElementById('icon-source')!.textContent = `Custom: ${file.name}`;
-    (document.getElementById('bookmark-icon-path') as HTMLInputElement).value = dataUri;
     setActiveIconButton('custom');
   } catch (error) {
     if (signal.aborted) return;
@@ -454,7 +434,6 @@ function resizeImageToDataUri(file: File, size: number): Promise<string> {
       const x = (size - w) / 2;
       const y = (size - h) / 2;
 
-      ctx.clearRect(0, 0, size, size);
       ctx.drawImage(img, x, y, w, h);
 
       resolve(canvas.toDataURL('image/png'));
@@ -480,36 +459,10 @@ export function initUploadArea(): void {
     }
   });
 
-  iconPreview.addEventListener('dragenter', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    activateCustomUploadMode();
-    iconPreview.classList.add('dragover');
-    if (e.dataTransfer) {
-      e.dataTransfer.dropEffect = 'copy';
-    }
-  });
-
-  iconPreview.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    activateCustomUploadMode();
-    iconPreview.classList.add('dragover');
-    if (e.dataTransfer) {
-      e.dataTransfer.dropEffect = 'copy';
-    }
-  });
-
   iconPreview.addEventListener('dragleave', (e) => {
     e.preventDefault();
     e.stopPropagation();
     iconPreview.classList.remove('dragover');
-  });
-
-  iconPreview.addEventListener('drop', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    void acceptIconDrop(e.dataTransfer, iconPreview);
   });
 
   document.addEventListener('dragenter', (e) => {

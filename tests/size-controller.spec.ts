@@ -67,7 +67,6 @@ test('a failing preference write never leaves the size drag active', async ({ pa
   await page.goto('/');
   await page.waitForSelector('.category');
   await page.evaluate(() => { (window as unknown as { failSizeWrites: boolean }).failSizeWrites = true; });
-  page.on('pageerror', () => {});
 
   const handle = page.locator('#size-handle');
   const box = (await handle.boundingBox())!;

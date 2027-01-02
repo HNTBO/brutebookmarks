@@ -5,12 +5,7 @@ import { ConvexError, v } from 'convex/values';
 import { IMPORT_CAPACITY, isTransactionByteLimit, validateSyncImportCount } from '../src/shared/import-capacity';
 import { bumpUserWatermark } from './syncMeta';
 import { sameBookmarkIcon } from '../src/shared/bookmark-icon';
-import { MAX_BOOKMARKS_PER_CATEGORY, MAX_CATEGORIES_PER_USER, MAX_TAB_GROUPS_PER_USER, validateOrder } from './validation';
-
-const MAX_TITLE_LENGTH = 500;
-const MAX_URL_LENGTH = 2048;
-const MAX_NAME_LENGTH = 200;
-const MAX_ICON_PATH_LENGTH = 50000;
+import { MAX_BOOKMARKS_PER_CATEGORY, MAX_CATEGORIES_PER_USER, MAX_ICON_PATH_LENGTH, MAX_NAME_LENGTH, MAX_TAB_GROUPS_PER_USER, MAX_TITLE_LENGTH, MAX_URL_LENGTH, validateOrder, validateTitle } from './validation';
 
 function validateUrl(url: string): void {
   if (url.length > MAX_URL_LENGTH) {
@@ -74,7 +69,7 @@ export const create = mutation({
     if (!identity) throw new Error('Not authenticated');
     const userId = identity.subject;
 
-    if (title.length > MAX_TITLE_LENGTH) throw new Error('Title too long');
+    validateTitle(title);
     validateUrl(url);
     if (iconPath) validateIconPath(iconPath);
 
@@ -84,7 +79,6 @@ export const create = mutation({
       throw new Error('Category not found');
     }
 
-    // Find max order among siblings
     const siblings = await ctx.db
       .query('bookmarks')
       .withIndex('by_category_order', (q) => q.eq('categoryId', categoryId))
@@ -120,7 +114,7 @@ export const update = mutation({
     if (!identity) throw new Error('Not authenticated');
     const userId = identity.subject;
 
-    if (title.length > MAX_TITLE_LENGTH) throw new Error('Title too long');
+    validateTitle(title);
     validateUrl(url);
     if (iconPath) validateIconPath(iconPath);
 

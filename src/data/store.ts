@@ -119,7 +119,6 @@ function buildLocalLayout(categories: Category[]) {
     });
   }
 
-  // Assign categories to their groups
   for (const cat of categories) {
     if (cat.groupId && groupMap.has(cat.groupId)) {
       groupMap.get(cat.groupId)!.categories.push(cat);
@@ -162,11 +161,6 @@ function rebuildLocalLayout(): void {
   const layout = buildLocalLayout(_categories);
   _layoutItems = layout.layoutItems;
   _tabGroups = layout.tabGroups;
-}
-
-// --- Legacy compat (used by category-modal delete) ---
-export function setCategories(data: Category[]): void {
-  _categories = data;
 }
 
 function parseSnapshotMeta(raw: string | null): SnapshotCacheMeta | null {
@@ -517,13 +511,12 @@ export function moveLocalCategoryToLayout(categoryId: string, targetIndex: numbe
   applyLocalLayoutOrderChange();
 }
 
-// --- Initialize from localStorage cache (instant render before Convex arrives) ---
 /**
  * A new ID for local-mode data. Date.now() IDs collided when several items were
  * created in the same millisecond (seeding, undo, imports), and edits then hit
  * the wrong item.
  */
-export function newLocalId(prefix: 'b' | 'c' | 'g'): string {
+function newLocalId(prefix: 'b' | 'c' | 'g'): string {
   return prefix + crypto.randomUUID();
 }
 
@@ -532,7 +525,7 @@ export function newLocalId(prefix: 'b' | 'c' | 'g'): string {
  * creates saved duplicates). The first item keeps its ID. Returns true when
  * anything changed.
  */
-export function repairDuplicateLocalIds(categories: Category[]): boolean {
+function repairDuplicateLocalIds(categories: Category[]): boolean {
   let changed = false;
   const categoryIds = new Set<string>();
   const bookmarkIds = new Set<string>();
@@ -576,15 +569,15 @@ function dedupeLocalTabGroups(): boolean {
 /** Storage keys of the local library, for cross-tab change detection. */
 export const LOCAL_LIBRARY_STORAGE_KEYS: readonly string[] = [SPEED_DIAL_DATA_KEY, SPEED_DIAL_GROUPS_KEY];
 
+export const MISSING_CATEGORY_ERROR = 'That category no longer exists. Pick another one.';
+export const MISSING_BOOKMARK_ERROR = 'This bookmark was deleted in another tab, so the changes were not saved. Copy anything you want to keep, then close this form.';
+
 /**
  * Another tab saved the local library (#54). Each tab keeps a full copy in
  * memory and saves the whole library, so without this the next save here
  * would silently drop the other tab's changes. Load what was saved instead,
  * and drop this tab's own pending deferred write, which is now older.
  */
-export const MISSING_CATEGORY_ERROR = 'That category no longer exists. Pick another one.';
-export const MISSING_BOOKMARK_ERROR = 'This bookmark was deleted in another tab, so the changes were not saved. Copy anything you want to keep, then close this form.';
-
 export function reloadLocalLibraryFromStorage(): void {
   if (_convexActive) return;
   if (_deferredLocalSaveTimer) {
@@ -614,7 +607,7 @@ export function reloadLocalLibraryFromStorage(): void {
   rerender();
 }
 
-export async function initializeData(): Promise<void> {
+export function initializeData(): void {
   _snapshotMeta = parseSnapshotMeta(localStorage.getItem(SPEED_DIAL_SNAPSHOT_META_KEY));
   if (getAppMode() === 'sync') {
     // A cached account library stays in storage until Clerk confirms who is
@@ -678,7 +671,7 @@ function loadStoredLibrary(): void {
   rebuildLocalLayout();
 }
 
-// --- Legacy save (localStorage fallback when Convex is not active) ---
+// --- Local mode save (localStorage, when Convex is not active) ---
 export function saveData(): void {
   if (_convexActive) return; // Convex handles persistence
   // The library is three keys written one after another; keep the complete
@@ -831,15 +824,14 @@ function reloadStoredLibrary(categories: Category[]): void {
   rebuildLocalLayout();
 }
 
-async function commitLocalChange(patch?: BulkPatch): Promise<void> {
+function commitLocalChange(patch?: BulkPatch): void {
   if (_bulkDepth > 0) {
     if (patch) _bulkPatches.push(patch);
     _bulkDirty = true;
     return;
   }
-  const saved = saveData();
+  saveData();
   rerender();
-  await saved;
 }
 
 async function batched(fn: () => Promise<void>): Promise<void> {
@@ -954,10 +946,10 @@ function shouldIgnoreIncomingPrefs(prefs: UserPreferences): boolean {
  * Called by theme.ts / preferences.ts after any user-initiated preference change.
  * Debounced — collects current state and saves to Convex after 500ms of inactivity.
  */
-export function savePreferencesToConvex(getPrefs: () => UserPreferences): void {
-  if (!_convexActive || _applyingFromConvex) return;
+export function savePreferencesToConvex(): void {
+  if (!_convexActive || _applyingFromConvex || !_prefsCollector) return;
 
-  const prefs = getPrefs();
+  const prefs = _prefsCollector();
   markPendingLocalPrefs(prefs);
   if (_prefsSaveTimer) clearTimeout(_prefsSaveTimer);
   _prefsSaveTimer = setTimeout(async () => {
@@ -989,8 +981,8 @@ export function savePreferencesToConvex(getPrefs: () => UserPreferences): void {
 
 /**
  * Flush any pending debounced preference save immediately.
- * Called on mouseup / click in the size controller to ensure
- * card size and page width are persisted before a potential refresh.
+ * Called when the page is hidden, so the last change survives a refresh, and
+ * to store this device's values when the account has no preferences yet.
  */
 export function flushPreferencesToConvex(getPrefs: () => UserPreferences): void {
   if (!_convexActive || _applyingFromConvex) return;
@@ -1021,11 +1013,6 @@ export function flushPreferencesToConvex(getPrefs: () => UserPreferences): void 
     }
     console.error('[Store] Failed to flush preferences:', err);
   });
-}
-
-/** True when applying preferences from a Convex subscription (prevents save loops). */
-export function isApplyingFromConvex(): boolean {
-  return _applyingFromConvex;
 }
 
 // --- Convex activation ---
@@ -1154,22 +1141,17 @@ interface RawCategory { _id: string; name: string; order: number; groupId?: stri
 interface RawBookmark { _id: string; title: string; url: string; iconPath?: string | null; importedFavicon?: true; order: number; categoryId: string; }
 interface RawTabGroup { _id: string; name: string; order: number; }
 
-export interface RebuildResult {
+interface RebuildResult {
   categories: Category[];
   layoutItems: LayoutItem[];
   tabGroups: TabGroup[];
 }
 
-/**
- * Pure function: denormalize raw Convex subscription data into app state.
- * Exported for unit testing — called internally by rebuild().
- */
 export function denormalize(
   rawCategories: RawCategory[],
   rawBookmarks: RawBookmark[],
   rawTabGroups: RawTabGroup[],
 ): RebuildResult {
-  // Group bookmarks by categoryId
   const bookmarksByCategory = new Map<string, RawBookmark[]>();
   for (const b of rawBookmarks) {
     if (!bookmarksByCategory.has(b.categoryId)) {
@@ -1178,7 +1160,6 @@ export function denormalize(
     bookmarksByCategory.get(b.categoryId)!.push(b);
   }
 
-  // Build denormalized Category[]
   const allCategories: Category[] = [...rawCategories]
     .sort((a, b) => a.order - b.order)
     .map((cat) => {
@@ -1317,13 +1298,9 @@ async function promptMigration(aside: SetAsideLocalLibrary, accountEmpty: boolea
     return;
   }
 
-  const client = getConvexClient();
-  if (!client) return;
-
   try {
-    await importToSync(client, aside.categories, false, aside.tabGroups);
+    await importToSync(requireConvexClient(), aside.categories, false, aside.tabGroups);
     localStorage.removeItem(LOCAL_LIBRARY_KEY);
-    console.log('[Store] Migration complete');
     // Subscriptions will fire and rebuild automatically
   } catch (error) {
     console.error('[Store] Migration failed:', error);
@@ -1337,13 +1314,9 @@ async function promptSeedDefaults(): Promise<void> {
     return;
   }
 
-  const client = getConvexClient();
-  if (!client) return;
-
   try {
     // The server builds the sample library itself (convex/seed.ts).
-    await client.mutation(api.seed.seedDefaults, {});
-    console.log('[Store] Seed defaults loaded');
+    await requireConvexClient().mutation(api.seed.seedDefaults, {});
     // Subscriptions will fire and rebuild automatically
   } catch (error) {
     console.error('[Store] Seed defaults failed:', error);
@@ -1406,15 +1379,10 @@ export async function createCategory(name: string, groupId?: string): Promise<st
   let newId: string;
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      newId = await client.mutation(api.categories.create, {
-        name,
-        groupId: groupId as Id<'tabGroups'> | undefined,
-      });
-    } catch (err) {
-      console.error('[Store] createCategory failed:', err);
-      throw err;
-    }
+    newId = await client.mutation(api.categories.create, {
+      name,
+      groupId: groupId as Id<'tabGroups'> | undefined,
+    });
   } else {
     newId = newLocalId('c');
     const category: Category = { id: newId, name, bookmarks: [] };
@@ -1431,42 +1399,31 @@ export async function createCategory(name: string, groupId?: string): Promise<st
     saveData();
     rerender();
   }
-  if (!isUndoing()) {
-    const ref = { currentId: newId };
-    pushUndo({
-      undo: () => deleteCategory(ref.currentId),
-      redo: async () => { ref.currentId = await createCategory(name, groupId); },
-    });
-  }
+  const ref = { currentId: newId };
+  pushUndo({
+    undo: () => deleteCategory(ref.currentId),
+    redo: async () => { ref.currentId = await createCategory(name, groupId); },
+  });
   return newId;
 }
 
 export async function updateCategory(id: string, name: string): Promise<void> {
-  let oldName: string | undefined;
-  if (!isUndoing()) {
-    const cat = _categories.find((c) => c.id === id);
-    if (cat) oldName = cat.name;
-  }
+  const oldName = isUndoing() ? undefined : _categories.find((c) => c.id === id)?.name;
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      await client.mutation(api.categories.update, {
-        id: id as Id<'categories'>,
-        name,
-      });
-    } catch (err) {
-      console.error('[Store] updateCategory failed:', err);
-      throw err;
-    }
+    await client.mutation(api.categories.update, {
+      id: id as Id<'categories'>,
+      name,
+    });
   } else {
     const cat = _categories.find((c) => c.id === id);
     if (cat) cat.name = name;
     saveData();
     rerender();
   }
-  if (!isUndoing() && oldName !== undefined) {
+  if (oldName !== undefined) {
     pushUndo({
-      undo: () => updateCategory(id, oldName!),
+      undo: () => updateCategory(id, oldName),
       redo: () => updateCategory(id, name),
     });
   }
@@ -1482,20 +1439,15 @@ export async function deleteCategory(id: string): Promise<void> {
   }
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      await client.mutation(api.categories.remove, {
-        id: id as Id<'categories'>,
-      });
-    } catch (err) {
-      console.error('[Store] deleteCategory failed:', err);
-      throw err;
-    }
+    await client.mutation(api.categories.remove, {
+      id: id as Id<'categories'>,
+    });
   } else {
     _categories = _categories.filter((c) => c.id !== id);
     saveData();
     rerender();
   }
-  if (!isUndoing() && capturedData) {
+  if (capturedData) {
     const data = capturedData;
     const ref = { currentId: id };
     pushUndo({
@@ -1523,18 +1475,13 @@ export async function createBookmark(
   let newId: string;
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      newId = await client.mutation(api.bookmarks.create, {
-        categoryId: categoryId as Id<'categories'>,
-        title,
-        url,
-        iconPath: iconPath ?? undefined,
-        importedFavicon,
-      });
-    } catch (err) {
-      console.error('[Store] createBookmark failed:', err);
-      throw err;
-    }
+    newId = await client.mutation(api.bookmarks.create, {
+      categoryId: categoryId as Id<'categories'>,
+      title,
+      url,
+      iconPath: iconPath ?? undefined,
+      importedFavicon,
+    });
   } else {
     // Undo and redo restore bookmarks that were already stored, which older
     // local data may hold with other schemes. New bookmarks must be web links.
@@ -1547,13 +1494,11 @@ export async function createBookmark(
     saveData();
     rerender();
   }
-  if (!isUndoing()) {
-    const ref = { currentId: newId };
-    pushUndo({
-      undo: () => deleteBookmarkById(ref.currentId),
-      redo: async () => { ref.currentId = await createBookmark(categoryId, title, url, iconPath, importedFavicon); },
-    });
-  }
+  const ref = { currentId: newId };
+  pushUndo({
+    undo: () => deleteBookmarkById(ref.currentId),
+    redo: async () => { ref.currentId = await createBookmark(categoryId, title, url, iconPath, importedFavicon); },
+  });
   return newId;
 }
 
@@ -1585,19 +1530,14 @@ export async function updateBookmark(
   }
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      await client.mutation(api.bookmarks.update, {
-        id: id as Id<'bookmarks'>,
-        title,
-        url,
-        iconPath: iconPath ?? undefined,
-        importedFavicon,
-        categoryId: categoryId ? (categoryId as Id<'categories'>) : undefined,
-      });
-    } catch (err) {
-      console.error('[Store] updateBookmark failed:', err);
-      throw err;
-    }
+    await client.mutation(api.bookmarks.update, {
+      id: id as Id<'bookmarks'>,
+      title,
+      url,
+      iconPath: iconPath ?? undefined,
+      importedFavicon,
+      categoryId: categoryId ? (categoryId as Id<'categories'>) : undefined,
+    });
   } else {
     let sourceCat: Category | undefined;
     let bookmark: Bookmark | undefined;
@@ -1635,11 +1575,11 @@ export async function updateBookmark(
       }
     }
     const placed = bookmark && _categories.find((c) => c.bookmarks.includes(bookmark!));
-    await commitLocalChange(before && bookmark && placed
+    commitLocalChange(before && bookmark && placed
       ? { id, before, after: bookmarkFields(bookmark, placed.id) }
       : undefined);
   }
-  if (!isUndoing() && oldTitle !== undefined) {
+  if (oldTitle !== undefined) {
     const ot = oldTitle, ou = oldUrl!, oi = oldIconPath, oc = oldCategoryId;
     pushUndo({
       undo: () => updateBookmark(id, ot, ou, oi, oc, oldImportedFavicon ?? false),
@@ -1671,16 +1611,14 @@ export async function replaceBookmarkIcon(
     const before = bookmarkFields(current, source.id);
     current.iconPath = iconPath;
     current.importedFavicon = importedFavicon;
-    await commitLocalChange({ id, before, after: bookmarkFields(current, source.id) });
+    commitLocalChange({ id, before, after: bookmarkFields(current, source.id) });
   }
-  if (!isUndoing()) {
-    const previous = { id, ...expected };
-    const next = { id, url, iconPath, importedFavicon };
-    pushUndo({
-      undo: async () => { await replaceBookmarkIcon(next, previous.iconPath, previous.importedFavicon); },
-      redo: async () => { await replaceBookmarkIcon(previous, iconPath, importedFavicon); },
-    });
-  }
+  const previous = { id, ...expected };
+  const next = { id, url, iconPath, importedFavicon };
+  pushUndo({
+    undo: async () => { await replaceBookmarkIcon(next, previous.iconPath, previous.importedFavicon); },
+    redo: async () => { await replaceBookmarkIcon(previous, iconPath, importedFavicon); },
+  });
   return true;
 }
 
@@ -1699,14 +1637,9 @@ export async function deleteBookmarkById(id: string): Promise<void> {
   }
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      await client.mutation(api.bookmarks.remove, {
-        id: id as Id<'bookmarks'>,
-      });
-    } catch (err) {
-      console.error('[Store] deleteBookmarkById failed:', err);
-      throw err;
-    }
+    await client.mutation(api.bookmarks.remove, {
+      id: id as Id<'bookmarks'>,
+    });
   } else {
     for (const cat of _categories) {
       const idx = cat.bookmarks.findIndex((b) => b.id === id);
@@ -1718,7 +1651,7 @@ export async function deleteBookmarkById(id: string): Promise<void> {
     saveData();
     rerender();
   }
-  if (!isUndoing() && capturedBk && capturedCatId) {
+  if (capturedBk && capturedCatId) {
     const bk = capturedBk;
     const catId = capturedCatId;
     const ref = { currentId: id };
@@ -1732,15 +1665,10 @@ export async function deleteBookmarkById(id: string): Promise<void> {
 export async function reorderCategory(id: string, order: number): Promise<void> {
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      await client.mutation(api.categories.reorder, {
-        id: id as Id<'categories'>,
-        order,
-      });
-    } catch (err) {
-      console.error('[Store] reorderCategory failed:', err);
-      throw err;
-    }
+    await client.mutation(api.categories.reorder, {
+      id: id as Id<'categories'>,
+      order,
+    });
   } else {
     const cat = _categories.find((c) => c.id === id);
     if (!cat) return;
@@ -1756,18 +1684,13 @@ export async function reorderBookmark(
 ): Promise<void> {
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      await client.mutation(api.bookmarks.reorder, {
-        id: id as Id<'bookmarks'>,
-        order,
-        categoryId: categoryId ? (categoryId as Id<'categories'>) : undefined,
-      });
-    } catch (err) {
-      console.error('[Store] reorderBookmark failed:', err);
-      throw err;
-    }
+    await client.mutation(api.bookmarks.reorder, {
+      id: id as Id<'bookmarks'>,
+      order,
+      categoryId: categoryId ? (categoryId as Id<'categories'>) : undefined,
+    });
   }
-  // Legacy reorder is handled inline in drag-drop.ts (splice-based)
+  // Local mode reorders inline in drag-drop.ts (splice-based)
 }
 
 // --- Tab Group mutation helpers ---
@@ -1775,23 +1698,15 @@ export async function reorderBookmark(
 export async function createTabGroup(name: string, categoryIds: string[], order?: number): Promise<void> {
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      await client.mutation(api.tabGroups.createWithCategories, {
-        name,
-        categoryIds: categoryIds as Id<'categories'>[],
-        order,
-      });
-    } catch (err) {
-      console.error('[Store] createTabGroup failed:', err);
-      throw err;
-    }
+    await client.mutation(api.tabGroups.createWithCategories, {
+      name,
+      categoryIds: categoryIds as Id<'categories'>[],
+      order,
+    });
   } else {
     const groupId = newLocalId('g');
     // Use the minimum order of grouped categories (same ?? 0 fallback as rebuildLocalLayout sort)
-    const catOrders = categoryIds
-      .map((id) => _categories.find((c) => c.id === id))
-      .filter(Boolean)
-      .map((c) => c!.order ?? 0);
+    const catOrders = _categories.filter((c) => categoryIds.includes(c.id)).map((c) => c.order ?? 0);
     const groupOrder = order ?? (catOrders.length > 0 ? Math.min(...catOrders) : 0);
     _localTabGroups.push({ id: groupId, name, order: groupOrder });
     for (let i = 0; i < categoryIds.length; i++) {
@@ -1807,39 +1722,13 @@ export async function createTabGroup(name: string, categoryIds: string[], order?
   }
 }
 
-export async function deleteTabGroup(id: string): Promise<void> {
-  if (_convexActive) {
-    const client = requireConvexClient();
-    try {
-      await client.mutation(api.tabGroups.remove, {
-        id: id as Id<'tabGroups'>,
-      });
-    } catch (err) {
-      console.error('[Store] deleteTabGroup failed:', err);
-      throw err;
-    }
-  } else {
-    for (const cat of _categories) {
-      if (cat.groupId === id) cat.groupId = undefined;
-    }
-    _localTabGroups = _localTabGroups.filter((g) => g.id !== id);
-    saveData();
-    rerender();
-  }
-}
-
 export async function reorderTabGroup(id: string, order: number): Promise<void> {
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      await client.mutation(api.tabGroups.reorder, {
-        id: id as Id<'tabGroups'>,
-        order,
-      });
-    } catch (err) {
-      console.error('[Store] reorderTabGroup failed:', err);
-      throw err;
-    }
+    await client.mutation(api.tabGroups.reorder, {
+      id: id as Id<'tabGroups'>,
+      order,
+    });
   } else {
     const group = _localTabGroups.find((g) => g.id === id);
     if (!group) return;
@@ -1851,21 +1740,11 @@ export async function reorderTabGroup(id: string, order: number): Promise<void> 
 export async function setCategoryGroup(categoryId: string, groupId: string | null, order?: number): Promise<void> {
   if (_convexActive) {
     const client = requireConvexClient();
-    const baseArgs = {
+    await client.mutation(api.categories.setGroup, {
       id: categoryId as Id<'categories'>,
       groupId: groupId ? (groupId as Id<'tabGroups'>) : undefined,
-    };
-
-    try {
-      if (order !== undefined) {
-        await client.mutation(api.categories.setGroup, { ...baseArgs, order });
-      } else {
-        await client.mutation(api.categories.setGroup, baseArgs);
-      }
-    } catch (err) {
-      console.error('[Store] setCategoryGroup failed:', err);
-      throw err;
-    }
+      order,
+    });
   } else {
     const cat = _categories.find((c) => c.id === categoryId);
     if (cat) {
@@ -1880,15 +1759,10 @@ export async function setCategoryGroup(categoryId: string, groupId: string | nul
 export async function mergeTabGroups(sourceId: string, targetId: string): Promise<void> {
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      await client.mutation(api.tabGroups.mergeInto, {
-        sourceId: sourceId as Id<'tabGroups'>,
-        targetId: targetId as Id<'tabGroups'>,
-      });
-    } catch (err) {
-      console.error('[Store] mergeTabGroups failed:', err);
-      throw err;
-    }
+    await client.mutation(api.tabGroups.mergeInto, {
+      sourceId: sourceId as Id<'tabGroups'>,
+      targetId: targetId as Id<'tabGroups'>,
+    });
   } else {
     for (const cat of _categories) {
       if (cat.groupId === sourceId) cat.groupId = targetId;
@@ -1899,35 +1773,10 @@ export async function mergeTabGroups(sourceId: string, targetId: string): Promis
   }
 }
 
-export async function renameTabGroup(id: string, name: string): Promise<void> {
-  if (_convexActive) {
-    const client = requireConvexClient();
-    try {
-      await client.mutation(api.tabGroups.update, {
-        id: id as Id<'tabGroups'>,
-        name,
-      });
-    } catch (err) {
-      console.error('[Store] renameTabGroup failed:', err);
-      throw err;
-    }
-  } else {
-    const group = _localTabGroups.find((g) => g.id === id);
-    if (group) group.name = name;
-    saveData();
-    rerender();
-  }
-}
-
 export async function eraseAllData(): Promise<void> {
   if (_convexActive) {
     const client = requireConvexClient();
-    try {
-      await client.mutation(api.bookmarks.eraseAll, {});
-    } catch (err) {
-      console.error('[Store] eraseAllData failed:', err);
-      throw err;
-    }
+    await client.mutation(api.bookmarks.eraseAll, {});
   } else {
     _categories = [];
     saveData();

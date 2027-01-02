@@ -16,6 +16,8 @@ BruteBookmarks New Tab replaces the browser's new tab page with the user's Brute
 
 Use BruteBookmarks as your flexible bookmark dashboard, right from every new tab. Organize bookmarks into categories, group categories into tabs, and rearrange everything with drag and drop.
 
+<!-- Wording notes: say "cached fallback" for the page shown when the app cannot load. Do not promise full offline mode, and do not imply the extension changes Chrome search. -->
+
 ## Features
 
 - New Tab Dashboard - Replace your browser's new tab with your BruteBookmarks workspace.

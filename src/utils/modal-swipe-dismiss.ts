@@ -16,10 +16,9 @@ import { MODAL_SWIPE_DISMISS } from './interaction-constants';
  *
  * Also pushes a history entry so Android back gesture closes the modal.
  *
- * @param modalId  The DOM id of the .modal element
- * @param closeFn  Function that closes/dismisses the modal
+ * @param headerOnly  Dismiss only from the header/handle, never from the content
  */
-export function wireModalSwipeDismiss(modalId: string, closeFn: () => void, headerOnly?: boolean): (() => void) | undefined {
+export function wireModalSwipeDismiss(modalId: string, closeFn: () => void, headerOnly?: boolean): void {
   const modal = document.getElementById(modalId);
   if (!modal) return;
   const content = modal.querySelector('.modal-content') as HTMLElement | null;
@@ -39,10 +38,7 @@ export function wireModalSwipeDismiss(modalId: string, closeFn: () => void, head
   let dismissing = false; // did we commit to a dismiss gesture?
 
   function isInHeaderZone(target: EventTarget | null): boolean {
-    if (!target || !(target instanceof Node)) return false;
-    if (handle.contains(target) || target === handle) return true;
-    if (header && (header.contains(target) || target === header)) return true;
-    return false;
+    return target instanceof Node && (handle.contains(target) || !!header?.contains(target));
   }
 
   content.addEventListener('touchstart', (e: TouchEvent) => {
@@ -150,9 +146,4 @@ export function wireModalSwipeDismiss(modalId: string, closeFn: () => void, head
     }
   };
   window.addEventListener('popstate', popstateHandler);
-
-  return () => {
-    observer.disconnect();
-    window.removeEventListener('popstate', popstateHandler);
-  };
 }

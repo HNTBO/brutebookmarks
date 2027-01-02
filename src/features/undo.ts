@@ -19,7 +19,6 @@ let _isUndoing = false;
 let _forgetReplay = false;
 let _groupEntries: UndoEntry[] | null = null;
 let _groupWrap: UndoGroup['wrap'];
-let _afterUndoRedo: (() => void) | null = null;
 
 export function pushUndo(entry: UndoEntry): void {
   if (_isUndoing) return;
@@ -86,10 +85,6 @@ export async function runInUndoGroup(
   }
 }
 
-export function setAfterUndoRedoCallback(cb: () => void): void {
-  _afterUndoRedo = cb;
-}
-
 async function executeItem(item: StackItem, direction: 'undo' | 'redo'): Promise<void> {
   if ('entries' in item) {
     // Run every member even if one fails (its bookmark was deleted on another
@@ -137,18 +132,15 @@ async function step(from: StackItem[], to: StackItem[], direction: 'undo' | 'red
   const generation = _generation;
   _isUndoing = true;
   _forgetReplay = false;
+  // An entry that fails (its bookmark was deleted on another device, say)
+  // stays popped, so the rest of the history still works.
   try {
     await executeItem(item, direction);
     if (_forgetReplay) redoStack.length = 0;
     else if (generation === _generation) to.push(item);
-  } catch (err) {
-    // The entry refers to something that no longer exists (deleted on
-    // another device, say). Drop it so the rest of the history still works.
-    throw err;
   } finally {
     _isUndoing = false;
   }
-  _afterUndoRedo?.();
   return true;
 }
 

@@ -56,15 +56,6 @@ async function buildAssets() {
   }
 }
 
-/** Cache a response without letting a storage failure break the request. */
-async function tryPut(cache, key, response) {
-  try {
-    await cache.put(key, response);
-  } catch {
-    // Storage full or unavailable: the page still gets its response.
-  }
-}
-
 /** True when the URL is cached, or was fetched and cached now. */
 async function ensureCached(cache, url) {
   if (await cache.match(url)) return true;
@@ -166,9 +157,9 @@ async function cachedResponse(request) {
 /** Store a copy without letting Cache Storage problems affect the page. */
 async function remember(request, response) {
   try {
-    await tryPut(await caches.open(CACHE), request, response);
+    await (await caches.open(CACHE)).put(request, response);
   } catch {
-    // Cache Storage unavailable: the network response is still used.
+    // Cache Storage full or unavailable: the network response is still used.
   }
 }
 

@@ -20,7 +20,7 @@ async function syncMode(page: Page): Promise<void> {
     w.__BB_MOCK_CONVEX_CLIENT__ = {
       setAuth: () => {},
       query: async () => null,
-      mutation: (ref: unknown, args: unknown) => {
+      mutation: (_ref: unknown, args: unknown) => {
         (w.__calls as unknown[]).push(args);
         return (w.__mutation as (a: unknown) => Promise<unknown>)(args);
       },

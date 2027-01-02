@@ -223,12 +223,7 @@ function parseManifestIcons(
       }
       results.push({ href, size });
     }
-    results.sort((a, b) => {
-      if (a.size === 0 && b.size === 0) return 0;
-      if (a.size === 0) return 1;
-      if (b.size === 0) return -1;
-      return b.size - a.size;
-    });
+    results.sort((a, b) => b.size - a.size);
     return results;
   } catch {
     return [];

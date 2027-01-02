@@ -3,19 +3,12 @@ import { focusKey, restoreFocus } from '../utils/focus-restore';
 import type { Bookmark, Category, TabGroup } from '../types';
 import { getIconUrl, FALLBACK_ICON } from '../utils/icons';
 import { escapeHtml } from '../utils/escape-html';
-import { getCardGap, getCardSize, getShowCardNames, getShowNameOnHover, getBtnSize, getMobileColumns } from '../features/preferences';
+import { getCardGap, getCardSize, getShowCardNames, getShowNameOnHover, getBtnSize, getMobileColumns, getMobileQuery } from '../features/preferences';
 import { handleCardPointerMove, handleCardPointerLeave, initLongPress, initAddCardLongPress, consumeLongPressGuard, openBookmark, shouldOpenBookmarkInNewTab } from './bookmark-card';
-import { dragController, initDragListeners, moveBookmarkByKeyboard, moveLayoutItemByKeyboard } from '../features/drag-drop';
+import { dragController, moveBookmarkByKeyboard, moveLayoutItemByKeyboard } from '../features/drag-drop';
 import { TAB_SWIPE_THRESHOLD, TAB_SWIPE_VERTICAL_CANCEL } from '../utils/interaction-constants';
 import { attachDragTracking } from '../utils/pointer-tracker';
 import { nextLetterFilterState, NO_LETTER_FILTER, normalizeInitial, type LetterFilterState } from '../features/letter-filter';
-
-// Cached media query for mobile breakpoint (lazy-init for Node test compat)
-let _mobileQuery: MediaQueryList | null = null;
-function mobileQuery(): MediaQueryList {
-  if (!_mobileQuery) _mobileQuery = window.matchMedia('(max-width: 768px)');
-  return _mobileQuery;
-}
 
 const ACTIVE_TAB_STORAGE_KEY = 'activeTabPerGroup';
 
@@ -54,9 +47,6 @@ export function clearBookmarkInitialFilter(): boolean {
   renderCategories();
   return true;
 }
-
-// Guard: init drag listeners only once
-let dragListenersInitialized = false;
 
 function getActiveTabId(group: TabGroup): string {
   const stored = activeTabPerGroup.get(group.id);
@@ -188,7 +178,7 @@ export function navigateTabbedCategory(direction: TabDirection): boolean {
 
 function wireTabClicks(
   groupEl: HTMLElement,
-  switchFn: (catId: string, direction?: 'forward' | 'backward') => void
+  switchFn: (catId: string, direction?: TabDirection) => void
 ): void {
   groupEl.querySelectorAll<HTMLElement>('.tab-bar-mobile .tab').forEach((tab) => {
     tab.addEventListener('click', () => {
@@ -210,7 +200,7 @@ function initTabSwipe(
   contentEl: HTMLElement,
   categories: Category[],
   getActive: () => string,
-  switchFn: (catId: string, direction?: 'forward' | 'backward') => void
+  switchFn: (catId: string, direction?: TabDirection) => void
 ): void {
   let startX = 0;
   let startY = 0;
@@ -246,14 +236,9 @@ function initTabSwipe(
     if (Math.abs(dx) > TAB_SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy)) {
       tracking = false;
       try { contentEl.releasePointerCapture(e.pointerId); } catch { /* ignored */ }
-      const activeId = getActive();
-      const idx = categories.findIndex((c) => c.id === activeId);
-      if (idx === -1) return;
-      const len = categories.length;
-      const nextIdx = dx < 0
-        ? (idx + 1) % len   // swipe left → next
-        : (idx - 1 + len) % len; // swipe right → prev
-      switchFn(categories[nextIdx].id, dx < 0 ? 'forward' : 'backward');
+      const dir: TabDirection = dx < 0 ? 'forward' : 'backward'; // swipe left → next
+      const next = getAdjacentTabId(categories, getActive(), dir);
+      if (next) switchFn(next, dir);
     }
   });
 
@@ -267,10 +252,10 @@ function initTabSwipe(
   });
 }
 
-type GridEntry = { bookmark: Bookmark; categoryId: string; index: number };
+type GridEntry = { bookmark: Bookmark; categoryId: string };
 
 function bookmarksGridStyle(currentCardSize: number): string {
-  const mobile = mobileQuery().matches;
+  const mobile = getMobileQuery().matches;
   const gap = mobile ? getCardGap(60) : getCardGap(currentCardSize);
   const cols = mobile ? `repeat(${getMobileColumns()}, 1fr)` : `repeat(auto-fill, minmax(${currentCardSize}px, 1fr))`;
   return `grid-template-columns: ${cols}; gap: ${gap}px; --btn-size: ${getBtnSize(currentCardSize)}px;`;
@@ -280,14 +265,13 @@ function renderBookmarkCards(entries: GridEntry[], showCardNames: boolean): stri
   const nameOnHover = getShowNameOnHover();
   return entries
     .map(
-      ({ bookmark, categoryId, index }) => `
+      ({ bookmark, categoryId }) => `
         <div class="bookmark-card ${!showCardNames ? 'hide-title' : ''}"
              tabindex="0"
              role="link"
              aria-label="${escapeHtml(bookmark.title)}"
              data-bookmark-id="${escapeHtml(bookmark.id)}"
              data-category-id="${escapeHtml(categoryId)}"
-             data-index="${index}"
              data-url="${escapeHtml(bookmark.url)}"
              ${nameOnHover ? `title="${escapeHtml(bookmark.title)}"` : ''}>
           <button class="edit-btn bookmark-action-btn" data-action="edit-bookmark" data-category-id="${escapeHtml(categoryId)}" data-bookmark-id="${escapeHtml(bookmark.id)}" title="Edit bookmark. Hold Ctrl to delete" aria-label="Edit bookmark">
@@ -304,7 +288,7 @@ function renderBookmarkCards(entries: GridEntry[], showCardNames: boolean): stri
 
 function renderBookmarksGrid(category: Category, currentCardSize: number, showCardNames: boolean): string {
   const entries = category.bookmarks
-    .map((bookmark, index) => ({ bookmark, categoryId: category.id, index }))
+    .map((bookmark) => ({ bookmark, categoryId: category.id }))
     .filter(({ bookmark }) => bookmarkMatchesInitialFilter(bookmark.title));
   return `
     <div class="bookmarks-grid" data-category-id="${escapeHtml(category.id)}" style="${bookmarksGridStyle(currentCardSize)}">
@@ -321,7 +305,7 @@ function renderBookmarksGrid(category: Category, currentCardSize: number, showCa
 
 function wireBookmarkCards(el: HTMLElement, options: { draggable?: boolean } = {}): void {
   const { draggable = true } = options;
-  // Fallback icon for broken images (replaces inline onerror)
+  // Fallback icon for broken images
   el.querySelectorAll<HTMLImageElement>('.bookmark-icon').forEach((img) => {
     img.addEventListener('error', () => { img.src = FALLBACK_ICON; }, { once: true });
   });
@@ -389,7 +373,7 @@ function wireBookmarkCards(el: HTMLElement, options: { draggable?: boolean } = {
   });
 
   // Long-press "+" card → undo/redo menu (mobile only)
-  const isMobile = mobileQuery().matches;
+  const isMobile = getMobileQuery().matches;
   if (isMobile) {
     el.querySelectorAll<HTMLElement>('.bookmark-card.add-bookmark').forEach((addCard) => {
       initAddCardLongPress(addCard);
@@ -433,14 +417,12 @@ function makeHandleKeyboardMovable(handle: HTMLElement, kind: 'category' | 'tabG
   });
 }
 
-/** Wire pointer-based drag on a drag handle (category/tab-group header). */
 function initHandleDrag(
   handle: HTMLElement,
   getDragData: () => { kind: 'category' | 'tabGroup'; id: string },
 ): void {
   attachDragTracking({
     element: handle,
-    preventDragStart: true,
     onThresholdExceeded: (e) => {
       if (!dragController.active) {
         dragController.startDrag(e, getDragData(), handle);
@@ -449,22 +431,10 @@ function initHandleDrag(
   });
 }
 
-/** Wire pointer-based drag on a tab (for reorder/ungroup). */
-function initTabDrag(tab: HTMLElement): void {
-  attachDragTracking({
-    element: tab,
-    onThresholdExceeded: (e) => {
-      if (!dragController.active) {
-        dragController.startDrag(e, { kind: 'category', id: tab.dataset.tabCategoryId! }, tab);
-      }
-    },
-  });
-}
-
 /** Flat letter view: every bookmark starting with the letter, across all categories. */
 function renderFlatLetterView(letter: string, currentCardSize: number, showCardNames: boolean): HTMLElement {
   const entries = getCategories()
-    .flatMap((category) => category.bookmarks.map((bookmark, index) => ({ bookmark, categoryId: category.id, index })))
+    .flatMap((category) => category.bookmarks.map((bookmark) => ({ bookmark, categoryId: category.id })))
     .filter(({ bookmark }) => bookmarkMatchesInitialFilter(bookmark.title))
     .sort((a, b) => a.bookmark.title.localeCompare(b.bookmark.title, undefined, { sensitivity: 'base' }));
 
@@ -514,7 +484,7 @@ function renderSingleCategory(category: Category, currentCardSize: number, showC
   const title = categoryEl.querySelector('.category-title') as HTMLElement;
   initHandleDrag(handle, dragData);
   makeHandleKeyboardMovable(handle, 'category', category.id, category.name);
-  if (title) initHandleDrag(title, dragData);
+  initHandleDrag(title, dragData);
 
   return categoryEl;
 }
@@ -575,7 +545,7 @@ function renderMobileTabGroup(group: TabGroup, currentCardSize: number, showCard
 
   function wireTabDrags(): void {
     groupEl.querySelectorAll<HTMLElement>('.tab-bar-mobile .tab').forEach((tab) => {
-      initTabDrag(tab);
+      initHandleDrag(tab, () => ({ kind: 'category', id: tab.dataset.tabCategoryId! }));
     });
   }
 
@@ -589,21 +559,20 @@ function renderMobileTabGroup(group: TabGroup, currentCardSize: number, showCard
     wireTabDrags();
   }
 
-  function switchToTab(catId: string, direction?: 'forward' | 'backward'): void {
+  function switchToTab(catId: string, direction?: TabDirection): void {
     const currentActiveId = getActiveTabId(group);
     if (catId === currentActiveId) return;
     if (sliding) return;
 
     setActiveTab(group.id, catId);
-    try { navigator.vibrate?.(10); } catch { /* ignored */ }
+    navigator.vibrate?.(10);
 
-    // Toggle panels immediately
     groupEl.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('tab-panel-active'));
     groupEl.querySelector(`[data-tab-panel-id="${CSS.escape(catId)}"]`)?.classList.add('tab-panel-active');
 
     const ribbon = groupEl.querySelector('.tab-ribbon') as HTMLElement;
     // No slide when the user asked for reduced motion (#66).
-    if (!ribbon || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { rebuildRibbon(catId); return; }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { rebuildRibbon(catId); return; }
 
     const dir = direction || 'forward';
     sliding = true;
@@ -622,7 +591,6 @@ function renderMobileTabGroup(group: TabGroup, currentCardSize: number, showCard
       // Swap active class immediately (no flash at rebuild)
       ribbon.querySelector('.tab-active')?.classList.remove('tab-active');
       ribbon.querySelector(`[data-tab-category-id="${CSS.escape(catId)}"]`)?.classList.add('tab-active');
-      // Slide left
       ribbon.style.transition = 'transform 0.25s ease';
       ribbon.style.transform = `translateX(${-offset}px)`;
       ribbon.addEventListener('transitionend', () => {
@@ -662,7 +630,6 @@ function renderMobileTabGroup(group: TabGroup, currentCardSize: number, showCard
 
   wireBookmarkCards(groupEl);
 
-  // Drag handle for the group header
   const handle = groupEl.querySelector('.category-drag-handle') as HTMLElement;
   initHandleDrag(handle, () => ({ kind: 'tabGroup', id: group.id }));
   makeHandleKeyboardMovable(handle, 'tabGroup', group.id, group.name);
@@ -738,7 +705,7 @@ function renderTabGroup(group: TabGroup, currentCardSize: number, showCardNames:
         switchToTab(tab.dataset.tabCategoryId!);
       }
     });
-    initTabDrag(tab);
+    initHandleDrag(tab, () => ({ kind: 'category', id: tab.dataset.tabCategoryId! }));
   });
 
   groupEl.addEventListener('bb:navigate-tab', ((e: CustomEvent<{ direction: TabDirection }>) => {
@@ -768,7 +735,7 @@ export function renderCategories(): void {
   try {
     renderCategoriesInto(container);
   } finally {
-    if (focusToRestore) restoreFocus(focusToRestore, container);
+    restoreFocus(focusToRestore, container);
   }
 }
 
@@ -784,9 +751,8 @@ function renderCategoriesInto(container: HTMLElement): void {
   }
 
   const layoutItems = getLayoutItems();
-  const categories = getCategories();
 
-  if (categories.length === 0 && layoutItems.length === 0) {
+  if (layoutItems.length === 0) {
     container.innerHTML = `
       <div class="empty-state">
         <h3>No categories yet</h3>
@@ -799,15 +765,12 @@ function renderCategoriesInto(container: HTMLElement): void {
   const currentCardSize = getCardSize();
   const showCardNames = getShowCardNames();
 
-  // If we have layout items (Convex mode), use them
-  const items = layoutItems.length > 0 ? layoutItems : categories.map((c) => ({ type: 'category' as const, category: c }));
-
-  const isMobile = mobileQuery().matches;
+  const isMobile = getMobileQuery().matches;
 
   if (letterFilter.letter && letterFilter.mode === 'flat') {
     container.appendChild(renderFlatLetterView(letterFilter.letter, currentCardSize, showCardNames));
   } else {
-    items.forEach((item) => {
+    layoutItems.forEach((item) => {
       if (item.type === 'category') {
         container.appendChild(renderSingleCategory(item.category, currentCardSize, showCardNames));
       } else if (isMobile) {
@@ -818,11 +781,7 @@ function renderCategoriesInto(container: HTMLElement): void {
     });
   }
 
-  // Initialize drag controller once
-  if (!dragListenersInitialized) {
-    initDragListeners(renderCategories);
-    dragListenersInitialized = true;
-  }
+  dragController.init(renderCategories);
 
   // After initial render, suppress fadeSlide animation on subsequent re-renders
   // (prevents visual disruption when Convex subscription updates the DOM)
@@ -832,8 +791,7 @@ function renderCategoriesInto(container: HTMLElement): void {
 }
 
 export function renderStartupShell(): void {
-  const container = document.getElementById('categories-container');
-  if (!container) return;
+  const container = document.getElementById('categories-container')!;
   container.classList.remove('loaded');
   container.classList.add('startup-loading');
   container.innerHTML = `
