@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const jwt = (payload: Record<string, unknown>) => {
@@ -35,6 +34,7 @@ describe('isAcceptableAppToken (#49)', () => {
   });
 
   it('keeps both extensions on the same auth helpers', async () => {
+    const { readFileSync } = await import('node:fs');
     for (const file of ['lib/auth.ts', 'entrypoints/background.ts', 'entrypoints/content.ts']) {
       expect(readFileSync(`newtab/src/${file}`, 'utf8')).toBe(readFileSync(`quicksave/src/${file}`, 'utf8'));
     }

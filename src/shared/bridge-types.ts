@@ -3,8 +3,9 @@
  * them (src/utils/extension-bridge.ts, src/auth/clerk.ts, src/main.ts).
  *
  * The extensions do not import this file: quicksave/ and newtab/ build on their
- * own, and their content scripts (src/entrypoints/content.ts) restate the same
- * message shapes. Keep them in step when a message changes.
+ * own, and their content scripts (src/entrypoints/content.ts) and background
+ * workers (src/entrypoints/background.ts) restate the same message shapes.
+ * Keep them in step when a message changes.
  */
 
 export const BRIDGE_VERSION = 1;
