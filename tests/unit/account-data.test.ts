@@ -7,7 +7,7 @@ const client = vi.hoisted(() => ({
   onUpdate: vi.fn(),
   mutation: vi.fn(async () => undefined),
 }));
-vi.mock('../../src/data/convex-client', () => ({ getConvexClient: () => client }));
+vi.mock('../../src/data/convex-client', () => ({ getConvexClient: () => client, stopConvexAuth: () => {} }));
 
 const dialogs = vi.hoisted(() => ({ styledConfirm: vi.fn(), styledAlert: vi.fn(async () => undefined) }));
 vi.mock('../../src/components/modals/confirm-modal', () => dialogs);
