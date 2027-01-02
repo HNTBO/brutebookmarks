@@ -76,3 +76,24 @@ test('reduced motion turns off animations and transitions (#66)', async ({ page 
   expect(durations.transition.split(',').every((d) => parseFloat(d) <= 0.001)).toBe(true);
   expect(durations.scroll).toBe('auto');
 });
+
+test('the wireframe button follows the system theme in auto mode', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('theme', 'auto');
+    localStorage.setItem('wireframe_dark', 'true');
+    localStorage.setItem('wireframe_light', 'false');
+  });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await localMode(page);
+  for (const [width, active, plain] of [[1280, '#wireframe-btn', '#theme-toggle-btn'], [390, '#mobile-wireframe-btn', '#mobile-theme-btn']] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    const look = (selector: string) => page.locator(selector).evaluate((button) => {
+      const style = getComputedStyle(button);
+      return [style.backgroundColor, style.color, style.outlineStyle].join(' ');
+    });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(async () => (await look(active)) === (await look(plain))).toBe(false);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect.poll(async () => (await look(active)) === (await look(plain))).toBe(true);
+  }
+});
