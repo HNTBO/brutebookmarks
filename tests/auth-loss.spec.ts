@@ -9,6 +9,7 @@ interface Harness {
   token: string | null;
   live: Live;
   setAuthCalls: number;
+  refreshFails?: boolean;
   forcedRefreshes: boolean[];
   refreshToken(): Promise<void>;
   signOut(): void;
@@ -44,7 +45,7 @@ async function setup(page: Page, token: string | null): Promise<void> {
       session: {
         getToken: async (options: { skipCache?: boolean }) => {
           harness.forcedRefreshes.push(options.skipCache === true);
-          return harness.token;
+          return options.skipCache && harness.refreshFails ? null : harness.token;
         },
       },
       load: async () => {},
@@ -79,6 +80,7 @@ async function setup(page: Page, token: string | null): Promise<void> {
         if (!authenticated) return harness.refreshToken();
         onChange?.(true);
         deliver();
+        if (harness.refreshFails) return harness.refreshToken();
       },
       query: async () => null,
       mutation: async () => null,
@@ -99,9 +101,10 @@ const cachedTitles = (page: Page) => page.evaluate(() => (
 const auth = <T>(page: Page, run: (harness: Harness) => T | Promise<T>): Promise<T> =>
   page.evaluate(`(${run.toString()})(window.__auth)`) as Promise<T>;
 
-/** Fire a browser event and count the sign-in attempts it starts at once. */
+/** Make the token available, fire a browser event and count the sign-in attempts it starts at once. */
 const attemptsOn = (page: Page, target: 'window' | 'document', event: string) => page.evaluate(([on, name]) => {
   const harness = (window as unknown as { __auth: Harness }).__auth;
+  harness.token = 'token';
   const before = harness.setAuthCalls;
   (on === 'window' ? window : document).dispatchEvent(new Event(name));
   return harness.setAuthCalls - before;
@@ -120,7 +123,6 @@ test('a failed token refresh keeps the library, then reconnects when back online
   await expect(page.locator('#confirm-modal')).not.toContainText('Load sample bookmarks');
 
   await auth(page, (harness) => {
-    harness.token = 'token';
     harness.live.bookmarks = [{ _id: 'bk', categoryId: 'cat', title: 'Changed elsewhere', url: 'https://fixture.example/', order: 1 }];
   });
   expect(await attemptsOn(page, 'window', 'online')).toBe(1);
@@ -140,7 +142,6 @@ test('showing the tab again retries at once, and signing out stops the retries',
   const loseToken = () => auth(page, async (harness) => { harness.token = null; await harness.refreshToken(); });
 
   await loseToken();
-  await auth(page, (harness) => { harness.token = 'token'; });
   expect(await attemptsOn(page, 'document', 'visibilitychange')).toBe(1);
   await expect.poll(() => attemptsOn(page, 'document', 'visibilitychange')).toBe(0);
 
@@ -148,7 +149,7 @@ test('showing the tab again retries at once, and signing out stops the retries',
   await auth(page, (harness) => harness.signOut());
   const calls = await auth(page, (harness) => harness.setAuthCalls);
   expect(await attemptsOn(page, 'window', 'online')).toBe(0);
-  await page.waitForTimeout(1300); // longer than the first retry delay
+  await page.waitForTimeout(2300); // longer than the second retry delay
   expect(await auth(page, (harness) => harness.setAuthCalls)).toBe(calls);
 });
 
@@ -163,4 +164,14 @@ test('starting without a token keeps the cached library and retries on its own',
 
   await auth(page, (harness) => { harness.token = 'token'; });
   await expect(page.getByAltText('Live link')).toBeVisible();
+});
+
+test('a cached token that connects for a moment does not reset the growing delay', async ({ page }) => {
+  await page.clock.install();
+  await setup(page, 'token');
+  await page.goto('/');
+  await expect(page.getByAltText('Live link')).toBeVisible();
+  const before = await auth(page, async (harness) => { harness.refreshFails = true; await harness.refreshToken(); return harness.setAuthCalls; });
+  await page.clock.runFor(6500); // retries after 1 and 2 more seconds, then waits 4
+  expect(await auth(page, (harness) => harness.setAuthCalls) - before).toBe(2);
 });

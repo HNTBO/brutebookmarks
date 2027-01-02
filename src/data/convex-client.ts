@@ -53,6 +53,7 @@ export function setConvexAuth(
   const { signal } = authWiring;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let retryDelay = AUTH_RETRY_MIN_MS;
+  let connectedSince: number | null = null;
 
   const authenticate = () => {
     if (retryTimer) clearTimeout(retryTimer);
@@ -63,8 +64,12 @@ export function setConvexAuth(
       (isAuthenticated) => {
         if (signal.aborted) return;
         if (isAuthenticated) {
-          retryDelay = AUTH_RETRY_MIN_MS;
+          connectedSince ??= Date.now();
         } else {
+          // A cached token can connect for a moment while refreshes still fail:
+          // only a connection that lasted starts the delay over.
+          if (connectedSince && Date.now() - connectedSince > AUTH_RETRY_MAX_MS) retryDelay = AUTH_RETRY_MIN_MS;
+          connectedSince = null;
           retryTimer = setTimeout(authenticate, retryDelay);
           retryDelay = Math.min(retryDelay * 2, AUTH_RETRY_MAX_MS);
         }
