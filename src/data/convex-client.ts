@@ -32,6 +32,8 @@ export function getConvexClient(): ConvexClient | null {
 const AUTH_RETRY_MIN_MS = 1000;
 const AUTH_RETRY_MAX_MS = 60_000;
 
+let authWiring: AbortController | null = null;
+
 /**
  * Wire Clerk authentication into the Convex client.
  * Call after both Clerk and Convex are initialized.
@@ -46,15 +48,20 @@ export function setConvexAuth(
 ): void {
   if (!client) return;
   const convex = client;
+  stopConvexAuth();
+  authWiring = new AbortController();
+  const { signal } = authWiring;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let retryDelay = AUTH_RETRY_MIN_MS;
 
   const authenticate = () => {
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = null;
+    if (signal.aborted) return;
     convex.setAuth(
       async ({ forceRefreshToken }) => (await getToken(forceRefreshToken)) ?? undefined,
       (isAuthenticated) => {
+        if (signal.aborted) return;
         if (isAuthenticated) {
           retryDelay = AUTH_RETRY_MIN_MS;
         } else {
@@ -68,9 +75,15 @@ export function setConvexAuth(
   const retryNow = () => {
     if (retryTimer && document.visibilityState === 'visible') authenticate();
   };
-  window.addEventListener('online', retryNow);
-  document.addEventListener('visibilitychange', retryNow);
+  window.addEventListener('online', retryNow, { signal });
+  document.addEventListener('visibilitychange', retryNow, { signal });
   authenticate();
 
   console.log('[Convex] Auth wired to Clerk');
+}
+
+/** Stop retrying the sign-in once the account session has ended. */
+export function stopConvexAuth(): void {
+  authWiring?.abort();
+  authWiring = null;
 }

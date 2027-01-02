@@ -11,6 +11,7 @@ interface Harness {
   setAuthCalls: number;
   forcedRefreshes: boolean[];
   refreshToken(): Promise<void>;
+  signOut(): void;
 }
 
 const library = (title: string): Live => ({
@@ -31,9 +32,11 @@ async function setup(page: Page, token: string | null): Promise<void> {
     localStorage.setItem('speedDialSnapshotMeta', JSON.stringify({ version: 1, cachedAt: 1, snapshotDigest: 'fixture', ownerId: 'user_a' }));
 
     const w = window as unknown as Record<string, unknown>;
+    const accountListeners: Array<(state: { user: null }) => void> = [];
     const harness: Harness = {
       token: args.token, live: args.live, setAuthCalls: 0, forcedRefreshes: [],
       refreshToken: async () => {},
+      signOut: () => accountListeners.forEach((listener) => listener({ user: null })),
     };
     w.__auth = harness;
     w.__BB_MOCK_CLERK__ = {
@@ -45,7 +48,10 @@ async function setup(page: Page, token: string | null): Promise<void> {
         },
       },
       load: async () => {},
-      addListener: () => () => {},
+      addListener: (listener: (state: { user: null }) => void) => {
+        accountListeners.push(listener);
+        return () => {};
+      },
       mountUserButton: () => {},
       mountSignIn: () => {},
     };
@@ -93,6 +99,14 @@ const cachedTitles = (page: Page) => page.evaluate(() => (
 const auth = <T>(page: Page, run: (harness: Harness) => T | Promise<T>): Promise<T> =>
   page.evaluate(`(${run.toString()})(window.__auth)`) as Promise<T>;
 
+/** Fire a browser event and count the sign-in attempts it starts at once. */
+const attemptsOn = (page: Page, target: 'window' | 'document', event: string) => page.evaluate(([on, name]) => {
+  const harness = (window as unknown as { __auth: Harness }).__auth;
+  const before = harness.setAuthCalls;
+  (on === 'window' ? window : document).dispatchEvent(new Event(name));
+  return harness.setAuthCalls - before;
+}, [target, event]);
+
 test('a failed token refresh keeps the library, then reconnects when back online', async ({ page }) => {
   await setup(page, 'token');
   await page.goto('/');
@@ -108,16 +122,33 @@ test('a failed token refresh keeps the library, then reconnects when back online
   await auth(page, (harness) => {
     harness.token = 'token';
     harness.live.bookmarks = [{ _id: 'bk', categoryId: 'cat', title: 'Changed elsewhere', url: 'https://fixture.example/', order: 1 }];
-    window.dispatchEvent(new Event('online'));
   });
+  expect(await attemptsOn(page, 'window', 'online')).toBe(1);
   await expect(page.getByAltText('Changed elsewhere')).toBeVisible();
   await expect.poll(() => cachedTitles(page)).toEqual(['Changed elsewhere']);
   // A refresh Convex asks for must not be answered from Clerk's token cache.
   expect(await auth(page, (harness) => harness.forcedRefreshes)).toContain(true);
 
   // Once connected again, coming back online does nothing.
+  expect(await attemptsOn(page, 'window', 'online')).toBe(0);
+});
+
+test('showing the tab again retries at once, and signing out stops the retries', async ({ page }) => {
+  await setup(page, 'token');
+  await page.goto('/');
+  await expect(page.getByAltText('Live link')).toBeVisible();
+  const loseToken = () => auth(page, async (harness) => { harness.token = null; await harness.refreshToken(); });
+
+  await loseToken();
+  await auth(page, (harness) => { harness.token = 'token'; });
+  expect(await attemptsOn(page, 'document', 'visibilitychange')).toBe(1);
+  await expect.poll(() => attemptsOn(page, 'document', 'visibilitychange')).toBe(0);
+
+  await loseToken();
+  await auth(page, (harness) => harness.signOut());
   const calls = await auth(page, (harness) => harness.setAuthCalls);
-  await auth(page, () => { window.dispatchEvent(new Event('online')); });
+  expect(await attemptsOn(page, 'window', 'online')).toBe(0);
+  await page.waitForTimeout(1300); // longer than the first retry delay
   expect(await auth(page, (harness) => harness.setAuthCalls)).toBe(calls);
 });
 

@@ -1034,8 +1034,8 @@ export async function upgradeToSync(): Promise<void> {
 
   unwireAvatarSignIn();
 
-  // Wire Convex, unless init()'s sign-in listener already did
-  if (!getConvexClient() && initConvexClient()) {
+  // Wire Convex, reusing the client if init()'s sign-in listener made one
+  if (getConvexClient() ?? initConvexClient()) {
     setConvexAuth(getConvexToken, handleConvexAuthChange);
   }
   // rebuild() → promptMigration() in store.ts handles pushing localStorage data to Convex

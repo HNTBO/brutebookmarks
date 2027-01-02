@@ -1,7 +1,7 @@
 import type { Bookmark, Category, TabGroup, LayoutItem, UserPreferences } from '../types';
 import { clampText, isWebUrl, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, normalizeWebUrl, WEB_URL_ERROR } from '../utils/web-url';
 import { sameBookmarkIcon } from '../shared/bookmark-icon';
-import { getConvexClient } from './convex-client';
+import { getConvexClient, stopConvexAuth } from './convex-client';
 import { api } from '../../convex/_generated/api';
 import { ConvexError, getConvexSize } from 'convex/values';
 import type { ConvexClient } from 'convex/browser';
@@ -1139,6 +1139,7 @@ function unsubscribeFromAccount(): void {
 
 /** Tear down all Convex subscriptions. */
 export function deactivateConvex(): void {
+  stopConvexAuth();
   unsubscribeFromAccount();
   // A cache write still queued from the ended session must not run.
   if (_localStorageTimer) {
