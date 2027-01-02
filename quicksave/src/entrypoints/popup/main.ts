@@ -1,90 +1,11 @@
-import { runAuthenticatedRequest, setAuthToken } from '../../lib/api';
-import { getAppUrl } from '../../lib/auth';
-import { extensionAuth } from '../../lib/extension-auth';
-import { updateActionIconForTheme } from '../../lib/action-icon';
-import type { Category, Bookmark, PopupView } from '../../lib/types';
-import type { LocalQuickSave, LocalQuickSaveSnapshot } from '../../lib/local-quick-save';
-
-// --- Theme sync ---
-
-const THEME_CACHE_KEY = 'bb_cached_theme';
-
-interface CachedTheme {
-  theme: 'dark' | 'light' | 'auto';
-  accentColor?: string | null;
-  accentColorDark: string | null;
-  accentColorLight: string | null;
-  wireframe: boolean;
-}
-
-async function applyCachedTheme(): Promise<void> {
-  const result = await browser.storage.local.get(THEME_CACHE_KEY);
-  const cached = result[THEME_CACHE_KEY] as CachedTheme | undefined;
-  if (cached) applyTheme(cached);
-}
-
-function applyTheme(t: CachedTheme): void {
-  const resolvedTheme = resolveTheme(t.theme);
-  if (resolvedTheme === 'light') {
-    document.documentElement.setAttribute('data-theme', 'light');
-  } else {
-    document.documentElement.removeAttribute('data-theme');
-  }
-
-  const accentColor = resolvedTheme === 'dark' ? t.accentColorDark : t.accentColorLight;
-  if (accentColor) {
-    document.documentElement.style.setProperty('--accent', accentColor);
-    document.documentElement.style.setProperty('--accent-dim', `color-mix(in srgb, ${accentColor}, black 20%)`);
-    document.documentElement.style.setProperty('--accent-glow', `color-mix(in srgb, ${accentColor}, transparent 85%)`);
-    document.documentElement.style.setProperty('--border-strong', accentColor);
-  } else if (t.accentColor) {
-    document.documentElement.style.setProperty('--accent', t.accentColor);
-    document.documentElement.style.setProperty('--accent-dim', `color-mix(in srgb, ${t.accentColor}, black 20%)`);
-    document.documentElement.style.setProperty('--accent-glow', `color-mix(in srgb, ${t.accentColor}, transparent 85%)`);
-    document.documentElement.style.setProperty('--border-strong', t.accentColor);
-  }
-  if (t.wireframe) {
-    document.documentElement.setAttribute('data-wireframe', '');
-  } else {
-    document.documentElement.removeAttribute('data-wireframe');
-  }
-  updateActionIconForTheme(t, 'quicksave').catch(() => {
-    // Non-critical: the packaged static toolbar icon remains the fallback.
-  });
-}
-
-async function fetchAndCacheTheme(): Promise<void> {
-  try {
-    const prefs = await runAuthenticatedRequest(
-      (client) => client.query('preferences:get' as any, {}) as Promise<any>,
-    );
-    if (!prefs) return;
-
-    const theme = prefs.theme === 'light' || prefs.theme === 'auto' ? prefs.theme : 'dark';
-    const resolvedTheme = resolveTheme(theme);
-    const wireframe = resolvedTheme === 'dark' ? !!prefs.wireframeDark : !!prefs.wireframeLight;
-    const cached: CachedTheme = {
-      theme,
-      accentColorDark: isCssColor(prefs.accentColorDark) ? prefs.accentColorDark : null,
-      accentColorLight: isCssColor(prefs.accentColorLight) ? prefs.accentColorLight : null,
-      wireframe,
-    };
-
-    await browser.storage.local.set({ [THEME_CACHE_KEY]: cached });
-    applyTheme(cached);
-  } catch {
-    // Non-critical — keep using cached or defaults
-  }
-}
-
-function resolveTheme(theme: CachedTheme['theme']): 'dark' | 'light' {
-  if (theme !== 'auto') return theme;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-function isCssColor(value: unknown): value is string {
-  return typeof value === 'string' && CSS.supports('color', value);
-}
+import { runAuthenticatedRequest, setAuthToken } from '../../../../extensions-shared/api';
+import { getAppUrl } from '../../../../extensions-shared/auth';
+import * as extensionAuth from '../../../../extensions-shared/extension-auth';
+import { fetchBookmarks, fetchCategories } from '../../../../extensions-shared/library';
+import type { LocalQuickSave, LocalQuickSaveSnapshot } from '../../../../extensions-shared/local-quick-save';
+import { QUICK_SAVE } from '../../../../extensions-shared/profile';
+import { applyCachedTheme, fetchAndCacheTheme } from '../../../../extensions-shared/theme';
+import type { Category, Bookmark, PopupView } from '../../../../extensions-shared/types';
 
 // --- DOM helpers ---
 
@@ -118,61 +39,7 @@ async function getCurrentTab(): Promise<{ url: string; title: string } | null> {
   return { url: tab.url, title: tab.title ?? tab.url };
 }
 
-// --- Convex queries ---
-
-interface TabGroup {
-  _id: string;
-  name: string;
-  order: number;
-}
-
-async function fetchCategories(): Promise<Category[]> {
-  const [categories, tabGroups] = await runAuthenticatedRequest((client) => Promise.all([
-    client.query('categories:list' as any, {}) as Promise<Category[]>,
-    client.query('tabGroups:list' as any, {}) as Promise<TabGroup[]>,
-  ]));
-
-  // Replicate main app visual order: ungrouped categories and tab groups
-  // are sorted together by their order values. Categories inside a group
-  // appear at the group's position, sorted by their own order within.
-  const groupMap = new Map<string, { order: number; categories: Category[] }>();
-  for (const g of tabGroups) {
-    groupMap.set(g._id, { order: g.order, categories: [] });
-  }
-
-  const ungrouped: Category[] = [];
-  for (const cat of categories) {
-    if (cat.groupId && groupMap.has(cat.groupId)) {
-      groupMap.get(cat.groupId)!.categories.push(cat);
-    } else {
-      ungrouped.push(cat);
-    }
-  }
-
-  // Sort categories within each group
-  for (const g of groupMap.values()) {
-    g.categories.sort((a, b) => a.order - b.order);
-  }
-
-  // Build flat list in visual order: mix ungrouped + groups, sorted by order
-  type Item = { order: number; cats: Category[] };
-  const items: Item[] = [
-    ...ungrouped.map((c) => ({ order: c.order, cats: [c] })),
-    ...Array.from(groupMap.values())
-      .filter((g) => g.categories.length > 0)
-      .map((g) => ({ order: g.order, cats: g.categories })),
-  ];
-  items.sort((a, b) => a.order - b.order);
-
-  return items.flatMap((item) => item.cats);
-}
-
-async function fetchBookmarks(): Promise<Bookmark[]> {
-  const result = await runAuthenticatedRequest(
-    (client) => client.query('bookmarks:listAll' as any, {}),
-  );
-  return result as Bookmark[];
-}
+// --- Saving ---
 
 async function createBookmark(categoryId: string, title: string, url: string): Promise<void> {
   if (_saveMode === 'local') {
@@ -261,7 +128,7 @@ function showSuccess(): void {
 
 async function init(): Promise<void> {
   // Apply cached theme immediately (before any network calls)
-  await applyCachedTheme();
+  await applyCachedTheme(QUICK_SAVE);
 
   // Wire open-app button
   document.getElementById('open-app-btn')!.addEventListener('click', async () => {
@@ -289,7 +156,6 @@ async function init(): Promise<void> {
 
   // Wire save-another button
   document.getElementById('save-another-btn')!.addEventListener('click', () => {
-    // Force show the category picker
     showCategoryPicker();
   });
 
@@ -511,7 +377,6 @@ async function run(): Promise<void> {
     setAuthToken(null);
   }
 
-  // Get current tab
   _currentTab = await getCurrentTab();
   if (!_currentTab) {
     document.getElementById('error-text')!.textContent = 'Cannot save this page.';
@@ -529,7 +394,7 @@ async function run(): Promise<void> {
       _cachedBookmarks = freshBookmarks;
 
       // Refresh theme in background (don't block the UI)
-      fetchAndCacheTheme();
+      fetchAndCacheTheme(QUICK_SAVE);
     }
 
     const categories = _cachedCategories;
@@ -546,7 +411,6 @@ async function run(): Promise<void> {
       return;
     }
 
-    // Check if already saved
     const existing = findExistingBookmark(bookmarks, categories, _currentTab.url);
     if (existing) {
       document.getElementById('already-saved-category')!.textContent = existing.category.name;

@@ -3,7 +3,6 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const OUT_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 const SIZES = [16, 32, 48, 128, 300];
 const BACKGROUND = [3, 14, 25, 255];
 const ACCENT = [238, 227, 196, 255];
@@ -161,7 +160,9 @@ function renderIcon(glyph, size) {
   return downsample(high, highSize, size);
 }
 
+const extension = process.argv[2];
+if (!Object.hasOwn(GLYPHS, extension)) throw new Error(`Usage: node scripts/generate-cws-icons.mjs <${Object.keys(GLYPHS).join('|')}>`);
+const outDir = fileURLToPath(new URL(`../${extension}/public/`, import.meta.url));
 for (const size of SIZES) {
-  const rgba = renderIcon('newtab', size);
-  writeFileSync(join(OUT_DIR, `cws-newtab-icon-${size}.png`), encodePng(size, size, rgba));
+  writeFileSync(join(outDir, `cws-${extension}-icon-${size}.png`), encodePng(size, size, renderIcon(extension, size)));
 }

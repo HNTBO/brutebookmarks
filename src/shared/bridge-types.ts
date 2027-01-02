@@ -2,10 +2,9 @@
  * Message types for the extension bridge protocol, as the app sends and reads
  * them (src/utils/extension-bridge.ts, src/auth/clerk.ts, src/main.ts).
  *
- * The extensions do not import this file: quicksave/ and newtab/ build on their
- * own, and their content scripts (src/entrypoints/content.ts) and background
- * workers (src/entrypoints/background.ts) restate the same message shapes.
- * Keep them in step when a message changes.
+ * The extensions import the Quick Save payload types from here, but their
+ * shared content script and background worker (extensions-shared/) restate the
+ * message shapes. Keep them in step when a message changes.
  */
 
 export const BRIDGE_VERSION = 1;

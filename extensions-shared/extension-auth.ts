@@ -1,4 +1,4 @@
-import { clearToken, getAppUrl, getStoredToken, getTokenExpiry, isConnected, TOKEN_KEY } from './auth';
+import { getAppUrl, getStoredToken, isConnected, TOKEN_KEY } from './auth';
 import {
   isChromiumClerkRefreshSupported,
   type ChromiumTokenFailureReason,
@@ -9,46 +9,29 @@ export type ExtensionAuthState = 'connected' | 'expired' | 'signed_out';
 export interface ExtensionAuthSnapshot {
   state: ExtensionAuthState;
   token: string | null;
-  expiresAt: number | null;
-}
-
-export interface ExtensionAuthAdapter {
-  clearSession(): Promise<void>;
-  getAuthState(): Promise<ExtensionAuthSnapshot>;
-  getValidConvexToken(): Promise<string | null>;
-  refreshConvexToken(): Promise<string | null>;
-  getLastRefreshFailure(): ChromiumTokenFailureReason | null;
-  requestFreshTokenFromApp(options?: RefreshTokenOptions): Promise<RefreshTokenResult>;
-  subscribeToAuthChanges(listener: (snapshot: ExtensionAuthSnapshot) => void): () => void;
-}
-
-export interface RefreshTokenOptions {
-  active?: boolean;
-  timeoutMs?: number;
 }
 
 export type RefreshTokenResult =
-  | { ok: true; token: string; snapshot: ExtensionAuthSnapshot }
-  | { ok: false; reason: 'signed_out' | 'timed_out' | 'failed'; message: string };
+  | { ok: true; token: string }
+  | { ok: false; message: string };
 
-const DEFAULT_REFRESH_TIMEOUT_MS = 15_000;
+const REFRESH_TIMEOUT_MS = 15_000;
 const TOKEN_MIN_VALIDITY_MS = 30_000;
 let lastRefreshFailure: ChromiumTokenFailureReason | null = null;
 let backgroundRefreshPromise: Promise<string | null> | null = null;
 
 export async function getAuthState(): Promise<ExtensionAuthSnapshot> {
   const token = await getStoredToken();
-  const expiresAt = getTokenExpiry(token);
 
   if (!token) {
-    return { state: 'signed_out', token: null, expiresAt: null };
+    return { state: 'signed_out', token: null };
   }
 
   if (!isConnected(token, TOKEN_MIN_VALIDITY_MS)) {
-    return { state: 'expired', token, expiresAt };
+    return { state: 'expired', token };
   }
 
-  return { state: 'connected', token, expiresAt };
+  return { state: 'connected', token };
 }
 
 export async function getValidConvexToken(): Promise<string | null> {
@@ -70,51 +53,27 @@ export function getLastRefreshFailure(): ChromiumTokenFailureReason | null {
   return lastRefreshFailure;
 }
 
-export async function clearSession(): Promise<void> {
-  await clearToken();
-}
-
-export function subscribeToAuthChanges(
-  listener: (snapshot: ExtensionAuthSnapshot) => void,
-): () => void {
-  const onChanged = (changes: Record<string, Browser.storage.StorageChange>, areaName: string) => {
-    if (areaName !== 'local') return;
-    if (!changes[TOKEN_KEY]) return;
-    void getAuthState().then(listener);
-  };
-
-  browser.storage.onChanged.addListener(onChanged);
-  return () => browser.storage.onChanged.removeListener(onChanged);
-}
-
-export async function requestFreshTokenFromApp(
-  options: RefreshTokenOptions = {},
-): Promise<RefreshTokenResult> {
+/** Open the app in a background tab, wait for it to hand over a token, and close it. */
+export async function requestFreshTokenFromApp(): Promise<RefreshTokenResult> {
   const existing = await getValidConvexToken();
-  if (existing) {
-    const snapshot = await getAuthState();
-    return { ok: true, token: existing, snapshot };
-  }
+  if (existing) return { ok: true, token: existing };
 
-  const timeoutMs = options.timeoutMs ?? DEFAULT_REFRESH_TIMEOUT_MS;
-  const openTabActive = options.active ?? false;
   const url = await getAppUrl();
-  const tab = await browser.tabs.create({ url, active: openTabActive });
+  const tab = await browser.tabs.create({ url, active: false });
 
   return new Promise((resolve) => {
     const timeout = setTimeout(() => {
       cleanup();
       resolve({
         ok: false,
-        reason: 'timed_out',
         message: 'Reconnect timed out. Is the app open and signed in?',
       });
-    }, timeoutMs);
+    }, REFRESH_TIMEOUT_MS);
 
     function cleanup() {
       browser.storage.onChanged.removeListener(onTokenChanged);
       clearTimeout(timeout);
-      if (!openTabActive && tab.id) browser.tabs.remove(tab.id).catch(() => {});
+      if (tab.id) browser.tabs.remove(tab.id).catch(() => {});
     }
 
     function finish(result: RefreshTokenResult) {
@@ -127,10 +86,8 @@ export async function requestFreshTokenFromApp(
       const rawToken = changes[TOKEN_KEY]?.newValue;
       if (typeof rawToken !== 'string' || !isConnected(rawToken)) return;
 
-      void getAuthState().then((snapshot) => {
-        lastRefreshFailure = null;
-        finish({ ok: true, token: rawToken, snapshot });
-      });
+      lastRefreshFailure = null;
+      finish({ ok: true, token: rawToken });
     }
 
     browser.storage.onChanged.addListener(onTokenChanged);
@@ -166,13 +123,3 @@ async function requestFreshTokenFromBackground(): Promise<string | null> {
     return null;
   }
 }
-
-export const extensionAuth: ExtensionAuthAdapter = {
-  clearSession,
-  getAuthState,
-  getValidConvexToken,
-  refreshConvexToken,
-  getLastRefreshFailure,
-  requestFreshTokenFromApp,
-  subscribeToAuthChanges,
-};

@@ -42,14 +42,10 @@
   --text-muted: #93a1a1;
 
   --accent: #002b36;
-  --accent-dim: color-mix(in srgb, var(--accent), black 20%);
-  --accent-glow: color-mix(in srgb, var(--accent), transparent 85%);
 
   --border: #93a1a1;
-  --border-strong: #002b36;
 
   --shadow-sm: 4px 4px 0 rgba(0, 0, 0, 0.05);
-  --shadow-accent: 4px 4px 0 var(--accent);
 }
 
 * {
