@@ -323,7 +323,7 @@ export async function triggerSignIn(): Promise<boolean> {
   });
 }
 
-export async function getAuthToken(options?: { template?: string }): Promise<string | null> {
+export async function getAuthToken(options?: { template?: string; skipCache?: boolean }): Promise<string | null> {
   if (!clerk?.session) return null;
   try {
     return await clerk.session.getToken(options);

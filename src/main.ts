@@ -23,7 +23,7 @@ import { initConvexClient, setConvexAuth, getConvexClient } from './data/convex-
 import { getAppMode, setAppMode } from './data/local-storage';
 import { isWebUrl } from './utils/web-url';
 import { showWelcomeGate, hideWelcomeGate } from './components/welcome-gate';
-import { seedLocalDefaults, clearSyncCache, deactivateConvex, endAccountSession, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner, setLocalHandOff, LOCAL_LIBRARY_STORAGE_KEYS, reloadLocalLibraryFromStorage } from './data/store';
+import { seedLocalDefaults, clearSyncCache, deactivateConvex, endAccountSession, handleConvexAuthChange, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner, setLocalHandOff, LOCAL_LIBRARY_STORAGE_KEYS, reloadLocalLibraryFromStorage } from './data/store';
 import { ackLocalQuickSaves, initExtensionDetection, onExtensionInstalled, onLocalQuickSave, requestExtensionLocalData, requestLocalQuickSaves, syncExtensionLocalSnapshot } from './utils/extension-bridge';
 import type { BridgeLocalQuickSave, BridgeLocalSnapshot } from './shared/bridge-types';
 import { api } from '../convex/_generated/api';
@@ -904,7 +904,7 @@ async function init(): Promise<void> {
       }
       const convexClient = initConvexClient();
       if (convexClient) {
-        setConvexAuth(() => getAuthToken({ template: 'convex' }));
+        setConvexAuth(getConvexToken, handleConvexAuthChange);
         void maybeRenderSyncCache(convexClient, cacheRendered);
         activateConvex();
       }
@@ -924,6 +924,10 @@ async function init(): Promise<void> {
       });
     }
   });
+}
+
+function getConvexToken(forceRefresh: boolean): Promise<string | null> {
+  return getAuthToken({ template: 'convex', skipCache: forceRefresh });
 }
 
 type ClerkLike = NonNullable<ReturnType<typeof getClerkInstance>>;
@@ -1030,13 +1034,12 @@ export async function upgradeToSync(): Promise<void> {
 
   unwireAvatarSignIn();
 
-  // Wire Convex
-  const convexClient = initConvexClient();
-  if (convexClient) {
-    setConvexAuth(() => getAuthToken({ template: 'convex' }));
-    activateConvex();
-    // rebuild() → promptMigration() in store.ts handles pushing localStorage data to Convex
+  // Wire Convex, unless init()'s sign-in listener already did
+  if (!getConvexClient() && initConvexClient()) {
+    setConvexAuth(getConvexToken, handleConvexAuthChange);
   }
+  // rebuild() → promptMigration() in store.ts handles pushing localStorage data to Convex
+  activateConvex();
 
   initExtensionBridge();
 }

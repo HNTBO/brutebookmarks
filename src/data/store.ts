@@ -1038,6 +1038,25 @@ export function activateConvex(): void {
   _convexActive = true;
   _convexHydrated = false;
   console.log('[Store] Activating Convex subscriptions');
+  subscribeToAccount(client);
+}
+
+/**
+ * Without a valid sign-in the server answers every query as if the account
+ * were empty. Stop listening while that lasts, so the library on screen and
+ * its cache stay as they are, and load everything again once signed in.
+ */
+export function handleConvexAuthChange(isAuthenticated: boolean): void {
+  if (!_convexActive) return;
+  if (!isAuthenticated) {
+    unsubscribeFromAccount();
+    return;
+  }
+  const client = getConvexClient();
+  if (client && _unsubscribes.length === 0) subscribeToAccount(client);
+}
+
+function subscribeToAccount(client: ConvexClient): void {
   // Updates from a session that has since ended (sign-out, account switch)
   // are ignored, even if one is delivered after unsubscribing.
   const session = ++_convexSession;
@@ -1109,20 +1128,24 @@ export function activateConvex(): void {
   }));
 }
 
+function unsubscribeFromAccount(): void {
+  _convexSession++;
+  for (const unsub of _unsubscribes) unsub();
+  _unsubscribes = [];
+  _rawCategories = null;
+  _rawBookmarks = null;
+  _rawTabGroups = null;
+}
+
 /** Tear down all Convex subscriptions. */
 export function deactivateConvex(): void {
-  _convexSession++;
+  unsubscribeFromAccount();
   // A cache write still queued from the ended session must not run.
   if (_localStorageTimer) {
     clearTimeout(_localStorageTimer);
     _localStorageTimer = null;
   }
-  for (const unsub of _unsubscribes) unsub();
-  _unsubscribes = [];
   _convexActive = false;
-  _rawCategories = null;
-  _rawBookmarks = null;
-  _rawTabGroups = null;
   _migrationChecked = false;
   _convexHydrated = false;
   _currentWatermark = null;
