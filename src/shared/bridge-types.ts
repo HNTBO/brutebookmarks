@@ -114,10 +114,3 @@ export interface BridgeMsgLocalPendingAck {
   v: typeof BRIDGE_VERSION;
   ids: string[];
 }
-
-/** Content script → Page: a local Quick Save was just created. */
-export interface BridgeMsgLocalSaveNow {
-  type: 'BB_EXT_LOCAL_SAVE_NOW';
-  v: typeof BRIDGE_VERSION;
-  save: BridgeLocalQuickSave;
-}
