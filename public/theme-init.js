@@ -9,7 +9,6 @@
     ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
     : (theme === 'auto' ? 'dark' : theme);
   document.documentElement.setAttribute('data-theme', resolvedTheme);
-  document.documentElement.setAttribute('data-theme-mode', theme);
 
   var accent = localStorage.getItem('accentColor_' + resolvedTheme);
   if (accent && /^#[0-9a-fA-F]{3,8}$/.test(accent)) {
@@ -20,15 +19,6 @@
   if (!isNaN(pw) && pw >= 0 && pw <= 100) {
     document.documentElement.style.setProperty('--page-width', (800 + (pw / 100) * 800) + 'px');
   }
-
-  var cs = Number(localStorage.getItem('cardSize'));
-  if (isNaN(cs) || cs < 60 || cs > 120) cs = 90;
-  if (isNaN(pw) || pw < 50 || pw > 100) pw = 100;
-
-  var handleX = ((pw - 50) / 50) * 100;
-  var handleY = ((cs - 60) / 60) * 100;
-  document.documentElement.style.setProperty('--size-handle-left', 'calc(' + handleX + '% + ' + (8 - 0.16 * handleX) + 'px)');
-  document.documentElement.style.setProperty('--size-handle-top', 'calc(' + handleY + '% + ' + (8 - 0.16 * handleY) + 'px)');
 
   function finishFontGate() {
     document.documentElement.classList.add('fonts-ready');

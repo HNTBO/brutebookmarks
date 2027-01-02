@@ -8,7 +8,7 @@ import { wireModalSwipeDismiss } from '../../utils/modal-swipe-dismiss';
 import { registerModal } from '../../utils/modal-manager';
 import { renderCategories } from '../categories';
 import { detectIconType } from '../icon-picker';
-import { toggleCardNames, getShowCardNames, toggleAutofillUrl, getAutofillUrl, toggleOpenBookmarksInNewTab, getOpenBookmarksInNewTab, toggleUseBruteProfilePicture, getUseBruteProfilePicture, toggleEasterEggs, getEasterEggs, toggleShowNameOnHover, getShowNameOnHover, getMobileColumns, setMobileColumns } from '../../features/preferences';
+import { toggleCardNames, toggleAutofillUrl, toggleOpenBookmarksInNewTab, toggleUseBruteProfilePicture, toggleEasterEggs, toggleShowNameOnHover, syncPreferencesUI, getMobileColumns, setMobileColumns, getMobileQuery } from '../../features/preferences';
 import { updateAccentColor, resetAccentColor } from '../../features/theme';
 import { styledConfirm, styledAlert } from './confirm-modal';
 import { detectFormat, parseNetscapeHTML, parseJSON } from '../../utils/bookmark-parsers';
@@ -27,12 +27,7 @@ let accentPickerOldColor: string | null = null;
 
 export function openSettingsModal(): void {
   document.getElementById('settings-modal')!.classList.add('active');
-  (document.getElementById('show-card-names') as HTMLInputElement).checked = getShowCardNames();
-  (document.getElementById('autofill-url') as HTMLInputElement).checked = getAutofillUrl();
-  (document.getElementById('open-bookmarks-in-new-tab') as HTMLInputElement).checked = getOpenBookmarksInNewTab();
-  (document.getElementById('use-brute-picture-profile') as HTMLInputElement).checked = getUseBruteProfilePicture();
-  (document.getElementById('easter-eggs') as HTMLInputElement).checked = getEasterEggs();
-  (document.getElementById('show-name-on-hover') as HTMLInputElement).checked = getShowNameOnHover();
+  syncPreferencesUI();
   syncColumnPicker();
   populateAccountSection();
 }
@@ -56,7 +51,6 @@ function populateAccountSection(): void {
       </div>
     `;
 
-    // Fetch founding count
     getFoundingMemberStats().then((stats) => {
       const el = document.getElementById('settings-founding-count');
       if (el) el.textContent = `(${stats.count} / ${stats.cap} claimed)`;
@@ -193,7 +187,7 @@ function getMobileHelpContent(): string {
 function populateHelpModal(): void {
   const body = document.querySelector('#help-modal .help-body');
   if (!body) return;
-  const isMobile = window.matchMedia('(max-width: 768px)').matches;
+  const isMobile = getMobileQuery().matches;
   body.innerHTML = isMobile ? getMobileHelpContent() : getDesktopHelpContent();
 }
 
@@ -364,9 +358,8 @@ async function executeImport(
   }
   if (!isConvexMode()) rerender();
 
-  const totalBookmarks = importedData.reduce((sum, cat) => sum + cat.bookmarks.length, 0);
   await styledAlert(
-    [`Imported ${importedData.length} ${importedData.length === 1 ? 'category' : 'categories'} with ${totalBookmarks} ${totalBookmarks === 1 ? 'bookmark' : 'bookmarks'}.`, adjustmentNote(adjustments)].filter(Boolean).join(' '),
+    [`Imported ${importedData.length} ${importedData.length === 1 ? 'category' : 'categories'} with ${incomingBookmarks} ${incomingBookmarks === 1 ? 'bookmark' : 'bookmarks'}.`, adjustmentNote(adjustments)].filter(Boolean).join(' '),
     'Import',
   );
 }
@@ -409,7 +402,6 @@ async function fetchAllFavicons(): Promise<void> {
       }
     }
 
-    // Count unique domains for progress
     const uniqueDomains = new Set(allBookmarks.map((bk) => new URL(bk.url).hostname));
 
     let updated = 0;
@@ -522,7 +514,6 @@ function computeSmartName(title: string): string {
   return kept.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
-/** Add how many edits were left out because another tab changed those bookmarks. */
 /** Run a bulk change: the number of edits left out, or why it stopped. */
 async function runBulk(fn: () => Promise<void>): Promise<number | string> {
   try {
@@ -533,6 +524,7 @@ async function runBulk(fn: () => Promise<void>): Promise<number | string> {
   }
 }
 
+/** Add how many edits were left out because another tab changed those bookmarks. */
 function bulkSummary(done: string, skipped: number): string {
   if (skipped === 0) return done;
   const them = skipped === 1 ? '1 bookmark' : `${skipped} bookmarks`;
@@ -635,7 +627,6 @@ export function initSettingsModal(): void {
     renderCategories();
   });
 
-  // Column picker
   document.querySelectorAll('.column-picker-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const cols = parseInt((btn as HTMLElement).dataset.columns!) as 3 | 4 | 5;

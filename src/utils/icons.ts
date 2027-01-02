@@ -8,7 +8,7 @@ export function getIconUrl(bookmark: Bookmark): string {
     const domain = new URL(bookmark.url).hostname;
     return `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
   } catch {
-    return 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect fill="%23333" width="100" height="100"/><text y="65" x="50" text-anchor="middle" font-size="50" fill="%23666">?</text></svg>';
+    return FALLBACK_ICON;
   }
 }
 

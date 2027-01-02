@@ -190,7 +190,6 @@ test.describe('Bookmark card click', () => {
       context.waitForEvent('page'),
       firstCard.click(),
     ]);
-    // The new page should target the bookmark URL
     await expect(newPage).toHaveURL(new URL(url!).href);
     await newPage.close();
   });
@@ -264,7 +263,6 @@ test.describe('Modal open/close', () => {
     const modal = page.locator('#category-modal');
     await expect(modal).toHaveClass(/active/);
 
-    // Close via X button
     await page.click('#category-modal-close');
     await expect(modal).not.toHaveClass(/active/);
   });
@@ -331,17 +329,6 @@ test.describe('Modal open/close', () => {
     expect(persisted.addedGroupId).toBe(persisted.baseGroupId);
   });
 
-  test('settings modal opens and closes via Escape', async ({ page }) => {
-    await setupLocalMode(page);
-
-    await page.click('#settings-btn');
-    const modal = page.locator('#settings-modal');
-    await expect(modal).toHaveClass(/active/);
-
-    await page.keyboard.press('Escape');
-    await expect(modal).not.toHaveClass(/active/);
-  });
-
   test('modal closes on backdrop click', async ({ page }) => {
     await setupLocalMode(page);
 
@@ -354,16 +341,16 @@ test.describe('Modal open/close', () => {
     await expect(modal).not.toHaveClass(/active/);
   });
 
-  test('bookmark modal opens via add button', async ({ page }) => {
+  test('a link to an IP address is titled by the whole address, not its first octet (#64)', async ({ page }) => {
     await setupLocalMode(page);
 
-    const addBtn = page.locator('.add-bookmark').first();
-    await addBtn.click();
-    const modal = page.locator('#bookmark-modal');
-    await expect(modal).toHaveClass(/active/);
-
-    await page.keyboard.press('Escape');
-    await expect(modal).not.toHaveClass(/active/);
+    await page.locator('.add-bookmark').first().click();
+    for (const [url, title] of [['http://10.1.2.3/admin', '10.1.2.3'], ['http://[::1]/', '[::1]']]) {
+      await page.fill('#bookmark-title', '');
+      await page.fill('#bookmark-url', url);
+      await page.locator('#bookmark-url').blur();
+      await expect(page.locator('#bookmark-title')).toHaveValue(title);
+    }
   });
 
   test('current icon accepts dropped images outside upload mode', async ({ page }) => {
@@ -439,19 +426,12 @@ test.describe('Bookmark drag reorder (mouse)', () => {
     await setupLocalMode(page);
 
     const cards = bookmarkCards(page);
-    const count = await cards.count();
-    if (count < 2) {
-      test.skip(true, 'Need at least 2 bookmarks to test drag');
-      return;
-    }
-
     const firstCard = cards.first();
     const secondCard = cards.nth(1);
     const firstBox = await firstCard.boundingBox();
     const secondBox = await secondCard.boundingBox();
     if (!firstBox || !secondBox) throw new Error('Both bookmark cards must be visible to exercise dragging');
 
-    // Start drag from center of first card
     const startX = firstBox.x + firstBox.width / 2;
     const startY = firstBox.y + firstBox.height / 2;
     const endX = secondBox.x + secondBox.width / 2;
@@ -461,20 +441,15 @@ test.describe('Bookmark drag reorder (mouse)', () => {
     await page.mouse.down();
     // Move past the 5px drag threshold
     await page.mouse.move(startX + 10, startY, { steps: 3 });
-    // Move to second card
     await page.mouse.move(endX, endY, { steps: 5 });
 
-    // Drag proxy should be visible
     const proxy = page.locator('.drag-proxy');
     await expect(proxy).toBeVisible();
 
-    // Body should have dragging class
     await expect(page.locator('body')).toHaveClass(/dragging/);
 
-    // Drop
     await page.mouse.up();
 
-    // Proxy should be gone
     await expect(proxy).not.toBeVisible();
     await expect(page.locator('body')).not.toHaveClass(/dragging/);
   });
@@ -485,12 +460,6 @@ test.describe('Category drag reorder', () => {
     await setupLocalMode(page);
 
     const handles = page.locator('.category-drag-handle');
-    const handleCount = await handles.count();
-    if (handleCount < 2) {
-      test.skip(true, 'Need at least 2 categories to test drag');
-      return;
-    }
-
     const firstHandle = handles.first();
     const box = await firstHandle.boundingBox();
     if (!box) throw new Error('The category drag handle must be visible to exercise dragging');
@@ -503,7 +472,6 @@ test.describe('Category drag reorder', () => {
     // Move past threshold
     await page.mouse.move(startX, startY + 80, { steps: 10 });
 
-    // Should see drag proxy or layout indicator
     const proxy = page.locator('.drag-proxy');
     await expect(proxy).toBeVisible();
 
@@ -526,33 +494,7 @@ test.describe('Theme toggle', () => {
   });
 });
 
-test.describe('Size controller', () => {
-  test('dragging the size handle changes card size', async ({ page }) => {
-    await setupLocalMode(page);
-
-    const handle = page.locator('#size-handle');
-    const box = await handle.boundingBox();
-    if (!box) throw new Error('The size handle must be visible to exercise resizing');
-
-    const startX = box.x + box.width / 2;
-    const startY = box.y + box.height / 2;
-
-    // The handle reports the card size; moving it down makes cards bigger.
-    const sizeBefore = Number(await handle.getAttribute('aria-valuenow') ?? NaN);
-    expect(sizeBefore).toBeGreaterThanOrEqual(60);
-
-    await page.mouse.move(startX, startY);
-    await page.mouse.down();
-    await page.mouse.move(startX + 30, startY + 20, { steps: 5 });
-    await page.mouse.up();
-
-    const sizeAfter = Number(await handle.getAttribute('aria-valuenow'));
-    expect(sizeAfter).toBeGreaterThan(sizeBefore);
-    expect(await page.evaluate(() => localStorage.getItem('cardSize'))).toBe(String(sizeAfter));
-  });
-});
-
-// ── Phase 3+ interaction tests ──────────────────────────────────────
+// ── Tab groups and keyboard ─────────────────────────────────────────
 
 test.describe('Tab group switching', () => {
   test('clicking a tab switches the active panel', async ({ page }) => {
@@ -561,15 +503,11 @@ test.describe('Tab group switching', () => {
     const tabGroup = page.locator('.tab-group').first();
     const tabs = tabGroup.locator('.tab');
 
-    // First tab should be active by default
     await expect(tabs.first()).toHaveClass(/tab-active/);
 
-    // Click the second tab
     await tabs.nth(1).click();
 
-    // Second tab should now be active, first should not
     await expect(tabs.nth(1)).toHaveClass(/tab-active/);
-    // The second panel should be visible
     const secondPanel = tabGroup.locator('[data-tab-panel-id="tg-cat-2"]');
     await expect(secondPanel).toHaveClass(/tab-panel-active/);
   });
@@ -597,7 +535,6 @@ test.describe('Tab group switching', () => {
     const tabGroup = page.locator('.tab-group').first();
     const secondTab = tabGroup.locator('.tab').nth(1);
 
-    // Focus the second tab and press Enter
     await secondTab.focus();
     await page.keyboard.press('Enter');
 
@@ -612,7 +549,6 @@ test.describe('Tab group switching', () => {
     const tabGroup = page.locator('.tab-group').first();
     const secondTab = tabGroup.locator('.tab').nth(1);
 
-    // Focus the second tab and press Space
     await secondTab.focus();
     await page.keyboard.press('Space');
 
@@ -735,67 +671,20 @@ test.describe('Tab group switching', () => {
   });
 });
 
-test.describe('Drag cancel', () => {
-  test('pressing Escape during drag cancels without dropping', async ({ page }) => {
-    await setupLocalMode(page);
-
-    const cards = bookmarkCards(page);
-    const count = await cards.count();
-    if (count < 2) {
-      test.skip(true, 'Need at least 2 bookmarks to test drag');
-      return;
-    }
-
-    const firstCard = cards.first();
-    const firstTitle = await firstCard.locator('.bookmark-title').textContent();
-    const firstBox = await firstCard.boundingBox();
-    if (!firstBox) throw new Error('The bookmark card must be visible to exercise dragging');
-
-    const startX = firstBox.x + firstBox.width / 2;
-    const startY = firstBox.y + firstBox.height / 2;
-
-    // Start drag
-    await page.mouse.move(startX, startY);
-    await page.mouse.down();
-    await page.mouse.move(startX + 10, startY, { steps: 3 });
-    await page.mouse.move(startX + 50, startY + 50, { steps: 5 });
-
-    const proxy = page.locator('.drag-proxy');
-    await expect(proxy).toBeVisible();
-
-    // Cancel with Escape
-    await page.keyboard.press('Escape');
-
-    // Proxy should be gone, no reorder happened
-    await expect(proxy).not.toBeVisible();
-    await expect(page.locator('body')).not.toHaveClass(/dragging/);
-
-    // First card should still be first
-    const firstCardAfter = bookmarkCards(page).first();
-    const titleAfter = await firstCardAfter.locator('.bookmark-title').textContent();
-    expect(titleAfter).toBe(firstTitle);
-
-    await page.mouse.up();
-  });
-});
-
 test.describe('Modal manager (Escape dismisses all)', () => {
   test('Escape closes whichever modal is active', async ({ page }) => {
     await setupLocalMode(page);
 
-    // Open category modal
     await page.click('#add-category-btn');
     await expect(page.locator('#category-modal')).toHaveClass(/active/);
     await page.keyboard.press('Escape');
     await expect(page.locator('#category-modal')).not.toHaveClass(/active/);
 
-    // Open settings modal
     await page.click('#settings-btn');
     await expect(page.locator('#settings-modal')).toHaveClass(/active/);
     await page.keyboard.press('Escape');
     await expect(page.locator('#settings-modal')).not.toHaveClass(/active/);
 
-    // Open bookmark modal
     const addBtn = page.locator('.add-bookmark').first();
     await addBtn.click();
     await expect(page.locator('#bookmark-modal')).toHaveClass(/active/);

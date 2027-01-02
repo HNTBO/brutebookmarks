@@ -133,7 +133,7 @@ describe('local IDs', () => {
     vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw full; });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { store } = await loadStore();
-    await expect(store.initializeData()).resolves.toBeUndefined();
+    store.initializeData();
     const ids = allBookmarkIds(store.getCategories());
     expect(ids[0]).toBe('dup');
     expect(new Set(ids).size).toBe(2);

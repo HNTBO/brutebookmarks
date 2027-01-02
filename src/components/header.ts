@@ -1,5 +1,5 @@
 import { getCardSize, getPageWidth, updateCardSize, updatePageWidth, previewCardSize, previewPageWidth } from '../features/preferences';
-import { pushUndo, isUndoing } from '../features/undo';
+import { pushUndo } from '../features/undo';
 
 export function initSizeController(): void {
   const controller = document.getElementById('size-controller')!;
@@ -67,12 +67,10 @@ export function initSizeController(): void {
     updateCardSize(newCS);
     updatePageWidth(newPW);
     updateHandlePosition();
-    if (!isUndoing()) {
-      pushUndo({
-        undo: () => { updateCardSize(oldCS); updatePageWidth(oldPW); updateHandlePosition(); },
-        redo: () => { updateCardSize(newCS); updatePageWidth(newPW); updateHandlePosition(); },
-      });
-    }
+    pushUndo({
+      undo: () => { updateCardSize(oldCS); updatePageWidth(oldPW); updateHandlePosition(); },
+      redo: () => { updateCardSize(newCS); updatePageWidth(newPW); updateHandlePosition(); },
+    });
   });
 
   function applyFromPointer(clientX: number, clientY: number, save = true): { pageWidth: number; cardSize: number } {
@@ -169,7 +167,6 @@ export function initSizeController(): void {
       pointerId = null;
     }
 
-    // Remove document-level listeners (only active during drag)
     document.removeEventListener('pointermove', onPointerMove);
     document.removeEventListener('pointerup', onPointerUp);
     document.removeEventListener('pointercancel', onPointerUp);
@@ -207,7 +204,7 @@ export function initSizeController(): void {
 
     const newCS = getCardSize();
     const newPW = getPageWidth();
-    if (!isUndoing() && (newCS !== oldCS || newPW !== oldPW)) {
+    if (newCS !== oldCS || newPW !== oldPW) {
       pushUndo({
         undo: () => { updateCardSize(oldCS); updatePageWidth(oldPW); updateHandlePosition(); },
         redo: () => { updateCardSize(newCS); updatePageWidth(newPW); updateHandlePosition(); },
@@ -216,7 +213,4 @@ export function initSizeController(): void {
   });
 
   updateHandlePosition();
-
-  // Expose for external callers (e.g. randomizeXY easter egg)
-  (window as any).__refreshSizeHandle = updateHandlePosition;
 }

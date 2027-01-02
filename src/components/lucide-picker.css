@@ -157,9 +157,7 @@
 }
 
 #lucide-contrast-warning {
-    margin: 0;
     font-size: 13px;
-    color: var(--text-primary);
 }
 
 #lucide-contrast-warning:not(:empty) { margin-top: var(--space-xs); }

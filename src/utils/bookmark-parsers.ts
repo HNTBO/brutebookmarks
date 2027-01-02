@@ -1,13 +1,14 @@
 import type { Bookmark, Category } from '../types';
+import { MAX_ICON_PATH_LENGTH } from '../../convex/validation';
 import { clampText, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, MAX_URL_LENGTH, normalizeWebUrl, type ImportAdjustments } from './web-url';
 import type { BackupTabGroup } from './library-backup';
 
 type Format = 'netscape-html' | 'json' | 'unknown';
-const MAX_ICON_LENGTH = 50_000; // Convex bookmark iconPath limit, including the data URI header.
 const EMBEDDED_ICON_HEADER = /^data:image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|svg\+xml)(?:;charset=utf-8)?(;base64)?,/i;
 
 function embeddedIcon(value: string | null): string | null {
-  if (!value || value.length > MAX_ICON_LENGTH) return null;
+  // The limit includes the data URI header.
+  if (!value || value.length > MAX_ICON_PATH_LENGTH) return null;
   const header = value.match(EMBEDDED_ICON_HEADER);
   if (!header || header[0].length === value.length) return null;
   const payload = value.slice(header[0].length);
@@ -56,7 +57,6 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
   function processFolder(dl: Element, folderName: string | null): void {
     const children = dl.children;
     let currentBookmarks: Bookmark[] = [];
-    let currentFolderName = folderName;
 
     for (let i = 0; i < children.length; i++) {
       const dt = children[i];
@@ -65,8 +65,8 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
       const h3 = dt.querySelector(':scope > H3');
       if (h3) {
         // This DT contains a folder — flush any pending bookmarks first
-        if (currentBookmarks.length > 0 && currentFolderName) {
-          addCategory(currentFolderName, currentBookmarks);
+        if (currentBookmarks.length > 0 && folderName) {
+          addCategory(folderName, currentBookmarks);
           currentBookmarks = [];
         }
 
@@ -80,7 +80,7 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
 
       const anchor = dt.querySelector(':scope > A');
       if (anchor) {
-        const href = normalizeWebUrl(anchor.getAttribute('HREF') || anchor.getAttribute('href') || '');
+        const href = normalizeWebUrl(anchor.getAttribute('href'));
         if (!href) {
           skipped++;
           continue;
@@ -88,7 +88,7 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
 
         const title = limit(anchor.textContent?.trim() || '', MAX_TITLE_LENGTH);
         const rawIcon = anchor.getAttribute('ICON');
-        if (rawIcon && rawIcon.length > MAX_ICON_LENGTH && EMBEDDED_ICON_HEADER.test(rawIcon)) oversizedImages++;
+        if (rawIcon && rawIcon.length > MAX_ICON_PATH_LENGTH && EMBEDDED_ICON_HEADER.test(rawIcon)) oversizedImages++;
         const iconPath = embeddedIcon(rawIcon);
         const bookmark: Bookmark = {
           id: 'b' + Date.now() + Math.random().toString(36).slice(2, 6),
@@ -98,7 +98,7 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
           ...(iconPath && { importedFavicon: true }),
         };
 
-        if (currentFolderName) {
+        if (folderName) {
           currentBookmarks.push(bookmark);
         } else {
           orphanBookmarks.push(bookmark);
@@ -107,8 +107,8 @@ export function parseNetscapeHTML(html: string): { categories: Category[]; overs
     }
 
     // Flush remaining bookmarks for this folder
-    if (currentBookmarks.length > 0 && currentFolderName) {
-      addCategory(currentFolderName, currentBookmarks);
+    if (currentBookmarks.length > 0 && folderName) {
+      addCategory(folderName, currentBookmarks);
     }
   }
 
@@ -189,7 +189,6 @@ export function parseJSON(content: string): { categories: Category[]; tabGroups:
     throw new Error('Expected an array of categories');
   }
 
-  // Validate structure, URL schemes, and field lengths
   for (const cat of data) {
     if (typeof cat.name !== 'string' || !Array.isArray(cat.bookmarks)) {
       throw new Error('Invalid category structure');
@@ -221,7 +220,7 @@ export function parseJSON(content: string): { categories: Category[]; tabGroups:
         if (typeof b.iconPath !== 'string') {
           b.iconPath = null;
         } else if (/^data:/i.test(b.iconPath)) {
-          if (b.iconPath.length > MAX_ICON_LENGTH && EMBEDDED_ICON_HEADER.test(b.iconPath)) oversizedImages++;
+          if (b.iconPath.length > MAX_ICON_PATH_LENGTH && EMBEDDED_ICON_HEADER.test(b.iconPath)) oversizedImages++;
           b.iconPath = embeddedIcon(b.iconPath);
         } else if (b.iconPath.length > MAX_URL_LENGTH || !/^https?:\/\//i.test(b.iconPath)) {
           b.iconPath = null;

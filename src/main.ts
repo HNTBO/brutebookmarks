@@ -1,7 +1,7 @@
 import './styles/main.css';
 import { announce, errorMessage } from './utils/announce';
 import { renderApp } from './app';
-import { initializeData, setRenderCallback, setPreferencesCallback, setPreferencesCollector, activateConvex, getSnapshotCacheMeta, hasConvexHydrated, setSyncWatermark, getCategories, getLayoutItems, flushDeferredLocalPersistence, createBookmark as createStoreBookmark, isConvexMode } from './data/store';
+import { initializeData, setRenderCallback, setPreferencesCallback, setPreferencesCollector, activateConvex, getSnapshotCacheMeta, hasConvexHydrated, setSyncWatermark, getCategories, getLayoutItems, flushDeferredLocalPersistence, flushPreferencesToConvex, createBookmark as createStoreBookmark, isConvexMode, seedLocalDefaults, clearSyncCache, deactivateConvex, endAccountSession, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner, setLocalHandOff, LOCAL_LIBRARY_STORAGE_KEYS, reloadLocalLibraryFromStorage } from './data/store';
 import { applyBookmarkLetterKey, clearBookmarkInitialFilter, getBookmarkInitialFilter, navigateTabbedCategory, renderCategories, renderStartupShell } from './components/categories';
 import { createDoublePressDetector } from './features/letter-filter';
 import { LETTER_DOUBLE_PRESS_WINDOW } from './utils/interaction-constants';
@@ -16,15 +16,14 @@ import { initScrollbarReveal } from './features/scrollbar-reveal';
 import { initConfirmModal, styledAlert, styledConfirm } from './components/modals/confirm-modal';
 import { initUploadArea, useFavicon, toggleIconSearch, searchIcons, toggleEmojiSearch, searchEmojis, activateCustomUploadMode } from './components/icon-picker';
 import { toggleTheme, syncThemeUI, applyTheme, randomizeAccentHue } from './features/theme';
-import { undo, redo, setAfterUndoRedoCallback, runInUndoGroup, clearUndoHistory } from './features/undo';
-import { updateCardSize, updatePageWidth, syncPreferencesUI, getCardSize, getPageWidth, applyPreferences, collectPreferences, flushSyncToConvex, cycleBarscale, toggleWireframe, randomizeBarscale, randomizeWireframe, randomizeXY, getWireframe, initBarscaleAndWireframe, getEasterEggs } from './features/preferences';
+import { undo, redo, runInUndoGroup, clearUndoHistory } from './features/undo';
+import { updateCardSize, updatePageWidth, syncPreferencesUI, getCardSize, getPageWidth, applyPreferences, collectPreferences, cycleBarscale, toggleWireframe, randomizeBarscale, randomizeWireframe, initBarscaleAndWireframe, getEasterEggs, getMobileQuery } from './features/preferences';
 import { initClerk, getAuthToken, initExtensionBridge, triggerSignIn, getClerkInstance, onLocalModeChosen } from './auth/clerk';
 import { initConvexClient, setConvexAuth, getConvexClient } from './data/convex-client';
 import { getAppMode, setAppMode } from './data/local-storage';
 import { isWebUrl } from './utils/web-url';
 import { showWelcomeGate, hideWelcomeGate } from './components/welcome-gate';
-import { seedLocalDefaults, clearSyncCache, deactivateConvex, endAccountSession, restoreLocalLibrary, setAsideLocalLibrary, setCacheOwner, setLocalHandOff, LOCAL_LIBRARY_STORAGE_KEYS, reloadLocalLibraryFromStorage } from './data/store';
-import { ackLocalQuickSaves, initExtensionDetection, onExtensionInstalled, onLocalQuickSave, requestExtensionLocalData, requestLocalQuickSaves, syncExtensionLocalSnapshot } from './utils/extension-bridge';
+import { ackLocalQuickSaves, initExtensionDetection, requestExtensionLocalData, requestLocalQuickSaves, syncExtensionLocalSnapshot } from './utils/extension-bridge';
 import type { BridgeLocalQuickSave, BridgeLocalSnapshot } from './shared/bridge-types';
 import { api } from '../convex/_generated/api';
 import { shouldRenderSnapshotCache } from './utils/snapshot-watermark';
@@ -45,27 +44,20 @@ import { shouldRenderSnapshotCache } from './utils/snapshot-watermark';
   document.documentElement.style.setProperty('--noise-texture', `url(${c.toDataURL('image/png')})`);
 }
 
-// Global error handlers — catch unhandled errors and promise rejections
-window.addEventListener('unhandledrejection', (event) => {
-  console.error('Unhandled promise rejection:', event.reason);
-});
-window.onerror = (_message, _source, _lineno, _colno, error) => {
-  console.error('Uncaught error:', error);
-};
+let appDataInitialized = false;
 
 // Detect extension early (before auth) to catch BB_EXT_INSTALLED at document_idle
-initExtensionDetection();
-
-let appDataInitialized = false;
-onExtensionInstalled(() => {
-  if (!appDataInitialized) return;
-  void syncLocalQuickSaveStateFromExtension();
-});
-// A "save now" message is only a hint: the save itself is read back from the
-// extension's pending queue, never taken from the message.
-onLocalQuickSave(() => {
-  if (!appDataInitialized) return;
-  void importPendingLocalQuickSaves();
+initExtensionDetection({
+  onInstalled: () => {
+    if (!appDataInitialized) return;
+    void syncLocalQuickSaveStateFromExtension();
+  },
+  // A "save now" message is only a hint: the save itself is read back from the
+  // extension's pending queue, never taken from the message.
+  onLocalQuickSave: () => {
+    if (!appDataInitialized) return;
+    void importPendingLocalQuickSaves();
+  },
 });
 window.addEventListener('hashchange', () => {
   if (!appDataInitialized) return;
@@ -98,10 +90,8 @@ onLocalModeChosen(() => {
   restoreLocalLibrary();
 });
 
-// Render the HTML shell
 renderApp();
 
-// Initialize all modal event listeners
 initBookmarkModal();
 initCategoryModal();
 initScrollbarReveal();
@@ -111,19 +101,13 @@ initUploadArea();
 
 // Wire header action buttons
 document.getElementById('add-category-btn')!.addEventListener('click', () => openAddCategoryModal());
-document.getElementById('theme-toggle-btn')!.addEventListener('click', () => {
-  toggleTheme();
-  syncWireframeBtnState();
-});
+document.getElementById('theme-toggle-btn')!.addEventListener('click', toggleTheme);
 document.getElementById('settings-btn')!.addEventListener('click', openSettingsModal);
 document.getElementById('barscale-btn')!.addEventListener('click', cycleBarscale);
-document.getElementById('wireframe-btn')!.addEventListener('click', () => {
-  toggleWireframe();
-  syncWireframeBtnState();
-});
+document.getElementById('wireframe-btn')!.addEventListener('click', toggleWireframe);
 
 // Easter eggs on brand text — responsive (mobile taps full words, desktop taps individual letters)
-const isMobileQuery = window.matchMedia('(max-width: 768px)');
+const isMobileQuery = getMobileQuery();
 
 // The category/tab markup and grid columns are selected in JavaScript, so a
 // CSS media-query transition alone is not enough. Rebuild the responsive
@@ -131,15 +115,8 @@ const isMobileQuery = window.matchMedia('(max-width: 768px)');
 isMobileQuery.addEventListener('change', () => {
   if (!appDataInitialized) return;
   initBarscaleAndWireframe();
-  syncWireframeBtnState();
   dragController.requestRender(renderCategories);
 });
-
-function syncWireframeBtnState(): void {
-  const isWF = document.documentElement.hasAttribute('data-wireframe');
-  document.getElementById('wireframe-btn')?.classList.toggle('wireframe-active', isWF);
-  document.getElementById('mobile-wireframe-btn')?.classList.toggle('wireframe-active', isWF);
-}
 
 // Desktop easter eggs (u / r letters)
 document.getElementById('brand-u')?.addEventListener('click', (e) => {
@@ -155,7 +132,6 @@ document.getElementById('brand-r')?.addEventListener('click', (e) => {
     randomizeBarscale();
     randomizeWireframe();
   });
-  syncWireframeBtnState();
 });
 
 // Mobile easter eggs (full words "Brute" / "Bookmarks")
@@ -170,7 +146,6 @@ document.getElementById('brand-bookmarks')?.addEventListener('click', () => {
     randomizeBarscale();
     randomizeWireframe();
   });
-  syncWireframeBtnState();
 });
 
 // Wire icon picker buttons
@@ -206,7 +181,6 @@ document.getElementById('categories-container')!.addEventListener('click', (e) =
   if (consumeLongPressGuard()) return;
   const target = e.target as HTMLElement;
 
-  // Category edit button
   const categoryEditBtn = target.closest('.category-edit-btn') as HTMLElement | null;
   if (categoryEditBtn) {
     const groupId = categoryEditBtn.dataset.groupId;
@@ -230,7 +204,6 @@ document.getElementById('categories-container')!.addEventListener('click', (e) =
     return;
   }
 
-  // Add bookmark button
   const addBookmarkCard = target.closest('[data-action="add-bookmark"]') as HTMLElement | null;
   if (addBookmarkCard) {
     openAddBookmarkModal(addBookmarkCard.dataset.categoryId!);
@@ -243,7 +216,7 @@ document.getElementById('categories-container')!.addEventListener('click', (e) =
     e.stopPropagation();
     const { categoryId, bookmarkId } = editBookmarkBtn.dataset;
     if (e.ctrlKey || e.metaKey) {
-      deleteBookmark(categoryId!, bookmarkId!);
+      deleteBookmark(bookmarkId!);
     } else {
       openEditBookmarkModal(categoryId!, bookmarkId!);
     }
@@ -337,7 +310,6 @@ document.addEventListener('keydown', (e) => {
   if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'd') {
     e.preventDefault();
     toggleTheme();
-    syncWireframeBtnState();
     return;
   }
 
@@ -458,21 +430,14 @@ document.addEventListener('auxclick', handleMouseTabNavigation, { capture: true 
 // Flush preferences to Convex when leaving the page (prevents lost saves on refresh)
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushDeferredLocalPersistence();
-  if (document.visibilityState === 'hidden') flushSyncToConvex();
+  if (document.visibilityState === 'hidden') flushPreferencesToConvex(collectPreferences);
 });
 
-// Wire mobile toolbar buttons
 function wireMobileToolbar(): void {
   document.getElementById('mobile-add-btn')?.addEventListener('click', () => openAddCategoryModal());
-  document.getElementById('mobile-theme-btn')?.addEventListener('click', () => {
-    toggleTheme();
-    syncWireframeBtnState();
-  });
+  document.getElementById('mobile-theme-btn')?.addEventListener('click', toggleTheme);
   document.getElementById('mobile-settings-btn')?.addEventListener('click', openSettingsModal);
-  document.getElementById('mobile-wireframe-btn')?.addEventListener('click', () => {
-    toggleWireframe();
-    syncWireframeBtnState();
-  });
+  document.getElementById('mobile-wireframe-btn')?.addEventListener('click', toggleWireframe);
 }
 
 // Wire avatar buttons to trigger sign-in when in local mode
@@ -503,7 +468,6 @@ function wireAvatarSignIn(): void {
 }
 
 const STARTUP_WATERMARK_TIMEOUT_MS = 450;
-let startupMetricsLogged = false;
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
   return new Promise((resolve) => {
@@ -532,18 +496,6 @@ function measureStartup(name: string, start: string, end: string): void {
   }
 }
 
-function logStartupMetrics(): void {
-  if (startupMetricsLogged) return;
-  startupMetricsLogged = true;
-  const metrics = performance
-    .getEntriesByType('measure')
-    .filter((e) => e.name.startsWith('bb:start:'))
-    .map((e) => `${e.name}=${Math.round(e.duration)}ms`);
-  if (metrics.length) {
-    console.log('[Startup]', metrics.join(' | '));
-  }
-}
-
 function hasRenderableSyncSnapshot(): boolean {
   if (!getSnapshotCacheMeta()) return false;
   return getCategories().length > 0 || getLayoutItems().length > 0;
@@ -552,7 +504,6 @@ function hasRenderableSyncSnapshot(): boolean {
 function markCacheRender(): void {
   markStartup('bb:start:cache-render');
   measureStartup('bb:start:time-to-cache-render', 'bb:start:init', 'bb:start:cache-render');
-  logStartupMetrics();
 }
 
 function publishLocalSnapshotToExtension(): void {
@@ -792,7 +743,6 @@ async function maybeRenderSyncCache(
   markCacheRender();
 }
 
-// Initialize app data and render
 async function init(): Promise<void> {
   markStartup('bb:start:init');
 
@@ -805,7 +755,6 @@ async function init(): Promise<void> {
       firstLiveRenderMeasured = true;
       markStartup('bb:start:live-render');
       measureStartup('bb:start:time-to-live-render', 'bb:start:init', 'bb:start:live-render');
-      logStartupMetrics();
     }
     publishLocalSnapshotToExtension();
     dragController.requestRender(renderCategories);
@@ -813,28 +762,17 @@ async function init(): Promise<void> {
   setPreferencesCallback((prefs) => {
     applyTheme(prefs.theme, prefs.accentColorDark, prefs.accentColorLight);
     applyPreferences(prefs, renderCategories);
-    syncWireframeBtnState();
   });
   setPreferencesCollector(collectPreferences);
 
   // Load bookmarks first — don't wait for auth
-  await initializeData();
+  initializeData();
   appDataInitialized = true;
   void handleLocalQuickSaveHash();
 
-  // Register post-undo/redo UI sync
-  setAfterUndoRedoCallback(() => {
-    syncWireframeBtnState();
-    (window as any).__refreshSizeHandle?.();
-  });
-
-  // Sync UI controls with restored preferences
   syncThemeUI();
   syncPreferencesUI();
   initBarscaleAndWireframe();
-  if (getWireframe()) {
-    syncWireframeBtnState();
-  }
 
   const mode = getAppMode();
   if (mode === 'sync') {
@@ -853,10 +791,8 @@ async function init(): Promise<void> {
   updateCardSize(getCardSize());
   updatePageWidth(getPageWidth());
 
-  // Initialize the 2D size controller
   initSizeController();
 
-  // Wire mobile toolbar buttons
   wireMobileToolbar();
 
   if (mode === null) {
@@ -967,10 +903,6 @@ function watchAccount(clerk: ClerkLike): void {
   });
 }
 
-/**
- * Upgrade from local mode to sync mode.
- * Called from settings modal when a local user wants to sign up.
- */
 /** After signing in, the avatar wrappers stop being local sign-in buttons. */
 function unwireAvatarSignIn(): void {
   for (const id of ['clerk-user-button', 'mobile-avatar-btn']) {
@@ -983,6 +915,7 @@ function unwireAvatarSignIn(): void {
   }
 }
 
+/** Upgrade from local to sync mode, from the avatar buttons or the settings modal. */
 export async function upgradeToSync(): Promise<void> {
   // Keep the local library under its own key: the account's cache takes over
   // speedDialData, and rebuild() offers to add the local bookmarks.

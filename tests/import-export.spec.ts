@@ -1,6 +1,5 @@
 import { test, expect, Page } from './fixtures/browser';
 import * as fs from 'fs';
-import * as path from 'path';
 import { selectBackup } from './fixtures/import';
 
 /**
@@ -138,11 +137,9 @@ test.describe('Import/Export round-trip', () => {
   test('export produces valid JSON with correct structure', async ({ page }) => {
     await setupLocalMode(page);
 
-    // Open settings modal
     await page.click('#settings-btn');
     await expect(page.locator('#settings-modal')).toHaveClass(/active/);
 
-    // Trigger export and capture the downloaded file
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.click('#export-data-btn'),
@@ -160,13 +157,11 @@ test.describe('Import/Export round-trip', () => {
     const parsed = backup.categories;
     expect(parsed.length).toBe(2);
 
-    // First category should have expected structure
     expect(parsed[0].name).toBe('Work');
     expect(parsed[0].bookmarks).toHaveLength(2);
     expect(parsed[0].bookmarks[0].title).toBe('GitHub');
     expect(parsed[0].bookmarks[0].url).toBe('https://github.com');
 
-    // Second category
     expect(parsed[1].name).toBe('Social');
     expect(parsed[1].bookmarks).toHaveLength(1);
   });
@@ -174,7 +169,6 @@ test.describe('Import/Export round-trip', () => {
   test('import restores bookmarks from exported file', async ({ page }) => {
     await setupLocalMode(page);
 
-    // Open settings and export first
     await page.click('#settings-btn');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -183,11 +177,8 @@ test.describe('Import/Export round-trip', () => {
     const exportPath = await download.path();
     const exportedContent = fs.readFileSync(exportPath!, 'utf-8');
 
-    // Close settings
     await page.keyboard.press('Escape');
 
-    // Clear all data by importing an empty set, then re-import the exported file
-    // First, navigate fresh with empty data
     await page.addInitScript(() => {
       localStorage.setItem('appMode', 'local');
       localStorage.setItem('speedDialData', JSON.stringify([
@@ -197,53 +188,16 @@ test.describe('Import/Export round-trip', () => {
     await page.goto('/');
     await page.waitForSelector('.category', { timeout: 10_000 });
 
-    // Write the exported content to a temp file for upload
-    const tmpDir = path.join(process.cwd(), 'test-results');
-    if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
-    const tmpFile = path.join(tmpDir, 'reimport-test.json');
-    fs.writeFileSync(tmpFile, exportedContent);
+    await selectBackup(page, JSON.parse(exportedContent));
+    await page.getByRole('button', { name: 'Replace', exact: true }).click();
+    await expect(page.locator('#confirm-modal')).toContainText('Imported 2 categories with 3 bookmarks');
 
-    // Open settings and click import
-    await page.click('#settings-btn');
-    await expect(page.locator('#settings-modal')).toHaveClass(/active/);
-    await page.click('#import-data-btn');
-
-    // Confirm dialog asks "From File" vs "From Browser" — click "From File" (OK button)
-    await expect(page.locator('#confirm-modal')).toHaveClass(/active/, { timeout: 3000 });
-    // Set up filechooser listener BEFORE clicking so we catch the dynamic input
-    const [fileChooser] = await Promise.all([
-      page.waitForEvent('filechooser'),
-      page.click('#confirm-modal-ok'),
-    ]);
-    await fileChooser.setFiles(tmpFile);
-
-    // "Replace or Append" dialog appears since we have existing data — click "Replace"
-    await expect(page.locator('#confirm-modal')).toHaveClass(/active/, { timeout: 3000 });
-    await page.click('#confirm-modal-ok');
-
-    // Success alert — dismiss it
-    await expect(page.locator('#confirm-modal')).toHaveClass(/active/, { timeout: 3000 });
-    await page.click('#confirm-modal-ok');
-
-    // Wait for import to complete — categories should reappear
-    await page.waitForSelector('.category', { timeout: 10_000 });
-
-    // Verify the data was imported correctly
-    const categoryNames = await page.$$eval('.category-title', (els) =>
-      els.map((el) => el.textContent?.trim()),
-    );
-    expect(categoryNames).toContain('Work');
-    expect(categoryNames).toContain('Social');
-
-    // Verify bookmarks are present
-    const bookmarkTitles = await page.$$eval('.bookmark-title', (els) =>
-      els.map((el) => el.textContent?.trim()),
-    );
-    expect(bookmarkTitles).toContain('GitHub');
-    expect(bookmarkTitles).toContain('Twitter');
-
-    // Clean up
-    if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    type Library = { name: string; bookmarks: { title: string; url: string }[] }[];
+    const contents = (library: Library) => library.map((c) => ({ name: c.name, bookmarks: c.bookmarks.map((b) => [b.title, b.url]) }));
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('speedDialData')!));
+    expect(contents(saved)).toEqual(contents(JSON.parse(SEED_DATA)));
+    await expect(page.locator('.category-title')).toHaveText(['Work', 'Social']);
+    await expect(page.locator('.bookmark-title')).toHaveText(['GitHub', 'Jira', 'Twitter']);
   });
 });
 

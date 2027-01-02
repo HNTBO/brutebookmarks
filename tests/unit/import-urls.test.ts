@@ -3,6 +3,7 @@ import { ConvexError } from 'convex/values';
 import { convertBrowserBookmarks } from '../../src/utils/browser-bookmark-converter';
 import { normalizeWebUrl } from '../../src/utils/web-url';
 import { importBulk } from '../../convex/bookmarks';
+import { countShortenedForSync, countUnsyncableBookmarks } from '../../src/data/store';
 
 describe('normalizeWebUrl', () => {
   it.each([
@@ -34,8 +35,7 @@ describe('convertBrowserBookmarks', () => {
     expect(urls).toEqual(['https://good.example/', 'https://long.example/', 'https://folder.example/']);
     expect(result.skipped).toBe(3);
     expect(result.truncated).toBe(2);
-    expect(result.categories.find((c) => c.bookmarks[0]?.url === 'https://long.example/' || c.bookmarks.some((b) => b.url === 'https://long.example/'))!
-      .bookmarks.find((b) => b.url === 'https://long.example/')!.title).toHaveLength(500);
+    expect(result.categories.flatMap((c) => c.bookmarks).find((b) => b.url === 'https://long.example/')!.title).toHaveLength(500);
     expect(result.categories.some((c) => c.name.length === 200)).toBe(true);
   });
 });
@@ -71,7 +71,6 @@ describe('long folder names', () => {
 
 describe('countUnsyncableBookmarks', () => {
   it('counts the local bookmarks a sync migration has to leave out', async () => {
-    const { countUnsyncableBookmarks } = await import('../../src/data/store');
     expect(countUnsyncableBookmarks([
       { id: 'c', name: 'Old', bookmarks: [
         { id: '1', title: 'Web', url: 'https://ok.example/', iconPath: null },
@@ -94,7 +93,6 @@ describe('folder names that are Object.prototype keys', () => {
 
 describe('countShortenedForSync', () => {
   it('counts long titles and names a migration has to shorten', async () => {
-    const { countShortenedForSync } = await import('../../src/data/store');
     expect(countShortenedForSync([
       { id: 'c', name: 'N'.repeat(250), bookmarks: [
         { id: '1', title: 'T'.repeat(600), url: 'https://ok.example/', iconPath: null },

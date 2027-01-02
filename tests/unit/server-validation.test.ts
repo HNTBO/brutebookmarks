@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { setGroup, create as createCategory, reorder as reorderCategory } from '../../convex/categories';
-import { mergeInto, create as createTabGroup, update as updateTabGroup } from '../../convex/tabGroups';
+import { mergeInto, createWithCategories } from '../../convex/tabGroups';
 import { set as setPreferences } from '../../convex/preferences';
 import { seedDefaults } from '../../convex/seed';
-import { reorder as reorderBookmark } from '../../convex/bookmarks';
+import { create as createBookmark, reorder as reorderBookmark, update as updateBookmark } from '../../convex/bookmarks';
 
 type Row = Record<string, unknown> & { _id: string; userId?: string };
 
@@ -88,9 +88,7 @@ describe('tab groups', () => {
   });
 
   it('refuses names over 200 characters', async () => {
-    const ctx = makeCtx([{ _id: 'tabGroups:1', userId: 'me', name: 'G', order: 1 }]);
-    await expect(run(createTabGroup, ctx, { name: 'x'.repeat(201) })).rejects.toThrow('too long');
-    await expect(run(updateTabGroup, ctx, { id: 'tabGroups:1', name: 'x'.repeat(201) })).rejects.toThrow('too long');
+    await expect(run(createWithCategories, makeCtx([]), { name: 'x'.repeat(201), categoryIds: [] })).rejects.toThrow('too long');
   });
 });
 
@@ -143,25 +141,22 @@ describe('cap boundaries', () => {
   }));
 
   it('allows the 5000th bookmark in a category and refuses the 5001st, including moves into it', async () => {
-    const { create, update, reorder } = await import('../../convex/bookmarks');
     const ctx = makeCtx([
       { _id: 'categories:full', userId: 'me', name: 'Full', order: 1 },
       { _id: 'categories:other', userId: 'me', name: 'Other', order: 2 },
       ...bookmarks(4999, 'categories:full'),
       { _id: 'bookmarks:mover', userId: 'me', title: 'Mover', url: 'https://m.example/', order: 1, categoryId: 'categories:other' },
     ]);
-    await run(create, ctx, { categoryId: 'categories:full', title: '5000th', url: 'https://ok.example/' });
-    await expect(run(create, ctx, { categoryId: 'categories:full', title: '5001st', url: 'https://ok.example/' })).rejects.toThrow('full');
-    await expect(run(update, ctx, { id: 'bookmarks:mover', title: 'Mover', url: 'https://m.example/', categoryId: 'categories:full' })).rejects.toThrow('full');
-    await expect(run(reorder, ctx, { id: 'bookmarks:mover', order: 2, categoryId: 'categories:full' })).rejects.toThrow('full');
+    await run(createBookmark, ctx, { categoryId: 'categories:full', title: '5000th', url: 'https://ok.example/' });
+    await expect(run(createBookmark, ctx, { categoryId: 'categories:full', title: '5001st', url: 'https://ok.example/' })).rejects.toThrow('full');
+    await expect(run(updateBookmark, ctx, { id: 'bookmarks:mover', title: 'Mover', url: 'https://m.example/', categoryId: 'categories:full' })).rejects.toThrow('full');
+    await expect(run(reorderBookmark, ctx, { id: 'bookmarks:mover', order: 2, categoryId: 'categories:full' })).rejects.toThrow('full');
   });
 
-  it('allows the 200th tab group and refuses the 201st, in both create paths', async () => {
+  it('allows the 200th tab group and refuses the 201st', async () => {
     const groups: Row[] = Array.from({ length: 199 }, (_, i) => ({ _id: `tabGroups:${i + 100}`, userId: 'me', name: `G${i}`, order: i }));
     const ctx = makeCtx([...groups, { _id: 'categories:1', userId: 'me', name: 'C', order: 1 }]);
-    await run(createTabGroup, ctx, { name: 'Two hundredth' });
-    await expect(run(createTabGroup, ctx, { name: 'Too many' })).rejects.toThrow('limit');
-    const { createWithCategories } = await import('../../convex/tabGroups');
+    await run(createWithCategories, ctx, { name: 'Two hundredth', categoryIds: ['categories:1'] });
     await expect(run(createWithCategories, ctx, { name: 'Too many', categoryIds: ['categories:1'] })).rejects.toThrow('limit');
   });
 

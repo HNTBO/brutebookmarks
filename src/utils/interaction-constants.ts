@@ -10,10 +10,6 @@
 /** Long-press activation delay for touch (bookmark cards). */
 export const LONG_PRESS_DELAY = 500;
 
-/** Long-press activation delay for grid background undo/redo menu (touch only).
- *  Same as card long-press for consistent feel. */
-export const GRID_LONG_PRESS_DELAY = 500;
-
 /** Hover-to-switch delay when dragging a bookmark over a tab. */
 export const HOVER_SWITCH_DELAY = 400;
 

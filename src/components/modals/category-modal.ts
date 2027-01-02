@@ -53,7 +53,6 @@ export function openAddCategoryModal(groupId?: string, baseCategoryId?: string):
   baseCategoryIdForNewGroup = baseCategoryId;
   document.getElementById('category-modal-title')!.textContent = 'New Category';
   (document.getElementById('category-name') as HTMLInputElement).value = '';
-  (document.getElementById('editing-category-id') as HTMLInputElement).value = '';
   document.getElementById('delete-category-btn')!.classList.add('hidden');
   document.getElementById('category-save-btn')!.textContent = 'Create Category';
   populateGroupSelect(groupId);
@@ -69,7 +68,6 @@ export function openEditCategoryModal(categoryId: string): void {
 
   document.getElementById('category-modal-title')!.textContent = 'Edit Category';
   (document.getElementById('category-name') as HTMLInputElement).value = category.name;
-  (document.getElementById('editing-category-id') as HTMLInputElement).value = categoryId;
   document.getElementById('delete-category-btn')!.classList.remove('hidden');
   document.getElementById('category-save-btn')!.textContent = 'Save Changes';
   populateGroupSelect(category.groupId);
@@ -81,7 +79,7 @@ export function closeCategoryModal(): void {
 }
 
 async function deleteCategoryFromModal(): Promise<void> {
-  const categoryId = (document.getElementById('editing-category-id') as HTMLInputElement).value;
+  const categoryId = editingCategoryId;
   if (categoryId && (await styledConfirm('Delete this category and all its bookmarks?', 'Delete Category'))) {
     try {
       await deleteCategory(categoryId);

@@ -83,7 +83,6 @@ export const set = mutation({
     if (existing) {
       await ctx.db.patch(existing._id, data);
     } else {
-      // Check if founding member slots are available
       const foundingCount = await countFoundingMembers(ctx);
 
       await ctx.db.insert('userPreferences', {

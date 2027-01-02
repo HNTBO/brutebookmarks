@@ -209,7 +209,6 @@ it('preserves browser icon provenance through a sync import, subscription, backu
 
 it('recognizes explicit transport size rejections and keeps validation, authentication and uncertain network failures distinct', () => {
   for (const failure of [
-    { status: 413 }, new Error('413 Request Entity Too Large'),
     new Error('[CONVEX M(bookmarks:importBulk)] Arguments for bookmarks.js:importBulk are too large (actual: 18 MiB, limit: 16 MiB)'),
     new ConvexError(IMPORT_CAPACITY),
   ]) expect(isImportCapacityError(failure)).toBe(true);

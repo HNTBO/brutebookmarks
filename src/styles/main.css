@@ -9,11 +9,6 @@ html, body {
     outline-offset: 2px;
 }
 
-/* Remove default outline for pointer interactions */
-:focus:not(:focus-visible) {
-    outline: none;
-}
-
 :root {
     /* Core palette - stark and editorial */
     --bg-primary: #000c17;
@@ -36,7 +31,6 @@ html, body {
 
     /* Danger */
     --danger: #ff3b30;
-    --danger-dim: #cc2f26;
 
     /* Borders and lines */
     --border: #3d3d3d;         /* decorative edges */
@@ -87,7 +81,6 @@ html, body {
     --overlay-subtle: rgba(0, 0, 0, 0.1);
 
     /* Z-index scale */
-    --z-base: 1;
     --z-card-btn: 10;
     --z-chrome: 100;
     --z-noise: 999;
@@ -101,7 +94,6 @@ html, body {
     /* Transition durations */
     --duration-fast: 0.15s;
     --duration-normal: 0.2s;
-    --duration-slow: 0.3s;
 
     /* Scrollbar colors derived from background */
     --scrollbar-track: var(--bg-primary);
@@ -122,21 +114,15 @@ html, body {
     --text-muted: #5d6b6b;     /* 4.53-5.15 */
 
     --accent: #002b36;        /* Deep Blue (Solarized Base03) */
-    --accent-dim: color-mix(in srgb, var(--accent), black 20%);
-    --accent-glow: color-mix(in srgb, var(--accent), transparent 85%);
 
     --border: #93a1a1;        /* Base1 */
     --border-field: #778888;   /* 3.03-3.44 */
-    --border-strong: var(--accent);
 
     --danger: #dc322f;       /* Solarized Red */
-    --danger-dim: #b0281f;
-    --scale-color: color-mix(in srgb, var(--bg-primary) 80%, var(--accent) 20%);
 
     --shadow-sm: 4px 4px 0 rgba(0,0,0,0.05);
     --shadow-md: 6px 6px 0 rgba(0,0,0,0.05);
     --shadow-lg: 8px 8px 0 rgba(0,0,0,0.02);
-    --shadow-accent: 4px 4px 0 var(--accent);
 
     /* Card hover highlights instead of darkening: brighter tile */
     --card-hover-bg: color-mix(in srgb, var(--bg-primary), white 35%);
@@ -146,7 +132,6 @@ html, body {
     --overlay-subtle: rgba(0, 0, 0, 0.06);
 
     /* In light mode, darken scrollbar against light background */
-    --scrollbar-track: var(--bg-primary);
     --scrollbar-thumb: color-mix(in srgb, var(--bg-primary) 78%, black 22%);
     --scrollbar-thumb-hover: color-mix(in srgb, var(--bg-primary) 62%, black 38%);
 }
@@ -213,10 +198,8 @@ body::before {
 .brute-header {
     display: flex;
     align-items: stretch;
-    gap: 0;
     margin-bottom: var(--space-xl);
     background: var(--accent); /* Filled */
-    border: none;
     height: var(--header-height);
     user-select: none;
     -webkit-touch-callout: none;
@@ -280,8 +263,8 @@ html.fonts-pending:not(.fonts-ready) .header-title-box h1 {
     background: var(--accent); /* Accent color */
     cursor: grab;
     transform: translate(-50%, -50%);
-    left: var(--size-handle-left, 50%);
-    top: var(--size-handle-top, 50%);
+    left: 50%;
+    top: 50%;
     transition: box-shadow 0.15s ease;
     touch-action: none; /* prevent browser scroll/pan during drag */
 }
@@ -304,17 +287,17 @@ html.fonts-pending:not(.fonts-ready) .header-title-box h1 {
     height: var(--header-height);
     background: var(--bg-primary);
     gap: var(--header-cutout);
-    padding-top: 0;
 }
 
-.action-btn {
+.action-btn,
+.clerk-slot-btn,
+.mobile-toolbar-btn {
     width: var(--header-button-size);
     height: var(--header-button-size);
     flex: none;
     background: var(--accent);
     border: none;
     color: var(--bg-primary); /* Cutout look */
-    opacity: 1; /* Fully opaque */
     font-size: 18px;
     font-weight: 500;
     cursor: pointer;
@@ -338,54 +321,28 @@ html.fonts-pending:not(.fonts-ready) .header-title-box h1 {
     gap: var(--header-cutout);
 }
 
-.clerk-slot-btn {
-    width: var(--header-button-size);
-    height: var(--header-button-size);
-    flex: none;
-    background: var(--accent);
-    border: none;
-    color: var(--bg-primary);
-    font-size: 18px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    line-height: 1;
-    appearance: none;
-}
-
 .clerk-slot-btn svg {
     width: 60%;
     height: 60%;
 }
 
+.action-btn:hover,
 .clerk-slot-btn:hover {
     background: var(--scale-color);
     color: var(--accent);
 }
 
 /* Wireframe button active state */
-.clerk-slot-btn.wireframe-active {
+[data-wireframe] #wireframe-btn {
     background: transparent;
     outline: 1px solid var(--accent);
     outline-offset: -1px;
     color: var(--accent);
 }
 
-.action-btn:hover {
-    background: var(--scale-color);
-    color: var(--accent);
-    opacity: 1;
-}
-
 .theme-auto-icon {
     font-family: var(--font-display);
     font-weight: 300;
-    letter-spacing: 0;
-    line-height: 1;
 }
 
 /* Legacy h1 styles for modals */
@@ -436,15 +393,10 @@ h1 em {
 
 /* Prevent stuck focus state on anchor-styled buttons (e.g. after navigating back) */
 a.btn:focus:not(:focus-visible) {
-    outline: none;
     background: var(--bg-secondary);
     border-color: var(--border-strong);
     transform: none;
     box-shadow: none;
-}
-
-a.btn:visited {
-    color: var(--text-primary);
 }
 
 .btn-primary {
@@ -490,7 +442,6 @@ a.btn:visited {
     }
 }
 
-.category:nth-child(1), .tab-group:nth-child(1) { animation-delay: 0s; }
 .category:nth-child(2), .tab-group:nth-child(2) { animation-delay: 0.08s; }
 .category:nth-child(3), .tab-group:nth-child(3) { animation-delay: 0.16s; }
 .category:nth-child(4), .tab-group:nth-child(4) { animation-delay: 0.24s; }
@@ -507,7 +458,6 @@ a.btn:visited {
     align-items: stretch;
     margin-bottom: var(--space-lg);
     background: var(--accent); /* Filled with accent to create tint under overlay */
-    border: none;
     height: var(--bar-height);
     user-select: none; /* Prevent Firefox text-selection drag override */
 }
@@ -520,9 +470,6 @@ a.btn:visited {
     cursor: pointer;
     font-size: 1rem;
     width: var(--bar-height);
-    display: flex;
-    align-items: center;
-    justify-content: center;
     transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -564,7 +511,6 @@ body.control-add-mode .bookmark-action-btn .bookmark-action-delete {
 .category-title {
     font-family: var(--font-display);
     font-size: 1.7rem; /* Increased size */
-    font-weight: 0;
     line-height: 1;
     background: color-mix(in srgb, var(--bg-primary) 96%, transparent); /* Active look — nearly solid */
     color: var(--accent); /* Accent color */
@@ -573,9 +519,7 @@ body.control-add-mode .bookmark-action-btn .bookmark-action-delete {
     align-items: center;
     text-transform: uppercase;
     white-space: nowrap;
-    border-right: none;
     cursor: grab;
-    user-select: none;
 }
 
 .category-title:active {
@@ -585,8 +529,6 @@ body.control-add-mode .bookmark-action-btn .bookmark-action-delete {
 /* Bookmark Grid - Asymmetric */
 .bookmarks-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: var(--space-md);
     position: relative;
     user-select: none;
     -webkit-touch-callout: none;
@@ -626,8 +568,6 @@ body.control-add-mode .bookmark-action-btn .bookmark-action-delete {
     border-style: dashed;
     border-color: color-mix(in srgb, var(--accent) 40%, transparent); /* Muted accent */
     background: transparent;
-    -webkit-touch-callout: none;
-    user-select: none;
 }
 
 .bookmark-card.add-bookmark:hover {
@@ -713,9 +653,6 @@ body.control-add-mode .bookmark-action-btn .bookmark-action-delete {
     color: var(--text-muted);
     cursor: pointer;
     font-size: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     opacity: 0;
     transition: opacity var(--duration-normal) ease, background var(--duration-normal) ease;
     z-index: var(--z-card-btn);
@@ -807,7 +744,6 @@ body:has(.modal.active) {
         padding: 10px 40px;    /* large touch target */
         background-clip: content-box;
         flex-shrink: 0;
-        touch-action: none;  /* prevent browser scroll hijack */
     }
 
     /* Header + handle are drag zones for swipe-dismiss on mobile.
@@ -825,7 +761,6 @@ body:has(.modal.active) {
     display: flex;
     align-items: stretch;
     background: var(--accent);
-    border: none;
     height: 44px;
 }
 
@@ -1173,7 +1108,8 @@ body:has(.modal.active) {
     margin-bottom: var(--space-lg);
 }
 
-.settings-section h3 {
+.settings-section h3,
+.help-section h3 {
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.1em;
@@ -1203,7 +1139,6 @@ body:has(.modal.active) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
     align-items: stretch;
-    gap: var(--space-md);
 }
 
 .settings-row-actions .btn {
@@ -1246,10 +1181,6 @@ body:has(.modal.active) {
 /* Card name visibility */
 .bookmark-card.hide-title .bookmark-title {
     display: none;
-}
-
-.bookmark-card.hide-title {
-    justify-content: center;
 }
 
 .bookmark-card.hide-title .bookmark-icon {
@@ -1383,9 +1314,7 @@ footer {
 
 .footer-contact:hover {
     background: var(--bg-primary);
-    border: 1px solid var(--accent);
     color: var(--accent);
-    opacity: 1;
 }
 
 .kofi-logo {
@@ -1425,7 +1354,6 @@ footer {
 
     .header-title-box h1 {
         font-size: clamp(1.65rem, 8.8vw, 2.2rem);
-        font-weight: 700;
         letter-spacing: 0.02em;
     }
 
@@ -1454,19 +1382,7 @@ footer {
     .mobile-toolbar-btn {
         width: 30px;
         height: 30px;
-        background: var(--accent);
-        border: none;
-        color: var(--bg-primary);
-        font-size: 18px;
-        font-weight: 500;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0;
-        line-height: 1;
-        appearance: none;
-        transition: all 0.15s ease;
+        flex-shrink: 1;
     }
 
     .mobile-toolbar-btn:active {
@@ -1480,11 +1396,9 @@ footer {
     }
 
     /* Wireframe active state on mobile */
-    .mobile-toolbar-btn.wireframe-active {
-        background: transparent;
+    [data-wireframe] #mobile-wireframe-btn {
         outline: 1px solid var(--accent);
         outline-offset: -1px;
-        color: var(--accent);
     }
 
     /* Mobile avatar slot */
@@ -1492,29 +1406,6 @@ footer {
         width: 30px;
         height: 30px;
         position: relative;
-    }
-
-    #mobile-avatar-btn .cl-userButtonRootBox,
-    #mobile-avatar-btn .cl-userButtonTrigger,
-    #mobile-avatar-btn .cl-avatarBox,
-    #mobile-avatar-btn .clerk-user-button-mount {
-        width: 100%;
-        height: 100%;
-    }
-
-    #mobile-avatar-btn .cl-userButtonTrigger {
-        padding: 0 !important;
-        border: none !important;
-        border-radius: 0 !important;
-        background: var(--accent) !important;
-    }
-
-    #mobile-avatar-btn .default-avatar-overlay .avatar-bg {
-        fill: var(--accent);
-    }
-
-    #mobile-avatar-btn .default-avatar-overlay .avatar-shape {
-        fill: var(--bg-primary);
     }
 
     /* Content area spacing for fixed header/toolbar */
@@ -1528,15 +1419,9 @@ footer {
         padding: var(--space-sm);
     }
 
-    /* Category & tab headers — 60% of desktop size */
-    .category-title,
-    .tab {
+    /* Category headers — 60% of desktop size */
+    .category-title {
         font-size: 1rem;
-    }
-
-    /* Card grid — column count set by JS (mobileColumns preference) */
-    .bookmarks-grid {
-        gap: var(--space-xs);
     }
 
     /* Hide bookmark action button */
@@ -1548,10 +1433,6 @@ footer {
     .category-edit-btn {
         font-size: 0.65rem;
         padding-bottom: 1px;
-    }
-
-    .category-drag-handle {
-        font-size: 0.65rem;
     }
 
     /* Footer */
@@ -1605,26 +1486,15 @@ footer {
     .modal-body {
         padding: var(--space-md);
         overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
     }
 
     .help-body {
-        max-height: none;
         overflow-y: visible;
     }
 
     /* Accent color row — don't wrap */
     .accent-color-row {
         flex-shrink: 0;
-    }
-
-    .accent-color-input {
-        width: 36px;
-        height: 36px;
-    }
-
-    .accent-color-row .btn {
-        height: 36px;
     }
 
     /* Settings row labels */
@@ -1876,7 +1746,8 @@ body.dragging {
 }
 
 /* Category drop zone styles */
-.category.drop-target .bookmarks-grid {
+.category.drop-target .bookmarks-grid,
+.tab-panel.drop-target .bookmarks-grid {
     outline: 2px dashed var(--accent);
     outline-offset: 4px;
     background: var(--accent-glow);
@@ -1907,8 +1778,9 @@ body.dragging {
     cursor: grabbing;
 }
 
-/* Category being dragged */
-.category.dragging-category {
+/* Category or tab group being dragged */
+.category.dragging-category,
+.tab-group.dragging-category {
     opacity: 0.4;
 }
 
@@ -1917,22 +1789,13 @@ body.dragging {
     height: 6px;
     background: var(--accent);
     margin: var(--space-xs) 0;
-    border-radius: 0;
     pointer-events: none;
     animation: dropIndicatorPulse 1s ease-in-out infinite;
 }
 
-/* Tab group being dragged */
-.tab-group.dragging-category {
-    opacity: 0.4;
-}
-
 /* Clerk overrides — square avatar + popover to match site aesthetic */
 .cl-userButtonAvatarBox,
-.cl-avatarBox {
-    border-radius: 0 !important;
-}
-
+.cl-avatarBox,
 .cl-avatarImage {
     border-radius: 0 !important;
 }
@@ -1958,9 +1821,7 @@ body.dragging {
 .tab-group-header {
     display: flex;
     align-items: stretch;
-    margin-bottom: 0;
     background: var(--accent);
-    border: none;
     height: var(--bar-height);
     user-select: none; /* Prevent Firefox text-selection drag override */
 }
@@ -1981,14 +1842,11 @@ body.dragging {
 .tab {
     font-family: var(--font-display);
     font-size: 1.7rem;
-    font-weight: 0;
     line-height: 1;
     padding: 0 var(--space-md);
-    background: transparent;
-    border: none;
-    border-right: none;
     color: var(--accent);
-    cursor: pointer;
+    cursor: grab;
+    -webkit-touch-callout: none;
     text-transform: uppercase;
     white-space: nowrap;
     overflow: hidden;
@@ -2000,10 +1858,7 @@ body.dragging {
     transition: all 0.15s ease;
 }
 
-.tab:hover {
-    background: color-mix(in srgb, var(--bg-primary) 96%, transparent);
-}
-
+.tab:hover,
 .tab.tab-active {
     background: color-mix(in srgb, var(--bg-primary) 96%, transparent);
 }
@@ -2053,11 +1908,6 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
     padding-top: var(--space-lg);
 }
 
-/* Hide category header inside tab panels — the tab IS the header */
-.tab-panel .category-header {
-    display: none;
-}
-
 /* Grouping drop target — glow outline on category/group when about to merge */
 .category.group-drop-target,
 .tab-group.group-drop-target {
@@ -2066,28 +1916,8 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
     box-shadow: 0 0 16px var(--accent-glow);
 }
 
-/* Draggable tabs (pointer events) */
-.tab {
-    cursor: grab;
-    -webkit-touch-callout: none;
-}
-
 .tab:active {
     cursor: grabbing;
-}
-
-/* Mobile wireframe: drag handles always visible (easier to discover) */
-@media (max-width: 768px) {
-    [data-wireframe] .category-drag-handle {
-        opacity: 0.5;
-    }
-}
-
-/* Drop target for tab-panel (bookmark cross-category) */
-.tab-panel.drop-target .bookmarks-grid {
-    outline: 2px dashed var(--accent);
-    outline-offset: 4px;
-    background: var(--accent-glow);
 }
 
 /* Welcome Gate */
@@ -2359,13 +2189,7 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
 }
 
 /* Wireframe mode — outlined drag-handle and edit-btn, always visible */
-[data-wireframe] .category-drag-handle {
-    background: var(--bg-primary);
-    border: 1px solid var(--accent);
-    color: var(--accent);
-    opacity: 1;
-}
-
+[data-wireframe] .category-drag-handle,
 [data-wireframe] .category-edit-btn {
     background: var(--bg-primary);
     border: 1px solid var(--accent);
@@ -2405,13 +2229,11 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
 /* Wireframe mode — footer buttons */
 [data-wireframe] .footer-contact {
     background: var(--bg-primary);
-    border: 1px solid var(--accent);
     color: var(--accent);
 }
 
 [data-wireframe] .footer-contact:hover {
     background: var(--accent);
-    border-color: var(--accent);
     color: var(--bg-primary);
 }
 
@@ -2464,15 +2286,14 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
     z-index: 2;
 }
 
-#clerk-user-button .cl-userButtonRootBox,
-#clerk-user-button .cl-userButtonTrigger,
-#clerk-user-button .cl-avatarBox,
-#clerk-user-button .clerk-user-button-mount {
+:is(#clerk-user-button, #mobile-avatar-btn) .cl-userButtonTrigger,
+:is(#clerk-user-button, #mobile-avatar-btn) .cl-avatarBox,
+:is(#clerk-user-button, #mobile-avatar-btn) .clerk-user-button-mount {
     width: 100%;
     height: 100%;
 }
 
-#clerk-user-button .cl-userButtonTrigger {
+:is(#clerk-user-button, #mobile-avatar-btn) .cl-userButtonTrigger {
     padding: 0 !important;
     border: none !important;
     border-radius: 0 !important;
@@ -2565,19 +2386,12 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
 }
 
 .help-section h3 {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
     margin-bottom: var(--space-sm);
     padding-bottom: var(--space-xs);
-    border-bottom: 1px solid var(--border);
 }
 
 .help-section ul {
     list-style: none;
-    padding: 0;
 }
 
 .help-section li {
@@ -2669,10 +2483,6 @@ html:not([data-wireframe]) .tab-bar > .tab-drop-indicator:first-child {
 
 /* Reduced motion (#66): no slides, pulses, smooth scrolling or hover tilts. */
 @media (prefers-reduced-motion: reduce) {
-    html {
-        scroll-behavior: auto;
-    }
-
     *,
     *::before,
     *::after {

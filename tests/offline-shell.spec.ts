@@ -17,7 +17,6 @@ test.use({
     `--proxy-bypass-list=<-loopback>;127.0.0.1:${PORT}`,
   ] },
 });
-test.describe.configure({ mode: 'serial' });
 
 let server: ChildProcess | undefined;
 

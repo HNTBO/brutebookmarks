@@ -47,9 +47,7 @@ export function renderApp(): void {
         </div>
       </header>
 
-      <div id="categories-container">
-        <!-- Categories will be rendered here -->
-      </div>
+      <div id="categories-container"></div>
 
       <footer>
         <span class="footer-text"><a href="/features">Features</a> · <a href="/privacy">Privacy</a></span>
@@ -109,8 +107,8 @@ export function renderApp(): void {
                 <button type="button" class="btn btn-small" id="upload-custom-btn">Upload Custom</button>
               </div>
 
-              <!-- Icon Search -->
               ${lucidePickerMarkup}
+              <!-- Icon Search -->
               <div id="icon-search-container" class="hidden">
                 <div class="icon-search-box">
                   <input type="text" id="icon-search-query" placeholder="Search for logo..." aria-label="Search Wikimedia for a logo">
@@ -169,7 +167,6 @@ export function renderApp(): void {
                 <option value="__new__">+ Create new group...</option>
               </select>
             </div>
-            <input type="hidden" id="editing-category-id">
           </div>
           <div class="modal-actions">
             <button type="button" class="modal-btn delete hidden" id="delete-category-btn">Delete</button>

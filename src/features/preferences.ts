@@ -1,7 +1,7 @@
 import type { UserPreferences } from '../types';
-import { savePreferencesToConvex, flushPreferencesToConvex } from '../data/store';
-import { getCurrentTheme, getResolvedTheme, getAccentColorDark, getAccentColorLight } from './theme';
-import { pushUndo, isUndoing } from './undo';
+import { savePreferencesToConvex } from '../data/store';
+import { getTheme, getResolvedTheme, getAccentColorDark, getAccentColorLight } from './theme';
+import { pushUndo } from './undo';
 
 let currentCardSize = 90;
 let currentPageWidth = 100;
@@ -15,7 +15,7 @@ let mobileColumns: 3 | 4 | 5 = 5;
 
 // Cached media query for mobile breakpoint (lazy-init for Node test compat)
 let mobileQuery: MediaQueryList | null = null;
-function getMobileQuery(): MediaQueryList {
+export function getMobileQuery(): MediaQueryList {
   if (!mobileQuery) mobileQuery = window.matchMedia('(max-width: 768px)');
   return mobileQuery;
 }
@@ -127,7 +127,7 @@ export function toggleEasterEggs(enabled: boolean): void {
 export function collectPreferences(): UserPreferences {
   ensurePrefsInit();
   return {
-    theme: getCurrentTheme(),
+    theme: getTheme(),
     accentColorDark: getAccentColorDark(),
     accentColorLight: getAccentColorLight(),
     wireframeDark,
@@ -141,20 +141,11 @@ export function collectPreferences(): UserPreferences {
   };
 }
 
-function syncToConvex(): void {
-  savePreferencesToConvex(collectPreferences);
-}
-
-/** Flush any pending debounced preference save immediately. */
-export function flushSyncToConvex(): void {
-  flushPreferencesToConvex(collectPreferences);
-}
-
 export function updateCardSize(size: number): void {
   currentCardSize = size;
   applyCardSizeToDOM();
   localStorage.setItem('cardSize', String(currentCardSize));
-  syncToConvex();
+  savePreferencesToConvex();
 }
 
 /**
@@ -179,7 +170,7 @@ export function updatePageWidth(width: number): void {
   currentPageWidth = width;
   applyPageWidthToDOM();
   localStorage.setItem('pageWidth', String(currentPageWidth));
-  syncToConvex();
+  savePreferencesToConvex();
 }
 
 export function toggleCardNames(show: boolean, renderCallback: () => void): void {
@@ -187,32 +178,30 @@ export function toggleCardNames(show: boolean, renderCallback: () => void): void
   showCardNames = show;
   localStorage.setItem('showCardNames', String(showCardNames));
   renderCallback();
-  syncToConvex();
-  if (!isUndoing()) {
-    pushUndo({
-      undo: () => toggleCardNames(old, renderCallback),
-      redo: () => toggleCardNames(show, renderCallback),
-    });
-  }
+  savePreferencesToConvex();
+  pushUndo({
+    undo: () => toggleCardNames(old, renderCallback),
+    redo: () => toggleCardNames(show, renderCallback),
+  });
 }
 
 export function toggleAutofillUrl(enabled: boolean): void {
   autofillUrl = enabled;
   localStorage.setItem('autofillUrl', String(autofillUrl));
-  syncToConvex();
+  savePreferencesToConvex();
 }
 
 export function toggleOpenBookmarksInNewTab(enabled: boolean): void {
   openBookmarksInNewTab = enabled;
   localStorage.setItem('openBookmarksInNewTab', String(openBookmarksInNewTab));
-  syncToConvex();
+  savePreferencesToConvex();
 }
 
 export function toggleUseBruteProfilePicture(enabled: boolean): void {
   useBruteProfilePicture = enabled;
   localStorage.setItem('useBruteProfilePicture', String(useBruteProfilePicture));
   applyBruteProfilePictureToDOM();
-  syncToConvex();
+  savePreferencesToConvex();
 }
 
 /** Apply preferences from Convex subscription — updates state + DOM + localStorage, no save back. */
@@ -304,22 +293,7 @@ function applyBruteProfilePictureToDOM(): void {
   }
 }
 
-// --- Randomize XY (size controller) ---
-
-export function randomizeXY(): void {
-  const newCardSize = Math.round(60 + Math.random() * 60);   // 60–120
-  const newPageWidth = Math.round(50 + Math.random() * 50);  // 50–100
-  updateCardSize(newCardSize);
-  updatePageWidth(newPageWidth);
-  // Refresh the size controller handle position
-  (window as any).__refreshSizeHandle?.();
-}
-
 // --- Barscale ---
-
-export function getBarscale(): BarscaleSize {
-  return currentBarscale;
-}
 
 function applyBarscaleToDOM(): void {
   if (getMobileQuery().matches) {
@@ -343,13 +317,11 @@ export function cycleBarscale(): void {
   currentBarscale = BARSCALE_CYCLE[(idx + 1) % BARSCALE_CYCLE.length];
   localStorage.setItem('barscale', currentBarscale);
   applyBarscaleToDOM();
-  if (!isUndoing()) {
-    const newVal = currentBarscale;
-    pushUndo({
-      undo: () => setBarscaleDirectly(old),
-      redo: () => setBarscaleDirectly(newVal),
-    });
-  }
+  const newVal = currentBarscale;
+  pushUndo({
+    undo: () => setBarscaleDirectly(old),
+    redo: () => setBarscaleDirectly(newVal),
+  });
 }
 
 export function randomizeBarscale(): void {
@@ -359,22 +331,16 @@ export function randomizeBarscale(): void {
   currentBarscale = others[Math.floor(Math.random() * others.length)];
   localStorage.setItem('barscale', currentBarscale);
   applyBarscaleToDOM();
-  if (!isUndoing()) {
-    const newVal = currentBarscale;
-    pushUndo({
-      undo: () => setBarscaleDirectly(old),
-      redo: () => setBarscaleDirectly(newVal),
-    });
-  }
+  const newVal = currentBarscale;
+  pushUndo({
+    undo: () => setBarscaleDirectly(old),
+    redo: () => setBarscaleDirectly(newVal),
+  });
 }
 
 // --- Wireframe ---
 
-export function getWireframe(): boolean {
-  return getCurrentWireframe();
-}
-
-function applyWireframeToDOM(): void {
+export function applyWireframeToDOM(): void {
   if (getCurrentWireframe()) {
     document.documentElement.setAttribute('data-wireframe', '');
   } else {
@@ -385,7 +351,7 @@ function applyWireframeToDOM(): void {
 function saveWireframeState(): void {
   localStorage.setItem('wireframe_dark', String(wireframeDark));
   localStorage.setItem('wireframe_light', String(wireframeLight));
-  syncToConvex();
+  savePreferencesToConvex();
 }
 
 function setWireframeState(theme: string, val: boolean): void {
@@ -406,13 +372,11 @@ export function toggleWireframe(): void {
   }
   saveWireframeState();
   applyWireframeToDOM();
-  if (!isUndoing()) {
-    const newVal = !oldVal;
-    pushUndo({
-      undo: () => setWireframeState(theme, oldVal),
-      redo: () => setWireframeState(theme, newVal),
-    });
-  }
+  const newVal = !oldVal;
+  pushUndo({
+    undo: () => setWireframeState(theme, oldVal),
+    redo: () => setWireframeState(theme, newVal),
+  });
 }
 
 export function randomizeWireframe(): void {
@@ -427,20 +391,11 @@ export function randomizeWireframe(): void {
   }
   saveWireframeState();
   applyWireframeToDOM();
-  if (!isUndoing()) {
-    pushUndo({
-      undo: () => setWireframeState(theme, oldVal),
-      redo: () => setWireframeState(theme, val),
-    });
-  }
+  pushUndo({
+    undo: () => setWireframeState(theme, oldVal),
+    redo: () => setWireframeState(theme, val),
+  });
 }
-
-/** Called after theme toggle — re-apply the wireframe state for the new theme. */
-export function applyWireframeForCurrentTheme(): void {
-  applyWireframeToDOM();
-}
-
-// --- Init both ---
 
 export function initBarscaleAndWireframe(): void {
   ensurePrefsInit();

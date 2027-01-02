@@ -3,58 +3,35 @@ import type {
   BridgeLocalCategory,
   BridgeLocalQuickSave,
   BridgeLocalSnapshot,
-  BridgeMsgLocalDataRequest,
   BridgeMsgLocalDataResult,
   BridgeMsgLocalPendingAck,
-  BridgeMsgLocalPendingRequest,
   BridgeMsgLocalPendingResult,
-  BridgeMsgLocalSaveNow,
   BridgeMsgLocalSnapshot,
   BridgeMsgRequestBookmarks,
-  BridgeMsgBookmarksResult,
   BridgeMsgTheme,
 } from '../shared/bridge-types';
 import type { Category } from '../types';
 
 let extensionInstalled = false;
-let _detectionInitialized = false;
-const EXTENSION_INSTALLED_EVENT = 'bb-extension-installed';
-const LOCAL_QUICK_SAVE_EVENT = 'bb-local-quick-save';
 
-export function initExtensionDetection(): void {
-  if (_detectionInitialized) return;
-  _detectionInitialized = true;
+export function initExtensionDetection({ onInstalled, onLocalQuickSave }: {
+  onInstalled: () => void;
+  onLocalQuickSave: () => void;
+}): void {
   window.addEventListener('message', (event) => {
     if (event.source !== window) return;
     if (event.origin !== window.location.origin) return;
     if (event.data?.type === 'BB_EXT_INSTALLED') {
       extensionInstalled = true;
-      window.dispatchEvent(new CustomEvent(EXTENSION_INSTALLED_EVENT));
+      onInstalled();
       return;
     }
-    if (event.data?.type === 'BB_EXT_LOCAL_SAVE_NOW') {
-      window.dispatchEvent(new CustomEvent(LOCAL_QUICK_SAVE_EVENT, {
-        detail: (event.data as BridgeMsgLocalSaveNow).save,
-      }));
-    }
+    if (event.data?.type === 'BB_EXT_LOCAL_SAVE_NOW') onLocalQuickSave();
   });
 }
 
 export function isExtensionInstalled(): boolean {
   return extensionInstalled;
-}
-
-export function onExtensionInstalled(listener: () => void): () => void {
-  window.addEventListener(EXTENSION_INSTALLED_EVENT, listener);
-  return () => window.removeEventListener(EXTENSION_INSTALLED_EVENT, listener);
-}
-
-export function onLocalQuickSave(listener: (save: BridgeLocalQuickSave | null) => void): () => void {
-  const handler = (event: Event) => {
-    listener(event instanceof CustomEvent ? event.detail ?? null : null);
-  };
-  window.addEventListener(LOCAL_QUICK_SAVE_EVENT, handler);
-  return () => window.removeEventListener(LOCAL_QUICK_SAVE_EVENT, handler);
 }
 
 export function syncExtensionThemePreference(

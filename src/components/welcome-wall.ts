@@ -17,11 +17,11 @@ const START_TILE = 20;
 
 /**
  * Fill the decorative bookmark wall behind the welcome choices. It is built
- * only when the gate opens, so returning users never download its icons.
+ * only when the gate opens, so for returning users the page itself never
+ * loads its icons (the service worker may still cache them).
  */
-export function renderWelcomeWall(): void {
-  const wall = document.getElementById('welcome-wall');
-  if (!wall || wall.childElementCount > 0) return;
+export function renderWelcomeWall(gate: HTMLElement): void {
+  const wall = gate.querySelector('#welcome-wall')!;
 
   const icons = Object.entries(iconUrls).map(([path, url]) => ({
     name: path.slice(path.lastIndexOf('/') + 1, -'.png'.length),
@@ -67,26 +67,23 @@ export function renderWelcomeWall(): void {
 
   wall.append(grid);
 
-  const gate = document.getElementById('welcome-gate');
-  if (gate) {
-    let mouse: PointerEvent | null = null;
-    gate.addEventListener('pointermove', (event) => { mouse = event.pointerType === 'mouse' ? event : null; });
-    gate.addEventListener('pointerleave', () => { mouse = null; });
-    rollOnScroll(gate, (distance) => {
-      const first = grid.children[0] as HTMLElement;
-      const last = grid.children[TILE_COUNT - 1] as HTMLElement;
-      const rowHeight = (last.offsetTop - first.offsetTop) / (ROWS - 1);
-      if (!rowHeight) return;
-      const loop = rowHeight * REPEAT_ROWS;
-      const offset = ((distance % loop) + loop) % loop;
-      grid.style.setProperty('--wall-roll', `${-offset}px`);
-      // The highlight stays under the mouse. With no mouse on the wall, it keeps
-      // its place and moves on to the tile arriving there.
-      rolledRows = Math.round(offset / rowHeight);
-      if (mouse && point(document.elementFromPoint(mouse.clientX, mouse.clientY))) return;
-      select(grid.children[selectedSpot + rolledRows * COLUMNS]);
-    });
-  }
+  let mouse: PointerEvent | null = null;
+  gate.addEventListener('pointermove', (event) => { mouse = event.pointerType === 'mouse' ? event : null; });
+  gate.addEventListener('pointerleave', () => { mouse = null; });
+  rollOnScroll(gate, (distance) => {
+    const first = grid.children[0] as HTMLElement;
+    const last = grid.children[TILE_COUNT - 1] as HTMLElement;
+    const rowHeight = (last.offsetTop - first.offsetTop) / (ROWS - 1);
+    if (!rowHeight) return;
+    const loop = rowHeight * REPEAT_ROWS;
+    const offset = ((distance % loop) + loop) % loop;
+    grid.style.setProperty('--wall-roll', `${-offset}px`);
+    // The highlight stays under the mouse. With no mouse on the wall, it keeps
+    // its place and moves on to the tile arriving there.
+    rolledRows = Math.round(offset / rowHeight);
+    if (mouse && point(document.elementFromPoint(mouse.clientX, mouse.clientY))) return;
+    select(grid.children[selectedSpot + rolledRows * COLUMNS]);
+  });
 }
 
 /**

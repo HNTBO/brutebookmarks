@@ -15,45 +15,11 @@ Chromium production builds now use Clerk's background client and Sync Host to re
 5. The worker updates the short-lived local cache and returns the token.
 6. Authenticated Convex operations re-check token validity, refresh within 30 seconds of expiry, and retry one authentication failure once.
 
-## Original failure mode
-
-The cached Convex token expires after some time, but the extension can only get a fresh one if the website is open and able to answer `BB_EXT_REQUEST_TOKEN`.
-
-Practical consequence:
-
-- the popup works until the cached token expires
-- after expiry, the extension falls back to reconnect/onboarding
-- users experience re-auth every few days even if their Clerk web session is still valid
-
-This failure mode remains relevant only for unsupported/fallback builds or until a Clerk-enabled extension update is published.
-
 ## Constraints
 
 - Chromium can support a stronger path using Clerk's extension-native tooling and Sync Host.
 - Firefox and unsupported browsers may still need a fallback bridge.
 - Feature entrypoints should not know which browser-specific auth path they are using.
-
-## Target design
-
-Create a shared extension auth adapter with a small interface:
-
-- `getAuthState()`
-- `getValidConvexToken()`
-- `requestFreshTokenFromApp()`
-- `clearSession()`
-- `subscribeToAuthChanges()`
-
-Entry points such as the popup and future new-tab page should depend on this adapter instead of reading the cached token directly from storage.
-
-## Planned implementations
-
-### Chromium primary path
-
-Use Clerk's extension-native session sync so extension contexts can mint or refresh Convex JWTs on demand without requiring an already-open site tab.
-
-### Fallback path
-
-Retain the existing site bridge for browsers where the Chromium path is unavailable, but isolate it behind the same adapter.
 
 ## Implemented
 
@@ -69,8 +35,6 @@ Retain the existing site bridge for browsers where the Chromium path is unavaila
 
 - Quick Save: `opkpophbbkkmdjnfedbpcmoajhfebbho` (reproduced by tracked `CRX_PUBLIC_KEY`).
 - New Tab: `iplabfiejeppdjkecmeicegjeenlglin` in the Chrome Web Store. The published Store artifact does not expose a manifest key, so clean unpacked builds will not reproduce this ID until the developer key is copied from the Store dashboard.
-
-This path is config-sensitive and remains additive until fully verified in production.
 
 ### Activation notes
 

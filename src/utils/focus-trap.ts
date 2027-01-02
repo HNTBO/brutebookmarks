@@ -19,7 +19,7 @@ export function isVisible(el: Element): boolean {
 }
 
 /** Visible, tabbable elements inside a container, in DOM order. */
-export function focusableIn(container: HTMLElement): HTMLElement[] {
+function focusableIn(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(isVisible);
 }
 
@@ -42,17 +42,16 @@ export function focusInitial(dialog: HTMLElement): void {
 /**
  * Keep Tab and Shift+Tab inside a dialog. Also pulls focus back in when it
  * has escaped to the page behind (which a listener on the dialog itself never
- * sees). Returns true when it handled the key.
+ * sees).
  */
-export function containTab(dialog: HTMLElement, e: KeyboardEvent): boolean {
-  if (e.key !== 'Tab') return false;
+export function containTab(dialog: HTMLElement, e: KeyboardEvent): void {
   const focusable = focusableIn(dialog);
   const active = document.activeElement;
 
   if (focusable.length === 0) {
     e.preventDefault();
     focusInitial(dialog);
-    return true;
+    return;
   }
 
   const first = focusable[0];
@@ -61,7 +60,7 @@ export function containTab(dialog: HTMLElement, e: KeyboardEvent): boolean {
   if (!active || !dialog.contains(active)) {
     e.preventDefault();
     (e.shiftKey ? last : first).focus();
-    return true;
+    return;
   }
   const index = focusable.indexOf(active as HTMLElement);
   // From the first element, or from the dialog container itself (index -1),
@@ -69,12 +68,10 @@ export function containTab(dialog: HTMLElement, e: KeyboardEvent): boolean {
   if (e.shiftKey && index <= 0) {
     e.preventDefault();
     last.focus();
-    return true;
+    return;
   }
   if (!e.shiftKey && index === focusable.length - 1) {
     e.preventDefault();
     first.focus();
-    return true;
   }
-  return false;
 }

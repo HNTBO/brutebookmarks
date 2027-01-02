@@ -58,23 +58,24 @@ export interface ImportPlan {
 export function planImport(categories: Category[], tabGroups: BackupTabGroup[] = []): ImportPlan {
   const groupsById = new Map(tabGroups.map((g) => [g.id, g]));
   const members = new Map<string, Category[]>();
-  const top: { order: number; index: number; category?: Category; groupId?: string }[] = [];
+  const top: { order: number; category?: Category; group?: BackupTabGroup }[] = [];
 
-  categories.forEach((category, index) => {
+  categories.forEach((category) => {
     const groupId = category.groupId && groupsById.has(category.groupId) ? category.groupId : undefined;
     if (!groupId) {
-      top.push({ order: category.order ?? 0, index, category: { ...category, groupId: undefined } });
+      top.push({ order: category.order ?? 0, category: { ...category, groupId: undefined } });
       return;
     }
     if (!members.has(groupId)) {
       members.set(groupId, []);
-      top.push({ order: groupsById.get(groupId)!.order, index, groupId });
+      const group = groupsById.get(groupId)!;
+      top.push({ order: group.order, group });
     }
     members.get(groupId)!.push(category);
   });
 
   // Ties keep the file's order, like the stable sort the app renders with.
-  top.sort((a, b) => a.order - b.order || a.index - b.index);
+  top.sort((a, b) => a.order - b.order);
 
   const plan: ImportPlan = { categories: [], groups: [] };
   for (const item of top) {
@@ -82,12 +83,11 @@ export function planImport(categories: Category[], tabGroups: BackupTabGroup[] =
       plan.categories.push(item.category);
       continue;
     }
-    const group = groupsById.get(item.groupId!)!;
+    const group = item.group!;
     plan.groups.push({ key: group.id, name: group.name });
     const inGroup = members.get(group.id)!
-      .map((category, index) => ({ category, index }))
-      .sort((a, b) => (a.category.order ?? 0) - (b.category.order ?? 0) || a.index - b.index);
-    for (const { category } of inGroup) plan.categories.push({ ...category, groupId: group.id });
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    for (const category of inGroup) plan.categories.push({ ...category, groupId: group.id });
   }
   return plan;
 }

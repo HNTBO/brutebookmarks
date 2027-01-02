@@ -16,9 +16,7 @@ export function isTransactionByteLimit(error: unknown): boolean {
 
 export function isImportCapacityError(error: unknown): boolean {
   if (error instanceof ConvexError) return error.data === IMPORT_CAPACITY;
-  if (typeof error === 'object' && error !== null && 'status' in error && error.status === 413) return true;
   if (!(error instanceof Error)) return false;
   return error.name === 'QuotaExceededError' || isTransactionByteLimit(error)
-    || /\b413[: ]+ *(?:Payload Too Large|Request Entity Too Large|Content Too Large)\b/i.test(error.message)
     || /\bArguments for bookmarks(?:\.js)?:importBulk are too large \(actual:/i.test(error.message);
 }

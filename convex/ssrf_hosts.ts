@@ -4,10 +4,6 @@
  * (DNS check, pinned connection, redirects) lives in ssrf_guard.ts.
  */
 
-// ---------------------------------------------------------------------------
-// Address classification
-// ---------------------------------------------------------------------------
-
 /** [network, prefix length] pairs for IPv4 ranges that must never be fetched. */
 const BLOCKED_IPV4_CIDRS: ReadonlyArray<readonly [string, number]> = [
   ["0.0.0.0", 8], // "this" network

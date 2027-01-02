@@ -2,7 +2,6 @@ import { test, expect, Page } from './fixtures/browser';
 
 /**
  * Security verification test suite.
- * Migrated from tests/security-check.py to TypeScript Playwright.
  *
  * Runs against local dev server in local mode (no auth).
  */
@@ -24,7 +23,6 @@ async function setupLocalMode(page: Page): Promise<void> {
 }
 
 test.describe('Security checks', () => {
-  // --- 1. CSP violations ---
   test('no CSP violations on load', async ({ page }) => {
     const cspErrors: string[] = [];
     page.on('console', (msg) => {
@@ -43,7 +41,6 @@ test.describe('Security checks', () => {
     expect(cspErrors).toHaveLength(0);
   });
 
-  // --- 2. Footer link security ---
   test('footer links have noopener and noreferrer', async ({ page }) => {
     await setupLocalMode(page);
 
@@ -60,7 +57,6 @@ test.describe('Security checks', () => {
     }
   });
 
-  // --- 3. No inline event handlers ---
   test('no inline event handlers in DOM', async ({ page }) => {
     await setupLocalMode(page);
 
@@ -85,7 +81,6 @@ test.describe('Security checks', () => {
     expect(handlers, `Found inline handlers: ${JSON.stringify(handlers)}`).toHaveLength(0);
   });
 
-  // --- 4. Theme setup ---
   test('data-theme attribute is present', async ({ page }) => {
     await setupLocalMode(page);
 
@@ -113,7 +108,6 @@ test.describe('Security checks', () => {
     expect(inlineScripts, `Found ${inlineScripts.length} inline scripts`).toHaveLength(0);
   });
 
-  // --- 5. CSP meta tag ---
   test('CSP lets Clerk load the Turnstile script and challenge frame', async ({ page }) => {
     const scriptUrl = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
     const frameUrl = 'https://challenges.cloudflare.com/turnstile-test-frame';

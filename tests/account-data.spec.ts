@@ -283,7 +283,7 @@ test('a bookmark added while sign-in is open is kept when sign-in completes', as
   await page.goto('/');
   await expect(page.getByAltText('Local only')).toBeVisible();
   await page.locator('#clerk-user-button').click();
-  await page.waitForTimeout(300);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('appMode'))).toBe('sync');
 
   await addLocalBookmark(page, 'Added during sign in');
   await page.evaluate(() => (window as unknown as { __signIn(id: string): void }).__signIn('user_new'));

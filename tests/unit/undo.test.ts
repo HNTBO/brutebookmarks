@@ -11,10 +11,6 @@ describe('undo system', () => {
     vi.resetModules();
   });
 
-  // -----------------------------------------------------------------------
-  // Basic push / undo / redo
-  // -----------------------------------------------------------------------
-
   it('pushUndo adds to stack; undo executes undo fn; redo executes redo fn', async () => {
     const { pushUndo, undo, redo } = await freshImport();
     const undoFn = vi.fn();
@@ -30,13 +26,8 @@ describe('undo system', () => {
     expect(redoFn).toHaveBeenCalledTimes(1);
   });
 
-  // -----------------------------------------------------------------------
-  // Empty-stack no-ops
-  // -----------------------------------------------------------------------
-
   it('undo on empty stack is a no-op', async () => {
     const { undo } = await freshImport();
-    // Should not throw
     await expect(undo()).resolves.toBe(false);
   });
 
@@ -44,10 +35,6 @@ describe('undo system', () => {
     const { redo } = await freshImport();
     await expect(redo()).resolves.toBe(false);
   });
-
-  // -----------------------------------------------------------------------
-  // pushUndo clears redo stack
-  // -----------------------------------------------------------------------
 
   it('pushUndo clears the redo stack', async () => {
     const { pushUndo, undo, redo } = await freshImport();
@@ -66,10 +53,6 @@ describe('undo system', () => {
     await redo();
     expect(redoFn1).not.toHaveBeenCalled();
   });
-
-  // -----------------------------------------------------------------------
-  // Grouping
-  // -----------------------------------------------------------------------
 
   it('beginGroup/endGroup creates grouped entries that undo/redo together', async () => {
     const { pushUndo, beginGroup, endGroup, undo, redo } = await freshImport();
@@ -95,10 +78,6 @@ describe('undo system', () => {
     await redo();
     expect(order).toEqual(['redo-A', 'redo-B']);
   });
-
-  // -----------------------------------------------------------------------
-  // MAX_STACK overflow
-  // -----------------------------------------------------------------------
 
   it('drops oldest entry when stack exceeds MAX_STACK (50)', async () => {
     const { pushUndo, undo } = await freshImport();
@@ -126,10 +105,6 @@ describe('undo system', () => {
     // One more undo should be a no-op (stack empty)
     await expect(undo()).resolves.toBe(false);
   });
-
-  // -----------------------------------------------------------------------
-  // isUndoing flag
-  // -----------------------------------------------------------------------
 
   it('isUndoing is true during undo execution, false otherwise', async () => {
     const { pushUndo, undo, isUndoing } = await freshImport();
@@ -162,10 +137,6 @@ describe('undo system', () => {
     expect(isUndoing()).toBe(false);
   });
 
-  // -----------------------------------------------------------------------
-  // pushUndo ignored during undo/redo execution
-  // -----------------------------------------------------------------------
-
   it('pushUndo is ignored while undo is executing (isUndoing guard)', async () => {
     const { pushUndo, undo, redo } = await freshImport();
     const sneakyRedo = vi.fn();
@@ -185,10 +156,6 @@ describe('undo system', () => {
     await redo();
     expect(sneakyRedo).not.toHaveBeenCalled();
   });
-
-  // -----------------------------------------------------------------------
-  // Async undo/redo functions
-  // -----------------------------------------------------------------------
 
   it('handles async undo/redo functions correctly', async () => {
     const { pushUndo, undo, redo } = await freshImport();

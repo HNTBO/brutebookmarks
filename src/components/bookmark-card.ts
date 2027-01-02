@@ -3,18 +3,6 @@ import { isWebUrl } from '../utils/web-url';
 import { getOpenBookmarksInNewTab } from '../features/preferences';
 import { LONG_PRESS_DELAY, DRAG_THRESHOLD, LONG_PRESS_CANCEL_DISTANCE, MENU_SWIPE_DISMISS } from '../utils/interaction-constants';
 
-// Cache button element references per card to avoid repeated querySelector calls
-const btnCache = new WeakMap<HTMLElement, HTMLElement | null>();
-
-function getCachedActionBtn(card: HTMLElement): HTMLElement | null {
-  let cached = btnCache.get(card);
-  if (cached === undefined) {
-    cached = card.querySelector<HTMLElement>('.bookmark-action-btn');
-    btnCache.set(card, cached);
-  }
-  return cached;
-}
-
 export function handleCardPointerMove(e: PointerEvent): void {
   // Proximity hover only makes sense for mouse/pen — skip touch
   if (e.pointerType === 'touch') return;
@@ -25,7 +13,7 @@ export function handleCardPointerMove(e: PointerEvent): void {
   // Proximity radius scales with card size (matches CSS % button sizing)
   const proximityRadius = Math.max(25, rect.width * 0.35);
 
-  const actionBtn = getCachedActionBtn(card);
+  const actionBtn = card.querySelector<HTMLElement>('.bookmark-action-btn');
   if (actionBtn) {
     const br = actionBtn.getBoundingClientRect();
     const dx = e.clientX - (br.left + br.width / 2);
@@ -38,7 +26,7 @@ export function handleCardPointerLeave(e: PointerEvent): void {
   if (e.pointerType === 'touch') return;
 
   const card = e.currentTarget as HTMLElement;
-  getCachedActionBtn(card)?.classList.remove('visible');
+  card.querySelector<HTMLElement>('.bookmark-action-btn')?.classList.remove('visible');
 }
 
 type BookmarkOpenOptions = {
@@ -138,7 +126,7 @@ export function initLongPress(card: HTMLElement): void {
         timer = null;
         activated = true;
         card.classList.add('long-press-active');
-        try { navigator.vibrate?.(50); } catch { /* ignored */ }
+        navigator.vibrate?.(50);
       }, LONG_PRESS_DELAY);
     }
   });
@@ -160,7 +148,6 @@ export function initLongPress(card: HTMLElement): void {
           kind: 'bookmark',
           categoryId: card.dataset.categoryId!,
           bookmarkId: card.dataset.bookmarkId!,
-          index: parseInt(card.dataset.index!),
         }, card);
       }
     } else {
@@ -180,7 +167,6 @@ export function initLongPress(card: HTMLElement): void {
           kind: 'bookmark',
           categoryId: card.dataset.categoryId!,
           bookmarkId: card.dataset.bookmarkId!,
-          index: parseInt(card.dataset.index!),
         }, card);
       }
     }
@@ -257,11 +243,9 @@ export function initAddCardLongPress(card: HTMLElement): void {
   let timer: number | null = null;
   let startX = 0;
   let startY = 0;
-  let activated = false;
 
   function cancel(): void {
     if (timer !== null) { clearTimeout(timer); timer = null; }
-    activated = false;
   }
 
   card.addEventListener('pointerdown', (e: PointerEvent) => {
@@ -270,12 +254,10 @@ export function initAddCardLongPress(card: HTMLElement): void {
     if (e.pointerType !== 'touch') return;
     startX = e.clientX;
     startY = e.clientY;
-    activated = false;
 
     timer = window.setTimeout(() => {
       timer = null;
-      activated = true;
-      try { navigator.vibrate?.(50); } catch { /* ignored */ }
+      navigator.vibrate?.(50);
       dismissContextMenu();
       showUndoRedoMenu(e.clientX, e.clientY);
       longPressClickGuard = true;
@@ -456,7 +438,7 @@ function showContextMenu(x: number, y: number, categoryId: string, bookmarkId: s
   menu.querySelector('[data-action="delete"]')!.addEventListener('click', async () => {
     dismissContextMenu();
     const { deleteBookmark } = await import('./modals/bookmark-modal');
-    deleteBookmark(categoryId, bookmarkId);
+    deleteBookmark(bookmarkId);
   });
 
   // Dismiss on tap outside or scroll

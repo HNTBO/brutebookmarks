@@ -8,7 +8,6 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "ci:app": "npm run typecheck && tsc --noEmit -p convex/tsconfig.json && tsc --noEmit -p tsconfig.tests.json && npm test && npm run build",
     "ci:browser": "npm run test:e2e",
